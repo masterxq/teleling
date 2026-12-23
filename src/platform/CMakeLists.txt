@@ -3,7 +3,6 @@
 add_library(teleling_platform STATIC
     AddressBook.cpp AddressBook.h
     ContactDirectory.cpp ContactDirectory.h
-    CallInhibitor.cpp CallInhibitor.h
     DeviceOrientation.cpp DeviceOrientation.h
     ClockJumpDetector.cpp ClockJumpDetector.h
     LauncherBadge.cpp LauncherBadge.h
@@ -43,9 +42,4 @@ if(TUXLING)
     target_sources(teleling_platform PRIVATE LullRuns.cpp LullRuns.h)
     target_link_libraries(teleling_platform PUBLIC Lull::Client)
     target_compile_definitions(teleling_platform PUBLIC TUXLING)
-endif()
-if(LINAUTO)
-    target_sources(teleling_platform PRIVATE CarDisplay.cpp CarDisplay.h)
-    target_link_libraries(teleling_platform PUBLIC Linauto::Car)
-    target_compile_definitions(teleling_platform PUBLIC LINAUTO)
 endif()

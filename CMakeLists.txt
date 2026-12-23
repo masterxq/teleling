@@ -48,15 +48,6 @@ add_library(teleling_common INTERFACE)
 target_include_directories(teleling_common INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(teleling_common INTERFACE Qt6::Core teleling_log)
 
-# Voice and video calls: builds Signal's WebRTC (core/webrtc) and RingRTC into libteleling_calls.so, a private
-# library next to the program. Without it the core answers every call command with calls_unavailable.
-option(TELELING_CALLS "Calls (builds WebRTC and RingRTC)" ON)
-add_feature_info(Calls TELELING_CALLS "Voice and video calls through RingRTC and Signal's WebRTC")
-if(TELELING_CALLS)
-    set(TELELING_PRIVATE_LIBDIR "${KDE_INSTALL_LIBDIR}/teleling")
-    list(APPEND CMAKE_INSTALL_RPATH "${KDE_INSTALL_FULL_LIBDIR}/teleling")
-endif()
-
 # Extensions for the tuxling system: background runs from lull instead of wakeups of our own. Off: none of that is
 # in the code and the program has no dependency on packages of tuxling.
 option(TUXLING "Extensions for the tuxling system (lull)" OFF)
@@ -65,16 +56,14 @@ if(TUXLING)
     find_package(LullClient REQUIRED)
 endif()
 
-# The chats on a car display: Teleling answers org.linauto.CarApp1, the car user interface of linauto draws the screens.
-# Off: none of that is in the code and the desktop entry does not announce it.
-option(LINAUTO "Chats on a car display through linauto (needs liblinauto-car)" ON)
-add_feature_info(Linauto LINAUTO "Chats on a car display through linauto")
-if(LINAUTO)
-    find_package(LinautoCar 1 REQUIRED)
-endif()
-
 find_package(Corrosion REQUIRED)
-add_subdirectory(core)
+if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/core/CMakeLists.txt)
+    add_subdirectory(core)
+else()
+    # Everything that does not use the Rust core directly (all but RustCore and the programs) builds without it.
+    message(WARNING "core/CMakeLists.txt is missing: only the parts without the Rust core can be built")
+    add_library(teleling_core INTERFACE)
+endif()
 
 add_subdirectory(src)
 add_subdirectory(qml)

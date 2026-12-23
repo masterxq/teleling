@@ -2,18 +2,7 @@
 # Desktop integration: launcher entry, autostart, D-Bus activation, notification events, AppStream metadata.
 option(TELELING_INSTALL_AUTOSTART "Start Teleling in the background at login for all users (XDG autostart)" ON)
 
-if(LINAUTO)
-    # The launcher entry announces the chats to the car: its only group gets the keys of linauto, and the bus name
-    # for the car starts Teleling in the background.
-    file(READ org.teleling.Teleling.desktop TELELING_DESKTOP)
-    file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/org.teleling.Teleling.desktop
-         "${TELELING_DESKTOP}X-Linauto-Car=template\nX-Linauto-BusName=org.teleling.Teleling.Car\nX-Linauto-Api=1\nX-Linauto-Categories=messaging;\n")
-    install(FILES ${CMAKE_CURRENT_BINARY_DIR}/org.teleling.Teleling.desktop DESTINATION ${KDE_INSTALL_APPDIR})
-    configure_file(org.teleling.Teleling.Car.service.in ${CMAKE_CURRENT_BINARY_DIR}/org.teleling.Teleling.Car.service @ONLY)
-    install(FILES ${CMAKE_CURRENT_BINARY_DIR}/org.teleling.Teleling.Car.service DESTINATION ${KDE_INSTALL_DBUSSERVICEDIR})
-else()
-    install(FILES org.teleling.Teleling.desktop DESTINATION ${KDE_INSTALL_APPDIR})
-endif()
+install(FILES org.teleling.Teleling.desktop DESTINATION ${KDE_INSTALL_APPDIR})
 install(FILES org.teleling.Teleling.metainfo.xml DESTINATION ${KDE_INSTALL_METAINFODIR})
 install(FILES teleling.notifyrc DESTINATION ${KDE_INSTALL_KNOTIFYRCDIR})
 
@@ -25,10 +14,7 @@ if(TELELING_INSTALL_AUTOSTART)
             RENAME org.teleling.Teleling.desktop)
 endif()
 
-# Icons come from the UI track.
-if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/icons/CMakeLists.txt)
-    add_subdirectory(icons)
-endif()
+add_subdirectory(icons)
 
 if(BUILD_TESTING)
     find_program(DESKTOP_FILE_VALIDATE desktop-file-validate)
