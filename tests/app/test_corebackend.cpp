@@ -69,7 +69,7 @@ private Q_SLOTS:
         ScriptedCore core;
         core.setTimeoutOverride(100);
         QSignalSpy events(&core, &CoreBackend::event);
-        const qint64 id = core.command(QJsonObject{{u"cmd"_s, u"devices"_s}});
+        const qint64 id = core.command(QJsonObject{{u"cmd"_s, u"search"_s}});
         QTRY_COMPARE_WITH_TIMEOUT(events.count(), 1, 3000);
         QCOMPARE(events[0][1].toJsonObject().value(u"error").toString(), u"timeout"_s);
         // The core's late answer is dropped.
@@ -102,10 +102,11 @@ private Q_SLOTS:
         QCOMPARE(core.query(QJsonObject{{u"q"_s, u"x"_s}}).toInt(), 42);
     }
 
-    void linkingHasNoTimeLimit()
+    void downloadHasNoTimeLimit()
     {
-        QCOMPARE(CoreBackend::timeoutFor(u"link_secondary"_s), 0);
+        QCOMPARE(CoreBackend::timeoutFor(u"download"_s), 0);
         QVERIFY(CoreBackend::timeoutFor(u"send"_s) > 0);
+        QVERIFY(CoreBackend::timeoutFor(u"auth_code"_s) > CoreBackend::timeoutFor(u"send"_s));
     }
 };
 

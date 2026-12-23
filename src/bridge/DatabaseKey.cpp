@@ -31,8 +31,8 @@
 namespace
 {
 const QString kKeyFile = QStringLiteral("database.key");
-// Databases the key protects; when one exists, a new key would lock it out for good.
-const QStringList kDatabases = {QStringLiteral("teleling.db"), QStringLiteral("presage.db")};
+// Directory of the databases the key protects; when there are any, a new key would lock them out for good.
+const QString kDatabaseDir = QStringLiteral("tdlib");
 // ksecretd (KWallet >= 6.18) owns org.freedesktop.secrets but ships no activation file for it, only for this name.
 const QString kKsecretd = QStringLiteral("org.kde.secretservicecompat");
 constexpr int kServiceRetries = 10;
@@ -105,13 +105,8 @@ QString DatabaseKey::keyFilePath() const
 
 bool DatabaseKey::databasesExist() const
 {
-    const QDir dir(m_dataDir);
-    for (const QString &db : kDatabases) {
-        if (dir.exists(db)) {
-            return true;
-        }
-    }
-    return false;
+    const QDir databases(QDir(m_dataDir).filePath(kDatabaseDir));
+    return !databases.entryList(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot).isEmpty();
 }
 
 bool DatabaseKey::refuseNewKey(const QString &reason)

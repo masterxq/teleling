@@ -27,16 +27,12 @@ CoreBackend::~CoreBackend() = default;
 
 qint64 CoreBackend::timeoutFor(const QString &cmd)
 {
-    // Waits for the user to scan the code on the other phone; ends with cancel_linking or the server's timeout.
-    if (cmd == "link_secondary"_L1) {
+    // Files of any size on any link; the user can cancel.
+    if (cmd == "download"_L1) {
         return 0;
     }
-    // Large files on a slow link.
-    if (cmd == "attachment_download"_L1) {
-        return 10 * 60'000;
-    }
-    // Several server round trips (session, captcha, code, account setup).
-    if (cmd == "register_primary"_L1 || cmd == "confirm_code"_L1 || cmd == "group_create"_L1) {
+    // Several server round trips or an upload.
+    if (cmd.startsWith("auth_"_L1) || cmd == "profile_set"_L1) {
         return 2 * 60'000;
     }
     return 60'000;

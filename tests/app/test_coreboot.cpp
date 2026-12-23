@@ -72,8 +72,8 @@ private Q_SLOTS:
     {
         RustCore core;
         QSignalSpy events(&core, &CoreBackend::event);
-        const qint64 a = core.command(QJsonObject{{u"cmd"_s, u"link_secondary"_s}});
-        const qint64 b = core.command(QJsonObject{{u"cmd"_s, u"devices"_s}});
+        const qint64 a = core.command(QJsonObject{{u"cmd"_s, u"auth_start"_s}});
+        const qint64 b = core.command(QJsonObject{{u"cmd"_s, u"mark_read"_s}});
         QVERIFY(a > 0);
         QVERIFY(b != a);
         QTRY_COMPARE(events.count(), 2);
@@ -82,24 +82,30 @@ private Q_SLOTS:
         QCOMPARE(first.value(u"id").toInteger(), a);
         QCOMPARE(first.value(u"ok").toBool(true), false);
         QCOMPARE(first.value(u"error").toString(), u"core_stopped"_s);
-        QCOMPARE(first.value(u"cmd").toString(), u"link_secondary"_s);
+        QCOMPARE(first.value(u"cmd").toString(), u"auth_start"_s);
         QCOMPARE(events[1][1].toJsonObject().value(u"id").toInteger(), b);
     }
 
-    // Existing databases never get a new key: not with --no-wallet, not by falling back to a key file.
-    void noNewKeyForExistingDatabases_data()
+    // An empty database directory protects nothing: the first start may have ended right after creating it.
+    void emptyDatabaseDirectory()
     {
-        QTest::addColumn<QString>("database");
-        QTest::newRow("timeline") << u"teleling.db"_s;
-        QTest::newRow("protocol") << u"presage.db"_s;
-    }
-    void noNewKeyForExistingDatabases()
-    {
-        QFETCH(QString, database);
         QTemporaryDir tmp;
         const QString dir = tmp.filePath(u"teleling"_s);
-        QDir().mkpath(dir);
-        writeFile(dir + u'/' + database, "encrypted");
+        QDir().mkpath(dir + u"/tdlib"_s);
+        FakeCore core;
+        CoreBoot boot(dir, false, core.hooks());
+        QSignalSpy started(&boot, &CoreBoot::coreStarted);
+        boot.start();
+        QTRY_COMPARE(started.count(), 1);
+    }
+
+    // Existing databases never get a new key: not with --no-wallet, not by falling back to a key file.
+    void noNewKeyForExistingDatabases()
+    {
+        QTemporaryDir tmp;
+        const QString dir = tmp.filePath(u"teleling"_s);
+        QDir().mkpath(dir + u"/tdlib"_s);
+        writeFile(dir + u"/tdlib/td.binlog"_s, "encrypted");
         FakeCore core;
         CoreBoot boot(dir, false, core.hooks());
         Failures key(&boot, CoreBoot::State::KeyFailed);
@@ -253,7 +259,9 @@ private Q_SLOTS:
         QTRY_COMPARE(started.count(), 1);
         QCOMPARE(boot.state(), CoreBoot::State::Running);
         QCOMPARE(CoreBoot::classify(u"db_corrupt: malformed"_s), CoreBoot::State::DatabaseFailed);
-        QCOMPARE(CoreBoot::classify(u"io: permission denied"_s), CoreBoot::State::StartFailed);
+        for (const QString &e : {u"io: permission denied"_s, u"no_api_credentials: "_s, u"tdlib_missing: libtdjson.so.1"_s}) {
+            QCOMPARE(CoreBoot::classify(e), CoreBoot::State::StartFailed);
+        }
     }
 
     // Starting over twice within a second keeps both old directories, each under its own name.
@@ -267,13 +275,13 @@ private Q_SLOTS:
         Failures db(&boot, CoreBoot::State::DatabaseFailed);
         boot.start();
         QTRY_COMPARE(db.count(), 1);
-        writeFile(dir + u"/teleling.db"_s, "first");
+        writeFile(dir + u"/td.binlog"_s, "first");
 
         boot.resetData();
         QTRY_COMPARE(db.count(), 2);
         QCOMPARE(core.shutdowns, 1);
         QCOMPARE(core.keys.size(), 2);
-        writeFile(dir + u"/teleling.db"_s, "second");
+        writeFile(dir + u"/td.binlog"_s, "second");
         boot.resetData();
         QTRY_COMPARE(db.count(), 3);
         QCOMPARE(core.keys.size(), 3);
@@ -282,7 +290,7 @@ private Q_SLOTS:
         QCOMPARE(backups.size(), 2);
         QStringList contents;
         for (const QString &b : backups) {
-            QFile f(tmp.filePath(b + u"/teleling.db"_s));
+            QFile f(tmp.filePath(b + u"/td.binlog"_s));
             QVERIFY(f.open(QIODevice::ReadOnly));
             contents << QString::fromLatin1(f.readAll());
         }
