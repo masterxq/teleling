@@ -70,12 +70,12 @@ QAbstractItemModel *create(QObject *parent)
         ++seed;
         model->appendRow(item);
     };
-    // Signal contacts: a different name, a photo for contacts without profile picture, a name for one without.
+    // Contacts on Telegram: a different name, a photo for contacts without profile picture, a name for one without.
     add(u"Mama"_s, {u"+49 151 00000109"_s});
     add(u"Ben Schulz"_s, {u"0151 00000104"_s}, true, QColor(0xb5, 0xc9, 0xe8), QColor(0x4a, 0x5f, 0x8a));
     add(u"Paul Neumann"_s, {u"+4915100000112"_s}, true, QColor(0xe8, 0xc9, 0xa5), QColor(0x8a, 0x5f, 0x3a));
     add(u"Kai Richter"_s, {u"+4915100000114"_s});
-    // Not (yet) known as Signal contacts.
+    // Not (yet) known to be on Telegram.
     add(u"Oma Gerda"_s, {u"030 1234567"_s});
     add(u"Dr. Krüger Zahnarztpraxis"_s, {u"040 5550101"_s});
     add(u"Fahrradwerkstatt Speiche"_s, {u"0511 404404"_s});

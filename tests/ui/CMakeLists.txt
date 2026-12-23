@@ -28,21 +28,11 @@ target_link_libraries(tst_models PRIVATE teleling_demo teleling_models teleling_
 add_test(NAME ui-models COMMAND tst_models)
 set_tests_properties(ui-models PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
-# CallSession, the call log and the video handoff against a stand-in core (no call library, no demo core needed).
-add_executable(tst_callsession tst_callsession.cpp)
-target_link_libraries(tst_callsession PRIVATE teleling_models teleling_platform teleling_test_corebackend Qt6::Test Qt6::Gui Qt6::Multimedia)
-add_test(NAME ui-callsession COMMAND tst_callsession)
-set_tests_properties(ui-callsession PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;TELELING_CAMERA_SOURCE=none")
-
-# Calls by touch with the demo counterpart; generated camera pictures, no audio server or camera of the session.
-add_executable(tst_calls tst_calls.cpp)
-target_link_libraries(tst_calls PRIVATE
-    teleling_demo teleling_models teleling_platform teleling_qmlplugin
-    Qt6::Quick Qt6::QuickControls2 Qt6::Multimedia Qt6::Test KF6::I18n KF6::I18nQml)
-add_test(NAME ui-calls COMMAND tst_calls)
-set_tests_properties(ui-calls PROPERTIES ENVIRONMENT
-    "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_MOBILE=1;TELELING_CAMERA_SOURCE=test;TELELING_CALLS_AUDIO=tone;PULSE_SERVER=unix:/nonexistent;PIPEWIRE_REMOTE=nonexistent"
-    TIMEOUT 120)
+# The message and chat list models against a stand-in core: loading older pages, albums, changed ids, order.
+add_executable(tst_history tst_history.cpp)
+target_link_libraries(tst_history PRIVATE teleling_models teleling_platform Qt6::Test Qt6::Gui)
+add_test(NAME ui-history COMMAND tst_history)
+set_tests_properties(ui-history PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
 # Touch input on the real pages: a tap opens a chat without a menu, long press and right click open it.
 add_executable(tst_touch tst_touch.cpp)
@@ -63,6 +53,6 @@ set_tests_properties(ui-voice PROPERTIES ENVIRONMENT
     "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_MOBILE=1;TELELING_VOICE_SOURCE=tone;PULSE_SERVER=unix:/nonexistent;PIPEWIRE_REMOTE=nonexistent"
     TIMEOUT 120)
 
-# The onboarding pages (welcome, registration, linking) without an account.
+# The onboarding pages (welcome, login) without an account.
 add_test(NAME ui-smoke-onboarding COMMAND teleling-ui-preview --check --unregistered)
 set_tests_properties(ui-smoke-onboarding PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_MOBILE=1" TIMEOUT 120)

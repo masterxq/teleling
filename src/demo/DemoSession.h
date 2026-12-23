@@ -14,7 +14,7 @@ class Settings;
 class TelelingApi;
 class UiSettings;
 
-// Teleling without a Signal account, kept apart from the user's data: the core in demo mode (sample account and data,
+// Teleling without a Telegram account, kept apart from the user's data: the core in demo mode (sample account and data,
 // no network, the same protocol behaviour as with an account), the settings in a file of their own (the autostart
 // entry included), a sample phone book. Everything lives in a temporary directory that goes away with the session.
 //
@@ -27,7 +27,7 @@ public:
     struct Options {
         // Start with an account and sample chats; otherwise unregistered (onboarding).
         bool registered = true;
-        // Linking completes after this time (ms).
+        // Login by QR code completes after this time (ms).
         int linkDelayMs = 8000;
         // Incoming messages and typing every few seconds.
         bool simulate = false;
@@ -53,19 +53,10 @@ public:
     // First thread whose title starts with the given text (case-insensitive), else an empty string.
     QString threadByTitle(const QString &title) const;
 
-    // Scripted events: someone types in the thread, a call comes in (a real call with the demo counterpart), sending
-    // is held behind a captcha challenge, the phone unlinks this device (account state "unlinked" once the core
-    // noticed).
+    // Scripted events: someone types in the thread or writes, the session is ended from another device.
     void typing(const QString &thread);
-    void incomingCall(const QString &thread, bool video);
-    // The demo person ends the call (also one still ringing).
-    void endCall();
-    // A member of the group starts a call in it (with ring, it rings here) or joins the running one; all demo
-    // people leave it.
-    void groupCall(const QString &thread, bool ring);
-    void endGroupCall(const QString &thread);
-    void sendCaptcha();
-    void unlink();
+    void incoming(const QString &thread, const QString &text);
+    void endSession();
 
 private:
     void demoCommand(const QString &action, const QString &thread = {}, QJsonObject fields = {});

@@ -62,10 +62,10 @@ TelelingApi *DemoSession::setUpModels()
     m_contacts = new ContactDirectory(m_core, m_addressBook, this);
     m_contacts->followSettings(m_settings);
     TelelingApi *api = TelelingModels::initialize(m_core, m_contacts);
-    m_uiSettings = new UiSettings(m_settings, api, this);
+    m_uiSettings = new UiSettings(m_settings, this);
     api->setSettings(m_uiSettings);
     api->setUiSettingsLocation(QUrl::fromLocalFile(m_dir.filePath(u"ui.conf"_s)));
-    // Connected whenever there is an account, also after registering or linking in the session.
+    // Connected whenever there is an account, also after logging in.
     const auto connectCore = [this] {
         m_core->command({{u"cmd"_s, u"connect"_s}, {u"mode"_s, u"persistent"_s}});
     };
@@ -94,37 +94,17 @@ QString DemoSession::threadByTitle(const QString &title) const
 
 void DemoSession::typing(const QString &thread)
 {
-    demoCommand(u"typing"_s, thread);
+    demoCommand(u"typing"_s, thread, {{u"started"_s, true}});
 }
 
-void DemoSession::incomingCall(const QString &thread, bool video)
+void DemoSession::incoming(const QString &thread, const QString &text)
 {
-    demoCommand(u"call"_s, thread, {{u"video"_s, video}});
+    demoCommand(u"incoming"_s, thread, {{u"text"_s, text}});
 }
 
-void DemoSession::endCall()
+void DemoSession::endSession()
 {
-    demoCommand(u"call_end"_s);
-}
-
-void DemoSession::groupCall(const QString &thread, bool ring)
-{
-    demoCommand(u"group_call"_s, thread, {{u"ring"_s, ring}});
-}
-
-void DemoSession::endGroupCall(const QString &thread)
-{
-    demoCommand(u"group_call_end"_s, thread);
-}
-
-void DemoSession::sendCaptcha()
-{
-    demoCommand(u"send_captcha"_s);
-}
-
-void DemoSession::unlink()
-{
-    demoCommand(u"unlink"_s);
+    demoCommand(u"session_ended"_s);
 }
 
 void DemoSession::demoCommand(const QString &action, const QString &thread, QJsonObject fields)
