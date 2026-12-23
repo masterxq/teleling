@@ -347,6 +347,10 @@ void Notifier::showProblem(const QString &title, const QString &text)
         n->setHint(PublicSummaryHint, i18nc("on the lock screen: Teleling has a problem", "Needs attention"));
         KNotificationAction *open = n->addDefaultAction(i18nc("@action open the app", "Open"));
         connect(open, &KNotificationAction::activated, this, [this, n] {
+            // It closes now: a problem reported from here on needs a new one.
+            if (m_problem == n) {
+                m_problem = nullptr;
+            }
             Q_EMIT problemActivated(n->xdgActivationToken());
             n->close();
         });

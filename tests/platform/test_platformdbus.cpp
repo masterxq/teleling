@@ -803,12 +803,15 @@ private Q_SLOTS:
         QTRY_COMPARE(server.shown.size(), 2);
         QCOMPARE(server.shown[1].replaces, id);
 
+        // The click closes the notification; a problem reported at that very moment gets one of its own.
+        connect(&notifier, &Notifier::problemActivated, &notifier, [&notifier] {
+            notifier.showProblem(u"Teleling cannot start"_s, u"Again"_s);
+        });
         server.invoke(id, u"default"_s);
         QTRY_COMPARE(activated.size(), 1);
         QCOMPARE(activated[0][0].toString(), u"token-%1"_s.arg(id));
-
-        notifier.showProblem(u"Teleling cannot start"_s, u"Again"_s);
         QTRY_COMPARE(server.shown.size(), 3);
+        QCOMPARE(server.shown[2].replaces, 0u);
         const uint again = server.shown[2].id;
         notifier.clearProblem();
         QTRY_VERIFY(server.closed.contains(again));
