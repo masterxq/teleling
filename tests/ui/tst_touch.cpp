@@ -1084,7 +1084,7 @@ private Q_SLOTS:
         int checked = 0;
         for (int i = 0; i < actions.count(); ++i) {
             const QString text = actions.at(i)->property("text").toString();
-            if (text != QLatin1String("Copy") && text != QLatin1String("Forward"))
+            if (text != QLatin1String("Copy text") && text != QLatin1String("Forward"))
                 continue;
             ++checked;
             QVERIFY2(!actions.at(i)->property("visible").toBool(), qPrintable(text));

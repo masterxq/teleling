@@ -252,6 +252,8 @@ private Q_SLOTS:
     {
         ThreadListModel model;
         const QString robert = threadByTitle(u"Robert"_s);
+        // Chats are ordered by the second of their last message; an earlier test wrote just now.
+        QTest::qWait(1100);
         session->incoming(robert, u"Bist du da?"_s);
         // Below the pinned one.
         QTRY_COMPARE(model.indexOf(robert), 1);
