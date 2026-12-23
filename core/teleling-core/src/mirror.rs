@@ -235,7 +235,7 @@ impl Mirror {
     pub fn auth(&self) -> Value {
         let mut auth = self.auth.clone();
         if auth["resend_in"].is_i64() {
-            let left = int(&auth["resend_in"]) - self.auth_at.elapsed().as_secs() as i64;
+            let left = int(&auth["resend_in"]).saturating_sub(self.auth_at.elapsed().as_secs() as i64);
             auth["resend_in"] = json!(left.max(0));
         }
         auth
@@ -439,7 +439,7 @@ impl Mirror {
             "messages" => self.messages_json(thread(), int(&q["before_id"]), int(&q["limit"])),
             "message" => self.message(thread(), int(&q["id"])).map_or(Value::Null, |m| translate::message(self, m)),
             "unread_total" => json!(self.unread),
-            "contacts" => self.contacts_json(text(&q["filter"])),
+            "contacts" => self.contacts_json(text(&q["filter"]), int(&q["offset"]), int(&q["limit"])),
             "user" => match int(&q["user"]) {
                 id if self.users.contains_key(&id) => translate::contact(self, id),
                 _ => Value::Null,
@@ -461,20 +461,24 @@ impl Mirror {
         Value::Array(found)
     }
 
-    fn contacts_json(&self, filter: &str) -> Value {
+    fn contacts_json(&self, filter: &str, offset: i64, limit: i64) -> Value {
         let filter = filter.trim().trim_start_matches('@').to_lowercase();
-        let mut found: Vec<Value> = self
-            .users
-            .iter()
-            .filter(|(id, u)| flag(&u["is_contact"]) && **id != self.me)
-            .map(|(id, _)| translate::contact(self, *id))
-            .filter(|c| {
-                filter.is_empty()
-                    || ["name", "username", "number"].iter().any(|f| text(&c[f]).to_lowercase().contains(&filter))
-            })
+        let fits = |id: i64, u: &Value, name: &str| {
+            filter.is_empty()
+                || name.contains(&filter)
+                || self.username(id).to_lowercase().contains(&filter)
+                || translate::number(text(&u["phone_number"])).contains(&filter)
+        };
+        let contacts = self.users.iter().filter(|(id, u)| flag(&u["is_contact"]) && **id != self.me);
+        let mut found: Vec<(String, i64)> = contacts
+            .map(|(id, u)| (self.user_name(*id).to_lowercase(), *id, u))
+            .filter(|(name, id, u)| fits(*id, u, name))
+            .map(|(name, id, _)| (name, id))
             .collect();
-        found.sort_by_cached_key(|c| (text(&c["name"]).to_lowercase(), int(&c["user"])));
-        Value::Array(found)
+        found.sort_unstable();
+        let limit = if limit <= 0 { usize::MAX } else { limit as usize };
+        let page = found.into_iter().skip(offset.max(0) as usize).take(limit);
+        page.map(|(_, id)| translate::contact(self, id)).collect()
     }
 
     // ------------------------------------------------------------------------------------------------- helpers
@@ -552,10 +556,19 @@ impl Mirror {
         effects
     }
 
+    /// Asks for a profile picture. There may be thousands of contacts, so theirs only come on request.
     pub fn want_photo_of(&mut self, user: i64) -> Vec<Effect> {
         let mut effects = Vec::new();
         let photo = self.user(user)["profile_photo"]["small"].clone();
         self.want(&photo, 2, &mut effects);
+        effects
+    }
+
+    pub fn want_photo_of_chat(&mut self, chat: i64) -> Vec<Effect> {
+        let mut effects = Vec::new();
+        if let Some(photo) = self.chat(chat).map(|c| c.raw["photo"]["small"].clone()) {
+            self.want(&photo, 2, &mut effects);
+        }
         effects
     }
 
@@ -853,9 +866,6 @@ impl Mirror {
         if let Some(chat) = self.private.get(&id).copied().filter(|_| shown || differs(&["status", "verification_status"])) {
             effects.extend(self.change_chat(chat, |_| {}));
         }
-        if contact {
-            effects.extend(self.want_photo_of(id));
-        }
         effects
     }
 
@@ -869,7 +879,7 @@ impl Mirror {
                 flag(&local["is_downloading_active"]),
                 flag(&remote["is_uploading_active"]),
                 flag(&remote["is_uploading_completed"]),
-                (int(&local["downloaded_size"]) + int(&remote["uploaded_size"])) * 50 / size,
+                int(&local["downloaded_size"]).saturating_add(int(&remote["uploaded_size"])).saturating_mul(50) / size,
             )
         };
         let Some(entry) = self.files.get_mut(&id) else { return Vec::new() };

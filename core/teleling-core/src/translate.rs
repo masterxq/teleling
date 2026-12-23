@@ -5,7 +5,7 @@
 use base64::Engine;
 use serde_json::{json, Value};
 
-use crate::json::{flag, int, kind, list, now_ms, text};
+use crate::json::{flag, int, kind, list, ms, now_ms, text};
 use crate::mirror::{Chat, Mirror};
 use crate::text::{from_td, shorten, Rich};
 
@@ -141,7 +141,7 @@ fn attachment(m: &Mirror, index: usize, p: &Part, pending: bool) -> Value {
         "size": size,
         "width": p.size.0,
         "height": p.size.1,
-        "duration_ms": int(&media["duration"]) * 1000,
+        "duration_ms": ms(&media["duration"]),
         "file": if complete { text(&local["path"]) } else { "" },
         "thumb": m.path(p.thumb),
         "state": state,
@@ -560,7 +560,7 @@ pub fn message(m: &Mirror, v: &Value) -> Value {
         "author": author(&v["sender_id"]),
         "author_name": if outgoing { String::new() } else { m.author_name(&v["sender_id"]) },
         "outgoing": outgoing,
-        "ts": int(&v["date"]) * 1000,
+        "ts": ms(&v["date"]),
         "status": status,
         "kind": kind_name,
         "body": rich.body,
@@ -589,8 +589,8 @@ pub fn message(m: &Mirror, v: &Value) -> Value {
 
 fn last_seen(status: &Value) -> (bool, i64, &'static str) {
     match kind(status) {
-        "userStatusOnline" => (int(&status["expires"]) * 1000 > now_ms(), 0, ""),
-        "userStatusOffline" => (false, int(&status["was_online"]) * 1000, ""),
+        "userStatusOnline" => (ms(&status["expires"]) > now_ms(), 0, ""),
+        "userStatusOffline" => (false, ms(&status["was_online"]), ""),
         "userStatusRecently" => (false, 0, "recently"),
         "userStatusLastWeek" => (false, 0, "week"),
         "userStatusLastMonth" => (false, 0, "month"),
@@ -629,7 +629,7 @@ pub fn thread(m: &Mirror, id: i64, c: &Chat) -> Value {
         "can_save": !flag(&raw["has_protected_content"]),
         "title": m.title(id),
         "avatar": m.path(&raw["photo"]["small"]),
-        "last_ts": int(&last["date"]) * 1000,
+        "last_ts": ms(&last["date"]),
         "last_id": int(&last["id"]),
         "last_snippet": if last.is_object() { snippet(m, last) } else { String::new() },
         "last_author": if last_outgoing { String::new() } else { m.author_name(&last["sender_id"]) },

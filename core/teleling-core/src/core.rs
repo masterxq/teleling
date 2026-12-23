@@ -26,6 +26,9 @@ const BATCH: usize = 500;
 /// Requests end before the application gives up on the command.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(50);
 
+/// How long changes are collected while the account is loading, and those of the contacts always.
+const COLLECT: Duration = Duration::from_millis(200);
+
 /// Receives events as JSON objects with an "ev" field. Called from the core thread.
 pub trait EventSink: Send + Sync + 'static {
     fn deliver(&self, json: &str);
@@ -379,6 +382,9 @@ pub struct Core {
     next_request: Cell<u64>,
     /// Events that are sent once per batch.
     changed: RefCell<Changed>,
+    /// They are sent a little later.
+    flushing: Cell<bool>,
+    contacts_due: Cell<bool>,
     pub session: session::Session,
     pub connection: connection::Connection,
     /// Signalled when a message was sent or failed.
@@ -407,6 +413,8 @@ impl Core {
             pending: RefCell::default(),
             next_request: Cell::new(1),
             changed: RefCell::default(),
+            flushing: Cell::new(false),
+            contacts_due: Cell::new(false),
             session: session::Session::default(),
             connection: connection::Connection::default(),
             sending_done: tokio::sync::Notify::new(),
@@ -488,9 +496,44 @@ impl Core {
         }
     }
 
-    /// Sends the events collected since the last time.
-    fn flush(&self) {
+    /// Sends the events collected since the last time; while the account is loading only now and then, since the same
+    /// chats and people change again and again.
+    pub fn flush(self: &Rc<Self>) {
+        if self.session.loaded() {
+            self.send_changes();
+        } else if !self.flushing.replace(true) {
+            let core = self.clone();
+            tokio::task::spawn_local(async move {
+                tokio::time::sleep(COLLECT).await;
+                core.flushing.set(false);
+                core.send_changes();
+            });
+        }
+    }
+
+    /// Reports changed contacts, collected: the application reads the list again each time.
+    fn contacts_changed(self: &Rc<Self>) {
+        if !self.contacts_due.replace(true) {
+            let core = self.clone();
+            tokio::task::spawn_local(async move {
+                let loaded = async {
+                    while !core.session.loaded() {
+                        tokio::time::sleep(COLLECT).await;
+                    }
+                };
+                let _ = tokio::time::timeout(Duration::from_secs(20), loaded).await;
+                tokio::time::sleep(COLLECT).await;
+                core.contacts_due.set(false);
+                core.emit("contacts_changed", json!({}));
+            });
+        }
+    }
+
+    fn send_changes(self: &Rc<Self>) {
         let changed = std::mem::take(&mut *self.changed.borrow_mut());
+        if changed.contacts {
+            self.contacts_changed();
+        }
         let mirror = self.mirror();
         if changed.profile && mirror.me() != 0 {
             self.emit("profile_updated", json!({"profile": translate::profile(&mirror)}));
@@ -505,9 +548,6 @@ impl Core {
         }
         for id in changed.groups {
             self.emit("group_updated", json!({"thread": id.to_string()}));
-        }
-        if changed.contacts {
-            self.emit("contacts_changed", json!({}));
         }
         if changed.unread {
             self.emit("unread_total", json!({"count": mirror.unread_total()}));

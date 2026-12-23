@@ -149,9 +149,7 @@ mod tests {
 
     #[test]
     fn line_format() {
-        let mut l = Line::default();
-        l.message = "queue empty".into();
-        l.fields = " count=3 ms=40".into();
+        let l = Line { message: "queue empty".into(), fields: " count=3 ms=40".into() };
         assert_eq!(l.finish(), "queue empty count=3 ms=40");
         assert_eq!(Line { message: String::new(), fields: " a=1".into() }.finish(), "a=1");
     }

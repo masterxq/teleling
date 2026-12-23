@@ -12,6 +12,11 @@ pub fn int(v: &Value) -> i64 {
     }
 }
 
+/// A time or duration in seconds as milliseconds.
+pub fn ms(v: &Value) -> i64 {
+    int(v).saturating_mul(1000)
+}
+
 pub fn text(v: &Value) -> &str {
     v.as_str().unwrap_or_default()
 }

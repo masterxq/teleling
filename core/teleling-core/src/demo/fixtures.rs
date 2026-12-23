@@ -31,6 +31,11 @@ const SAND: [u8; 3] = [0xe8, 0xc8, 0x8a];
 const LEAF: [u8; 3] = [0x6a, 0xb0, 0x6a];
 const PINE: [u8; 3] = [0x2a, 0x60, 0x3a];
 
+const FIRST: [&str; 28] = [
+    "Anna", "Ben", "Clara", "David", "Emma", "Felix", "Greta", "Hannes", "Ida", "Jan", "Karla", "Leo", "Marie", "Nils",
+    "Olga", "Paul", "Rosa", "Simon", "Tina", "Uwe", "Vera", "Willi", "Yara", "Zoe", "Moritz", "Nora", "Oskar", "Pia",
+];
+
 fn t(text: &str) -> Value {
     text_content(formatted(text))
 }
@@ -39,13 +44,24 @@ fn service(kind: &str) -> Value {
     json!({"@type": kind})
 }
 
-pub fn fill(w: &mut World) {
+/// `more_people` contacts and `more_chats` chats are added for measurements.
+pub fn fill(w: &mut World, more_people: u64, more_chats: u64) {
     people(w);
     private_chats(w);
     hikers(w);
     family(w);
     channels(w);
     small_chats(w);
+    for i in 0..(more_people + more_chats) as i64 {
+        let id = 100_000 + i;
+        let name = FIRST[i as usize % FIRST.len()];
+        w.person(Person { id, first: name, last: "Zusatz", username: "", phone: "", contact: i < more_people as i64,
+            bio: "", picture: None });
+        if i >= more_people as i64 {
+            w.private_chat(id).archived = Some(false);
+            w.say(id, id, 100_000 + i, t("Hallo!"));
+        }
+    }
 }
 
 fn people(w: &mut World) {
@@ -74,10 +90,6 @@ fn people(w: &mut World) {
     if let Some(lena) = w.users.get_mut(&LENA) {
         lena["status"] = json!({"@type": "userStatusRecently", "by_my_privacy_settings": false});
     }
-    const FIRST: [&str; 28] = [
-        "Anna", "Ben", "Clara", "David", "Emma", "Felix", "Greta", "Hannes", "Ida", "Jan", "Karla", "Leo", "Marie", "Nils",
-        "Olga", "Paul", "Rosa", "Simon", "Tina", "Uwe", "Vera", "Willi", "Yara", "Zoe", "Moritz", "Nora", "Oskar", "Pia",
-    ];
     for (i, first) in FIRST.into_iter().enumerate() {
         w.person(person(1100 + i as i64, first, "Muster", "", "", "", None));
     }
@@ -115,7 +127,7 @@ fn private_chats(w: &mut World) {
     let mut link = text_content(marked("Die Karte: https://www.openstreetmap.org", "https://www.openstreetmap.org", url));
     link["link_preview"] = json!({"@type": "linkPreview", "url": "https://www.openstreetmap.org",
         "display_url": "openstreetmap.org", "site_name": "OpenStreetMap", "title": "OpenStreetMap",
-        "description": formatted("Die freie Weltkarte"), "author": "", "type": {"@type": "linkPreviewTypeUnknown"}});
+        "description": formatted("Die freie Weltkarte"), "author": "", "type": {"@type": "linkPreviewTypeArticle"}});
     w.say(MIA, ME, 60, link);
     let first = w.say(MIA, MIA, 12, t("Perfekt, ich freu mich!"));
     w.say(MIA, MIA, 11, t("Nimmst du die Kamera mit?"));
@@ -177,8 +189,7 @@ fn hikers(w: &mut World) {
         w.react(HIKERS, view, user, emoji, true);
     }
     w.say(HIKERS, JONAS, 600, json!({"@type": "messageLocation", "location": {"@type": "location", "latitude": 47.42,
-        "longitude": 10.98, "horizontal_accuracy": 0.0}, "live_period": 0, "expires_in": 0, "heading": 0,
-        "proximity_alert_radius": 0}));
+        "longitude": 10.98, "horizontal_accuracy": 0.0}}));
     let mention = json!({"@type": "textEntityTypeMention"});
     let asked = w.say(HIKERS, JONAS, 45, text_content(marked("@alexberg bringst du die Karte mit?", "@alexberg", mention)));
     w.change(HIKERS, asked, |m| m["contains_unread_mention"] = json!(true));

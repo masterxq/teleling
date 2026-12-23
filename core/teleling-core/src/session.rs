@@ -59,6 +59,11 @@ impl Default for Session {
 }
 
 impl Session {
+    /// The first chats are there.
+    pub fn loaded(&self) -> bool {
+        *self.loaded.borrow()
+    }
+
     fn td_state(&self) -> String {
         kind(&self.td.borrow()).to_owned()
     }
@@ -329,6 +334,7 @@ async fn ready(core: &Rc<Core>) {
         let _ = history::load_stored(core, chat).await;
     }
     core.session.loaded.send_replace(true);
+    core.flush();
 }
 
 /// Loads up to `limit` more chats; true when there are none left.

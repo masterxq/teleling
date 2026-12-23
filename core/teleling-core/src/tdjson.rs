@@ -149,11 +149,11 @@ impl Connector for Tdlib {
         // SAFETY: no arguments.
         let client = unsafe { (hub.api.create)() };
         let mut instances = hub.lock();
-        instances.senders.insert(client, tx);
         if !instances.receiving {
             std::thread::Builder::new().name("tdlib-receive".into()).spawn(|| hub.receive())?;
             instances.receiving = true;
         }
+        instances.senders.insert(client, tx);
         drop(instances);
         Ok((Box::new(Instance { hub, client }), rx))
     }

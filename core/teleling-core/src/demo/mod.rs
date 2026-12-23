@@ -39,6 +39,9 @@ pub struct Options {
     pub delay: Duration,
     /// Incoming messages and typing every few seconds while connected.
     pub simulate: bool,
+    /// Additional contacts and chats, for measurements.
+    pub people: u64,
+    pub chats: u64,
 }
 
 impl Options {
@@ -47,7 +50,8 @@ impl Options {
         if !v.is_object() {
             bail!("not an object");
         }
-        let ms = |name: &str, default: u64| Duration::from_millis(v[name].as_u64().unwrap_or(default));
+        let number = |name: &str, default: u64| v[name].as_u64().unwrap_or(default);
+        let ms = |name: &str, default: u64| Duration::from_millis(number(name, default));
         let registered = match v["state"].as_str() {
             None | Some("registered") => true,
             Some("unregistered") => false,
@@ -58,6 +62,8 @@ impl Options {
             link_delay: ms("link_delay_ms", 8000),
             delay: ms("delay_ms", 300),
             simulate: flag(&v["simulate"]),
+            people: number("people", 0).min(100_000),
+            chats: number("chats", 0).min(100_000),
         })
     }
 }
@@ -103,7 +109,7 @@ impl Connector for Demo {
         let mut world = World::new(&self.config.files_dir());
         let (options, registered) = (self.options.clone(), self.registered.clone());
         std::thread::Builder::new().name("teleling-demo".into()).stack_size(8 << 20).spawn(move || {
-            fixtures::fill(&mut world);
+            fixtures::fill(&mut world, options.people, options.chats);
             Server::new(options, registered, world, out).run(&incoming);
         })?;
         Ok((Box::new(Client(requests)), updates))

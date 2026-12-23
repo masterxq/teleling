@@ -40,7 +40,7 @@ fn content(attachment: &Value) -> Result<(Class, Value)> {
         bail!("not_found: no such file");
     }
     let file = json!({"@type": "inputFileLocal", "path": path});
-    let seconds = (int(&attachment["duration_ms"]) + 500) / 1000;
+    let seconds = int(&attachment["duration_ms"]).saturating_add(500) / 1000;
     let document = || {
         json!({"@type": "inputMessageDocument", "document": {"@type": "inputDocument", "document": file,
             "disable_content_type_detection": flag(&attachment["as_file"])}})

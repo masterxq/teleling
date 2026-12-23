@@ -54,12 +54,12 @@ pub async fn dispatch(core: &Rc<Core>, name: &str, cmd: &Value) -> Result<Value>
     }
 }
 
-const KNOWN: [&str; 34] = [
+const KNOWN: [&str; 35] = [
     "keepalive", "threads_load", "thread_open", "thread_close", "history_load", "send", "resend", "edit", "delete",
     "forward", "react", "mark_read", "thread_mark_unread", "typing", "set_draft", "thread_mute", "thread_archive",
     "thread_pin", "thread_delete", "thread_join", "download", "download_cancel", "content_open", "message_properties",
     "poll_vote", "search", "contact_lookup", "chat_with", "block", "group_load", "user_load", "link_resolve", "link_join",
-    "profile_set",
+    "profile_set", "avatar_load",
 ];
 
 async fn step(core: &Rc<Core>, request: Value) -> Result<Value> {
@@ -155,6 +155,17 @@ async fn with_account(core: &Rc<Core>, name: &str, cmd: &Value) -> Result<Value>
             let user = int(&cmd["user"]);
             let hook: Hook = Box::new(move |m, _| m.want_photo_of(user));
             core.request_with(json!({"@type": "getUserFullInfo", "user_id": user}), hook).await?;
+            Ok(json!({}))
+        }
+        "avatar_load" => {
+            core.update(|m| {
+                let ids = list(&cmd["ids"]).iter().map(text);
+                ids.flat_map(|id| match id.strip_prefix("chat:") {
+                    Some(chat) => m.want_photo_of_chat(chat.parse().unwrap_or(0)),
+                    None => m.want_photo_of(id.parse().unwrap_or(0)),
+                })
+                .collect()
+            });
             Ok(json!({}))
         }
         "link_resolve" => link_resolve(core, text(&cmd["url"])).await,
@@ -253,7 +264,7 @@ async fn thread_mute(core: &Rc<Core>, chat: i64, until: i64) -> Result<Value> {
     settings["use_default_mute_for"] = json!(false);
     settings["mute_for"] = json!(match until {
         -1 => FOREVER,
-        until => ((until - now_ms() + 999) / 1000).clamp(0, FOREVER),
+        until => (until.saturating_sub(now_ms() - 999) / 1000).clamp(0, FOREVER),
     });
     simple(core, json!({"@type": "setChatNotificationSettings", "chat_id": chat, "notification_settings": settings})).await
 }
@@ -389,7 +400,6 @@ async fn group_load(core: &Rc<Core>, chat: i64, offset: i64) -> Result<Value> {
     let end = group_type == "chatTypeBasicGroup" || members.is_empty();
     let count = members.len();
     core.update(|m| {
-        let users: Vec<i64> = members.iter().map(|v| int(&v["member_id"]["user_id"])).filter(|u| *u != 0).collect();
         if let Some(c) = m.chat_mut(chat) {
             let loaded = c.members.get_or_insert_default();
             if offset == 0 || group_type == "chatTypeBasicGroup" {
@@ -400,9 +410,7 @@ async fn group_load(core: &Rc<Core>, chat: i64, offset: i64) -> Result<Value> {
             loaded.list.extend(new);
             loaded.complete = end;
         }
-        let mut effects: Vec<_> = users.into_iter().flat_map(|u| m.want_photo_of(u)).collect();
-        effects.push(crate::mirror::Effect::Group(chat));
-        effects
+        vec![crate::mirror::Effect::Group(chat)]
     });
     Ok(json!({"count": count, "end": end}))
 }

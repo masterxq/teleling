@@ -332,6 +332,9 @@ impl World {
             let title = format!("{} {}", text(&u["first_name"]), text(&u["last_name"]));
             let mut photo = u["profile_photo"].clone();
             set(&mut photo, "@type", json!("chatPhotoInfo"));
+            if let Some(o) = photo.as_object_mut() {
+                o.remove("id");
+            }
             let chat_type = json!({"@type": "chatTypePrivate", "user_id": user});
             self.add_chat(user, chat_type, title.trim(), photo).archived = None;
         }
