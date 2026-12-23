@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+[workspace]
+members = ["teleling-core", "teleling-ffi", "teleling-cli"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+rust-version = "1.94"
+
+[workspace.dependencies]
+teleling-core = { path = "teleling-core" }
+anyhow = "1"
+serde_json = "1"
+
+# Full DWARF for every dependency is not needed for tests: backtraces keep file and line for our own crates.
+# Incremental artifacts are skipped, sccache cannot cache them anyway.
+[profile.dev]
+debug = "line-tables-only"
+incremental = false
+
+[profile.dev.package."*"]
+debug = false
+
+# Drawing and encoding the demo pictures is unusably slow without optimization.
+[profile.dev.package.image]
+opt-level = 3
+[profile.dev.package.png]
+opt-level = 3
+[profile.dev.package.fdeflate]
+opt-level = 3
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = "debuginfo"
