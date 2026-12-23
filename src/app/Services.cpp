@@ -211,14 +211,15 @@ void Services::sendDeviceState(bool force)
         }
     };
     // Without a network the last kind stays: the scheduler disconnects, and the next network may be the same.
-    if (force || m_network->network() != Sync::Network::Offline) {
+    QString type = m_sentNetwork.value(u"type").toString();
+    if (type.isEmpty() || m_network->network() != Sync::Network::Offline) {
         const auto medium = m_network->medium();
-        const QString type = medium == NetworkMonitor::Medium::WiFi ? u"wifi"_s : medium == NetworkMonitor::Medium::Cellular ? u"mobile"_s : u"other"_s;
-        send(m_sentNetwork, QJsonObject{{u"cmd"_s, u"network"_s},
-                                        {u"type"_s, type},
-                                        {u"metered"_s, m_network->isMetered() && !m_settings->autoDownloadOnMetered()},
-                                        {u"auto_download_max_bytes"_s, m_settings->autoDownloadMaxBytes()}});
+        type = medium == NetworkMonitor::Medium::WiFi ? u"wifi"_s : medium == NetworkMonitor::Medium::Cellular ? u"mobile"_s : u"other"_s;
     }
+    send(m_sentNetwork, QJsonObject{{u"cmd"_s, u"network"_s},
+                                    {u"type"_s, type},
+                                    {u"metered"_s, m_network->isMetered() && !m_settings->autoDownloadOnMetered()},
+                                    {u"auto_download_max_bytes"_s, m_settings->autoDownloadMaxBytes()}});
     send(m_sentActive, QJsonObject{{u"cmd"_s, u"app_active"_s}, {u"active"_s, m_api && m_api->windowActive()}});
 }
 

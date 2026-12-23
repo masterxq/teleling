@@ -38,3 +38,15 @@ add_executable(test_log test_log.cpp)
 target_link_libraries(test_log PRIVATE teleling_log Qt6::Test)
 add_test(NAME app-log COMMAND test_log)
 set_tests_properties(app-log PROPERTIES TIMEOUT 60)
+
+# What Services tells the core about the device, on a private session bus and without a system bus.
+if(DBUS_RUN_SESSION)
+    add_executable(test_services test_services.cpp)
+    target_include_directories(test_services PRIVATE ${PROJECT_SOURCE_DIR}/src/app)
+    target_link_libraries(test_services PRIVATE teleling_app teleling_test_corebackend Qt6::Test Qt6::Widgets Qt6::DBus KF6::ConfigCore)
+    add_test(NAME app-services COMMAND ${DBUS_RUN_SESSION} -- $<TARGET_FILE:test_services>)
+    set(_xdg ${CMAKE_CURRENT_BINARY_DIR}/xdg)
+    configure_file(${PROJECT_SOURCE_DIR}/data/teleling.notifyrc ${_xdg}/data/knotifications6/teleling.notifyrc COPYONLY)
+    set_tests_properties(app-services PROPERTIES TIMEOUT 60 ENVIRONMENT
+        "TELELING_PRIVATE_BUS=1;DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent;QT_QPA_PLATFORM=offscreen;QT_LOGGING_RULES=teleling.*.debug=false;XDG_CONFIG_HOME=${_xdg}/config;XDG_DATA_HOME=${_xdg}/home;XDG_CACHE_HOME=${_xdg}/cache;XDG_DATA_DIRS=${_xdg}/data:/usr/local/share:/usr/share")
+endif()
