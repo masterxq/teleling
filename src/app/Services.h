@@ -6,7 +6,6 @@
 
 class AddressBook;
 class Application;
-class CallInhibitor;
 class ClockJumpDetector;
 class ContactDirectory;
 class CoreBackend;
@@ -34,8 +33,7 @@ public:
     AddressBook *addressBook() const { return m_addressBook; }
     ContactDirectory *contacts() const { return m_contacts; }
 
-    // Connects the QML API: active chat and window state, sync status, fetch requests, replies from notifications,
-    // the call (answers from its notification, inhibitors).
+    // Connects the QML API: active chat and window state, sync status, fetch requests, replies from notifications.
     void attachApi(TelelingApi *api);
 
     // Starts scheduling; call once the first start attempt of the core is over.
@@ -48,7 +46,9 @@ public:
 
 private:
     void applySettings();
-    void sendNetworkState();
+    // What the core has to know about this device: network (type, metered, download limit) and whether Teleling is in
+    // use (online status). Sent when it changed, or always with force (a core that has just started knows nothing).
+    void sendDeviceState(bool force = false);
     void publishSyncStatus();
     void onCoreEvent(const QString &type, const QJsonObject &payload);
 
@@ -66,9 +66,9 @@ private:
     ContactDirectory *m_contacts;
     Notifier *m_notifier;
     TrayIndicator *m_tray;
-    CallInhibitor *m_callInhibitor;
-    // The problem notification stands for a send challenge (cleared when it is solved).
-    bool m_captchaProblem = false;
-    // The tray and a notification say that the service no longer accepts this device.
-    bool m_unlinkedProblem = false;
+    // Commands "network" and "app_active" as sent last.
+    QJsonObject m_sentNetwork;
+    QJsonObject m_sentActive;
+    // The tray and a notification say that the session was ended from another device.
+    bool m_sessionProblem = false;
 };

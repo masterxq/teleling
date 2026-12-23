@@ -41,7 +41,7 @@ public:
 
 public Q_SLOTS:
     void showWindow();
-    // Opens the window on the given thread ("c:<aci>", "g:<id>").
+    // Opens the window on the given thread.
     void openThread(const QString &thread);
 
 Q_SIGNALS:

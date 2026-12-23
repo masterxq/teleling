@@ -50,7 +50,7 @@ if [ "${1:-}" = "--inner" ]; then
     wait_log "creating QML engine" || fail "Activate did not create the window"
 
     # 2. Links and actions.
-    call --method org.freedesktop.Application.Open '["signalcaptcha://test-token"]' '@a{sv} {}' || fail "Open"
+    call --method org.freedesktop.Application.Open '["tg://login?token=test-token"]' '@a{sv} {}' || fail "Open"
     wait_log "open requested with 1 link" || fail "Open did not arrive"
     call --method org.freedesktop.Application.ActivateAction 'unknown' '@av []' '@a{sv} {}' || fail "ActivateAction"
     wait_log "action requested" || fail "ActivateAction did not arrive"
@@ -72,13 +72,13 @@ if [ "${1:-}" = "--inner" ]; then
     grep -q "creating QML engine" "$LOG" && fail "background start created a window"
     call --method org.freedesktop.Application.Activate '@a{sv} {}' || fail "Activate on the autostart instance"
     wait_log "creating QML engine" || fail "Activate did not show the window of the autostart instance"
-    timeout 15 "$TELELING" --mock sgnl://signal.me/#p/+490000000000 > "$WORK/second.log" 2>&1 \
+    timeout 15 "$TELELING" --mock https://t.me/+490000000000 > "$WORK/second.log" 2>&1 \
         || fail "second start did not end cleanly"
     kill -0 "$first" 2>/dev/null || fail "first instance is gone"
     wait_log "link received" || fail "the forwarded link did not arrive"
-    # Links carry phone numbers, group keys and captcha tokens: never in the log.
+    # Links carry phone numbers, invitations and log-in tokens: never in the log.
     grep -q "490000000000" "$LOG" && fail "phone number from a link in the log"
-    grep -q "test-token" "$WORK"/*.log && fail "captcha token in the log"
+    grep -q "test-token" "$WORK"/*.log && fail "log-in token in the log"
     kill "$first"
     wait "$first" 2>/dev/null
     echo "PASS"

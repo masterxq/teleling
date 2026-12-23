@@ -5,13 +5,8 @@
 #include "bridge/CoreBackend.h"
 #include "log/Log.h"
 #include "log/LogCategories.h"
-#include "models/CallSession.h"
 #include "models/TelelingApi.h"
 #include "platform/AddressBook.h"
-#include "platform/CallInhibitor.h"
-#ifdef LINAUTO
-#include "platform/CarDisplay.h"
-#endif
 #include "platform/ClockJumpDetector.h"
 #include "platform/ContactDirectory.h"
 #include "platform/NetworkMonitor.h"
@@ -63,16 +58,18 @@ Services::Services(CoreBackend *core, Application *app, Settings *settings, QObj
     , m_contacts(new ContactDirectory(core, m_addressBook, this))
     , m_notifier(new Notifier(core, this))
     , m_tray(new TrayIndicator(core, this))
-    , m_callInhibitor(new CallInhibitor(m_sleep, this))
 {
     // Scheduler inputs.
 #ifdef TUXLING
     m_scheduler->setRunControl(new LullRuns(this));
 #endif
+    // The core learns the kind of network first, so that it connects over it right away. On another medium it opens
+    // its connections anew by itself (not SyncScheduler::mediumChanged).
+    connect(m_network, &NetworkMonitor::networkChanged, this, [this] { sendDeviceState(); });
+    connect(m_network, &NetworkMonitor::mediumChanged, this, [this] { sendDeviceState(); });
+    connect(m_network, &NetworkMonitor::meteredChanged, this, [this] { sendDeviceState(); });
     connect(m_network, &NetworkMonitor::networkChanged, m_scheduler, &SyncScheduler::setNetwork);
     connect(m_network, &NetworkMonitor::changed, m_scheduler, &SyncScheduler::networkChanged);
-    connect(m_network, &NetworkMonitor::mediumChanged, m_scheduler, &SyncScheduler::mediumChanged);
-    connect(m_network, &NetworkMonitor::meteredChanged, this, &Services::sendNetworkState);
     connect(m_sleep, &SleepMonitor::aboutToSleep, m_scheduler, &SyncScheduler::prepareForSleep);
     connect(m_sleep, &SleepMonitor::resumed, m_scheduler, &SyncScheduler::resumed);
     connect(m_sleep, &SleepMonitor::resumed, m_jump, &ClockJumpDetector::rebase);
@@ -93,18 +90,13 @@ Services::Services(CoreBackend *core, Application *app, Settings *settings, QObj
                         &Settings::logLevelChanged, &Settings::logToFileChanged}) {
         connect(m_settings, signal, this, &Services::applySettings);
     }
-    connect(m_settings, &Settings::autoDownloadOnMeteredChanged, this, &Services::sendNetworkState);
+    connect(m_settings, &Settings::autoDownloadMaxBytesChanged, this, [this] { sendDeviceState(); });
+    connect(m_settings, &Settings::autoDownloadOnMeteredChanged, this, [this] { sendDeviceState(); });
 
     m_contacts->followSettings(m_settings);
 
     // Notifications and tray open the window.
     m_notifier->setContacts(m_contacts);
-#ifdef LINAUTO
-    // The chats for a car display; the car user interface calls only while a car is connected.
-    if (!(new CarDisplay(core, m_contacts, this))->start()) {
-        qCWarning(lcApp) << "car display: the bus name is taken";
-    }
-#endif
     connect(m_notifier, &Notifier::openThread, this, [this](const QString &thread, const QString &token) {
         useToken(token);
         m_app->openThread(thread);
@@ -154,6 +146,7 @@ void Services::attachApi(TelelingApi *api)
     };
     connect(api, &TelelingApi::activeThreadChanged, this, updateActiveThread);
     connect(api, &TelelingApi::windowActiveChanged, this, updateActiveThread);
+    connect(api, &TelelingApi::windowActiveChanged, this, [this] { sendDeviceState(); });
     connect(api, &TelelingApi::openThreadRequested, m_app, &Application::openThread);
     connect(api, &TelelingApi::fetchRequested, m_scheduler, &SyncScheduler::fetchNow);
     // "Reply" from a notification: open the window on the thread, then focus the input there.
@@ -163,36 +156,6 @@ void Services::attachApi(TelelingApi *api)
         QMetaObject::invokeMethod(m_api, [this, thread] { m_api->focusComposer(thread); }, Qt::QueuedConnection);
     });
 
-    CallSession *call = api->call();
-    const auto followCall = [this, call] {
-        m_callInhibitor->setKeepAwake(call->keepAwake());
-        m_callInhibitor->setKeepScreenOn(call->keepScreenOn());
-    };
-    connect(call, &CallSession::changed, this, followCall);
-    followCall();
-    connect(m_notifier, &Notifier::acceptCallRequested, this, [this, call](const QString &callId, bool video, const QString &token) {
-        if (call->callId() != callId) {
-            return;
-        }
-        useToken(token);
-        m_app->showWindow();
-        call->accept(video);
-    });
-    connect(m_notifier, &Notifier::declineCallRequested, call, [call](const QString &callId) {
-        if (call->callId() == callId) {
-            call->decline();
-        }
-    });
-    connect(m_notifier, &Notifier::openCallRequested, this, [this, call](const QString &token) {
-        useToken(token);
-        m_app->showWindow();
-        Q_EMIT call->showRequested();
-    });
-    connect(m_notifier, &Notifier::callBackRequested, this, [this, call](const QString &thread, bool video, const QString &token) {
-        useToken(token);
-        m_app->showWindow();
-        call->callBack(thread, video);
-    });
     publishSyncStatus();
 }
 
@@ -203,7 +166,7 @@ void Services::start()
     const QJsonObject account = m_core->query({{u"q"_s, u"account"_s}}).toObject();
     m_scheduler->setAccountReady(account.value(u"state").toString() == u"registered");
     applySettings();
-    sendNetworkState();
+    sendDeviceState(true);
     m_scheduler->start();
 }
 
@@ -217,7 +180,6 @@ void Services::reportProblem(const QString &text)
 
 void Services::clearProblem()
 {
-    m_captchaProblem = false;
     m_tray->setProblem({});
     m_notifier->clearProblem();
 }
@@ -237,15 +199,27 @@ void Services::applySettings()
     m_notifier->setPreview(m_settings->notificationPreview());
     m_notifier->setInlineReply(m_settings->inlineReply());
 
-
     m_app->setEngineGracePeriod(std::chrono::seconds(m_settings->windowReleaseDelay()));
 }
 
-void Services::sendNetworkState()
+void Services::sendDeviceState(bool force)
 {
-    // The core keeps automatic downloads small on metered networks unless the user allows them there.
-    const bool metered = m_network->isMetered() && !m_settings->autoDownloadOnMetered();
-    m_core->command(QJsonObject{{u"cmd"_s, u"network"_s}, {u"metered"_s, metered}});
+    const auto send = [this, force](QJsonObject &sent, const QJsonObject &cmd) {
+        if (force || cmd != sent) {
+            sent = cmd;
+            m_core->command(cmd);
+        }
+    };
+    // Without a network the last kind stays: the scheduler disconnects, and the next network may be the same.
+    if (force || m_network->network() != Sync::Network::Offline) {
+        const auto medium = m_network->medium();
+        const QString type = medium == NetworkMonitor::Medium::WiFi ? u"wifi"_s : medium == NetworkMonitor::Medium::Cellular ? u"mobile"_s : u"other"_s;
+        send(m_sentNetwork, QJsonObject{{u"cmd"_s, u"network"_s},
+                                        {u"type"_s, type},
+                                        {u"metered"_s, m_network->isMetered() && !m_settings->autoDownloadOnMetered()},
+                                        {u"auto_download_max_bytes"_s, m_settings->autoDownloadMaxBytes()}});
+    }
+    send(m_sentActive, QJsonObject{{u"cmd"_s, u"app_active"_s}, {u"active"_s, m_api && m_api->windowActive()}});
 }
 
 void Services::publishSyncStatus()
@@ -260,34 +234,24 @@ void Services::publishSyncStatus()
 
 void Services::onCoreEvent(const QString &type, const QJsonObject &payload)
 {
-    const bool hidden = !m_app->windowVisible();
-    if (type == "captcha_required"_L1 && payload.value(u"scope").toString() == "send"_L1) {
-        // Messages wait until the user solves the check; without a window nobody would notice.
-        if (hidden) {
-            m_captchaProblem = true;
-            m_notifier->showProblem(i18nc("@title notification", "Messages are waiting"),
-                                    i18n("Signal asks you to confirm that you are not a robot. Tap to open Teleling."));
-        }
-    } else if (type == "result"_L1 && m_captchaProblem && payload.value(u"cmd").toString() == "submit_captcha"_L1
-               && payload.value(u"ok").toBool()) {
-        m_captchaProblem = false;
-        m_notifier->clearProblem();
-    } else if (type == "error"_L1) {
+    if (type == "error"_L1) {
         const QString scope = payload.value(u"scope").toString();
         if (scope == "account"_L1) {
             reportProblem(i18n("Your account could not be loaded."));
-        } else if (scope == "send"_L1 && hidden) {
+        } else if (scope == "send"_L1 && !m_app->windowVisible()) {
             m_notifier->showFailure(i18nc("@title notification", "Message not sent"), i18n("Open Teleling to see which message failed."));
         }
     } else if (type == "account_state"_L1) {
-        // Comes after every start of the core (also a later one, after a key or start error) and after linking.
-        sendNetworkState();
-        const bool unlinked = payload.value(u"state").toString() == "unlinked"_L1;
-        if (unlinked && !m_unlinkedProblem) {
-            m_unlinkedProblem = true;
-            reportProblem(i18n("This device is no longer linked to your Signal account."));
-        } else if (!unlinked && m_unlinkedProblem) {
-            m_unlinkedProblem = false;
+        const QString state = payload.value(u"state").toString();
+        if (state == "registered"_L1 || state == "unregistered"_L1) {
+            // Comes after every start of the core (also a later one, after a key or start error) and after signing in.
+            sendDeviceState(true);
+        }
+        if (state == "unregistered"_L1 && payload.value(u"reason").toString() == "session_ended"_L1) {
+            m_sessionProblem = true;
+            reportProblem(i18n("You were logged out from another device."));
+        } else if (state == "registered"_L1 && m_sessionProblem) {
+            m_sessionProblem = false;
             clearProblem();
         }
     }

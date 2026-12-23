@@ -7,7 +7,6 @@
 #include "demo/DemoSession.h"
 #include "log/Log.h"
 #include "log/LogCategories.h"
-#include "models/CallSession.h"
 #include "models/TelelingApi.h"
 #include "models/PerfDiagnostics.h"
 #include "models/TelelingModels.h"
@@ -46,7 +45,7 @@ struct Options {
 
 // Requests from outside (launcher, links) that arrive while the core is still starting wait until the attempt is
 // over: before that the account state is unknown (the window would show the welcome page, commands would go
-// nowhere, a captcha link could land in the wrong place).
+// nowhere).
 class StartGate
 {
 public:
@@ -80,27 +79,30 @@ Options parse(QCommandLineParser &parser, const QStringList &arguments)
     return o;
 }
 
-// sgnl:// and signalcaptcha:// links from the browser or other apps. Group invite links (the signal.group page
-// in the browser forwards to sgnl://signal.group/#…; https://signal.group/#… as argument works as well) open the
-// join page.
+// tg:// links from the browser or other apps, and links to t.me given as arguments.
+bool isTelegramLink(const QUrl &url)
+{
+    if (url.scheme() == "tg"_L1) {
+        return true;
+    }
+    if (url.scheme() != "https"_L1 && url.scheme() != "http"_L1) {
+        return false;
+    }
+    const QString host = url.host();
+    return host.endsWith(".t.me"_L1) || QStringList{u"t.me"_s, u"telegram.me"_s, u"telegram.dog"_s}.contains(host);
+}
+
 void handleUrls(const QStringList &urls, TelelingApi *api, Application *app)
 {
     for (const QString &url : urls) {
-        const QString scheme = QUrl(url).scheme();
-        if (scheme == u"signalcaptcha") {
-            api->handleCaptchaUrl(url);
-            app->showWindow();
-        } else if (api->isGroupLink(url)) {
-            // Never logged: the link carries the group key and the link password.
-            qCInfo(lcMain) << "group invite link received";
-            api->handleGroupLink(url);
-            app->showWindow();
-        } else if (scheme == u"sgnl") {
-            // Other links (contact links, signal.me) are not handled yet: the window comes up.
-            app->showWindow();
-            // Only where the link points: the rest carries phone numbers or group keys and invite passwords.
-            qCInfo(lcMain) << "signal link received for" << QUrl(url).host();
+        if (isTelegramLink(QUrl(url))) {
+            // Never logged: links carry invitations, phone numbers and log-in tokens.
+            qCInfo(lcMain) << "link received";
+            api->handleLink(url);
+        } else {
+            qCWarning(lcMain) << "not a Telegram link, ignored";
         }
+        app->showWindow();
     }
 }
 }
@@ -117,11 +119,11 @@ int main(int argc, char *argv[])
     KAboutData about(u"teleling"_s,
                      i18n("Teleling"),
                      QStringLiteral(TELELING_VERSION),
-                     i18n("Messenger for Signal"),
+                     i18n("Messenger for Telegram"),
                      KAboutLicense::Custom,
-                     i18n("Unofficial client, not affiliated with Signal Messenger LLC."));
-    // KAboutLicense has no AGPL key. presage is AGPL-3.0-only, so the program as a whole is too.
-    about.setLicenseText(i18n("GNU Affero General Public License, version 3\nhttps://www.gnu.org/licenses/agpl-3.0.html"));
+                     i18n("Unofficial, uses the Telegram API."));
+    // KAboutLicense has no AGPL key.
+    about.setLicenseText(i18n("GNU Affero General Public License, version 3 or later\nhttps://www.gnu.org/licenses/agpl-3.0.html"));
     about.setOrganizationDomain("teleling.org");
     about.setDesktopFileName(u"org.teleling.Teleling"_s);
     KAboutData::setApplicationData(about);
@@ -134,10 +136,10 @@ int main(int argc, char *argv[])
     QCommandLineParser parser;
     about.setupCommandLine(&parser);
     parser.addOption({u"background"_s, i18n("Start without a window and keep running in the background.")});
-    parser.addOption({{u"demo"_s, u"mock"_s}, i18n("Show sample data instead of a Signal account; nothing is stored.")});
+    parser.addOption({{u"demo"_s, u"mock"_s}, i18n("Show sample data instead of a Telegram account; nothing is stored.")});
     parser.addOption({{u"no-wallet"_s, u"no-keychain"_s}, i18n("Keep the database key in a file instead of the wallet.")});
     parser.addOption({u"data-dir"_s, i18n("Directory for account data and databases."), u"dir"_s});
-    parser.addPositionalArgument(u"urls"_s, i18n("sgnl:// or signalcaptcha:// links to open."), u"[urls...]"_s);
+    parser.addPositionalArgument(u"urls"_s, i18n("tg:// or https://t.me links to open."), u"[urls...]"_s);
     const QStringList startArguments = PerfDiagnostics::allowQmlProfiler(QCoreApplication::arguments());
     parser.process(startArguments);
     about.processCommandLine(&parser);
@@ -176,7 +178,7 @@ int main(int argc, char *argv[])
     app = new Application(ui, &qapp);
     auto *services = new Services(core, app, settings, &qapp);
     TelelingApi *api = TelelingModels::initialize(core, services->contacts());
-    api->setSettings(new UiSettings(settings, api, &qapp));
+    api->setSettings(new UiSettings(settings, &qapp));
     // UI state of the QML pages (Settings in Main.qml); fixed, as the default file would follow the application name.
     api->setUiSettingsLocation(QUrl::fromLocalFile(
         demo ? demo->filePath(u"ui.conf"_s)
@@ -270,7 +272,7 @@ int main(int argc, char *argv[])
         });
         QObject::connect(boot, &CoreBoot::coreStarted, services, &Services::clearProblem);
         // Account state right away, not only once the core's first event arrives: requests waiting at the gate
-        // (a captcha link for example) depend on it.
+        // (a link for example) depend on it.
         QObject::connect(boot, &CoreBoot::coreStarted, api, [api] {
             api->refresh();
             api->setCoreState(u"running"_s);
@@ -314,8 +316,6 @@ int main(int argc, char *argv[])
     while (core->busyCommands().contains(u"set_draft"_s) && waited.elapsed() < 2000) {
         QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents, 50);
     }
-    // A running call: the camera stops and no frame reaches the UI objects, which live on; the core hangs up.
-    api->call()->shutdown();
     core->shutdown();
     qCInfo(lcMain) << "core stopped, exiting";
     return rc;

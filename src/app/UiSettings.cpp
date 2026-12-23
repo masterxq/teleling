@@ -2,7 +2,6 @@
 #include "UiSettings.h"
 
 #include "log/Log.h"
-#include "models/TelelingApi.h"
 #include "platform/AddressBook.h"
 #include "platform/Settings.h"
 
@@ -10,30 +9,21 @@
 
 using namespace Qt::StringLiterals;
 
-namespace
-{
-// Default of the core for auto_download_max_bytes.
-constexpr qint64 DefaultAutoDownloadBytes = 2 * 1024 * 1024;
-}
-
-UiSettings::UiSettings(Settings *settings, TelelingApi *api, QObject *parent)
+UiSettings::UiSettings(Settings *settings, QObject *parent)
     : QObject(parent)
     , m_settings(settings)
-    , m_api(api)
 {
     for (auto signal : {&Settings::syncModeChanged, &Settings::wakeIntervalChanged, &Settings::runInBackgroundChanged,
                         &Settings::addressBookEnabledChanged, &Settings::notificationPreviewChanged,
                         &Settings::inlineReplyChanged, &Settings::autoCollapseWindowChanged,
-                        &Settings::notificationsEnabledChanged, &Settings::autoDownloadOnMeteredChanged,
+                        &Settings::notificationsEnabledChanged, &Settings::autoDownloadMaxBytesChanged,
+                        &Settings::autoDownloadOnMeteredChanged,
                         &Settings::logLevelChanged, &Settings::logToFileChanged}) {
         connect(m_settings, signal, this, &UiSettings::changed);
     }
     connect(m_settings, &Settings::saveFailed, this, &UiSettings::saveFailed);
     // runInBackground refused (autostart entry not written): the switch has to flip back.
     connect(m_settings, &Settings::saveFailed, this, &UiSettings::changed);
-    if (m_api) {
-        connect(m_api, &TelelingApi::optionsChanged, this, &UiSettings::changed);
-    }
 }
 
 QString UiSettings::syncMode() const
@@ -133,15 +123,12 @@ void UiSettings::setAutoCollapseWindow(bool enabled)
 
 qint64 UiSettings::autoDownloadMaxBytes() const
 {
-    const QVariant v = m_api ? m_api->options().value(u"auto_download_max_bytes"_s) : QVariant();
-    return v.isValid() ? v.toLongLong() : DefaultAutoDownloadBytes;
+    return m_settings->autoDownloadMaxBytes();
 }
 
 void UiSettings::setAutoDownloadMaxBytes(qint64 bytes)
 {
-    if (m_api && bytes != autoDownloadMaxBytes()) {
-        m_api->setOptions({{u"auto_download_max_bytes"_s, std::max<qint64>(0, bytes)}});
-    }
+    m_settings->setAutoDownloadMaxBytes(bytes);
 }
 
 bool UiSettings::autoDownloadOnMetered() const

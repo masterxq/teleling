@@ -4,10 +4,9 @@
 #include <QObject>
 
 class Settings;
-class TelelingApi;
 
 // Settings object for the settings page (Teleling.settings): property names and types the UI binds to, mapped onto the
-// one settings store (Settings) and, for options the core keeps, onto the core (TelelingApi options).
+// one settings store (Settings).
 class UiSettings : public QObject
 {
     Q_OBJECT
@@ -24,7 +23,7 @@ class UiSettings : public QObject
     Q_PROPERTY(bool inlineReply READ inlineReply WRITE setInlineReply NOTIFY changed)
     // Window
     Q_PROPERTY(bool autoCollapseWindow READ autoCollapseWindow WRITE setAutoCollapseWindow NOTIFY changed)
-    // Media: automatic downloads up to this size in bytes (0 = none; kept by the core), also on metered networks.
+    // Media: automatic downloads up to this size in bytes (0 = none), also on metered networks.
     Q_PROPERTY(qint64 autoDownloadMaxBytes READ autoDownloadMaxBytes WRITE setAutoDownloadMaxBytes NOTIFY changed)
     Q_PROPERTY(bool autoDownloadOnMetered READ autoDownloadOnMetered WRITE setAutoDownloadOnMetered NOTIFY changed)
     // Diagnostics: "quiet", "normal", "debug", "trace"; logToFile keeps an anonymised log in logFile.
@@ -33,7 +32,7 @@ class UiSettings : public QObject
     Q_PROPERTY(QString logFile READ logFile CONSTANT)
 
 public:
-    UiSettings(Settings *settings, TelelingApi *api, QObject *parent = nullptr);
+    explicit UiSettings(Settings *settings, QObject *parent = nullptr);
 
     QString syncMode() const;
     void setSyncMode(const QString &mode);
@@ -72,5 +71,4 @@ Q_SIGNALS:
 
 private:
     Settings *m_settings;
-    TelelingApi *m_api;
 };

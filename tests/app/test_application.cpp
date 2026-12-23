@@ -132,8 +132,8 @@ private Q_SLOTS:
         QVERIFY(app.window());
         QTest::qWait(100);
         // Bindings of the new engine follow the singleton.
-        m_api->setActiveThread(u"c:probe"_s);
-        QCOMPARE(app.window()->property("currentThread").toString(), u"c:probe"_s);
+        m_api->setActiveThread(u"12345"_s);
+        QCOMPARE(app.window()->property("currentThread").toString(), u"12345"_s);
         m_api->setActiveThread(QString());
 
         // And again: a second rebuild works the same way.
