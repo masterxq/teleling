@@ -6,8 +6,8 @@ set_source_files_properties(components/Style.qml components/SyncText.qml PROPERT
 # Imported by path ("../js/Emoji.js"), not as a module type; no qmldir entry.
 set_source_files_properties(js/Emoji.js PROPERTIES QT_QML_SKIP_QMLDIR_ENTRY TRUE)
 set_source_files_properties(${CMAKE_SOURCE_DIR}/data/icons/org.teleling.Teleling.svg PROPERTIES QT_RESOURCE_ALIAS images/teleling.svg)
-set_source_files_properties(${CMAKE_SOURCE_DIR}/data/icons/teleling-mark-light.svg PROPERTIES QT_RESOURCE_ALIAS images/teleling-mark-light.svg)
-set_source_files_properties(${CMAKE_SOURCE_DIR}/data/icons/teleling-mark-dark.svg PROPERTIES QT_RESOURCE_ALIAS images/teleling-mark-dark.svg)
+set_source_files_properties(${CMAKE_SOURCE_DIR}/data/icons/teleling-pattern-light.svg PROPERTIES QT_RESOURCE_ALIAS images/teleling-pattern-light.svg)
+set_source_files_properties(${CMAKE_SOURCE_DIR}/data/icons/teleling-pattern-dark.svg PROPERTIES QT_RESOURCE_ALIAS images/teleling-pattern-dark.svg)
 
 qt_add_library(teleling_qml STATIC)
 qt_add_qml_module(teleling_qml
@@ -61,8 +61,8 @@ qt_add_qml_module(teleling_qml
         pages/WelcomePage.qml
     RESOURCES
         ${CMAKE_SOURCE_DIR}/data/icons/org.teleling.Teleling.svg
-        ${CMAKE_SOURCE_DIR}/data/icons/teleling-mark-light.svg
-        ${CMAKE_SOURCE_DIR}/data/icons/teleling-mark-dark.svg
+        ${CMAKE_SOURCE_DIR}/data/icons/teleling-pattern-light.svg
+        ${CMAKE_SOURCE_DIR}/data/icons/teleling-pattern-dark.svg
 )
 
 # German (and later other) translations: po/<lang>/teleling.po

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- The mark of the app icon, two per tile, for the background of the chats in the light theme (color: Style.accentText). -->
+<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144">
+  <mask id="t">
+    <rect width="128" height="128" fill="#ffffff"/>
+    <g fill="none" stroke="#000000" stroke-width="13" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M60 25 V66 Q60 81 75 81 H82"/>
+      <path d="M42 43 H82"/>
+    </g>
+  </mask>
+  <g fill="#a62b82" fill-opacity="0.15">
+    <g transform="translate(36 36) rotate(-14) scale(0.36) translate(-64 -64)">
+      <path d="M46 8 H82 A38 38 0 0 1 120 46 V62 A38 38 0 0 1 82 100 H60 L36 122 Q32 125 32 119 V97.5 A38 38 0 0 1 8 62 V46 A38 38 0 0 1 46 8 Z" mask="url(#t)"/>
+    </g>
+    <g transform="translate(108 108) rotate(12) scale(0.36) translate(-64 -64)">
+      <path d="M46 8 H82 A38 38 0 0 1 120 46 V62 A38 38 0 0 1 82 100 H60 L36 122 Q32 125 32 119 V97.5 A38 38 0 0 1 8 62 V46 A38 38 0 0 1 46 8 Z" mask="url(#t)"/>
+    </g>
+  </g>
+</svg>

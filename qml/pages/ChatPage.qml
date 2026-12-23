@@ -549,7 +549,10 @@ Kirigami.Page {
         id: list
         objectName: "messageList"
         anchors.fill: parent
-        model: messages
+        // The rows come once the list has its size. Laid out at a height of zero or less, while the page is being
+        // built, the view would lose track of them and stay empty until it is moved.
+        property bool sized: false
+        model: sized ? messages : null
         verticalLayoutDirection: ListView.BottomToTop
         clip: true
         cacheBuffer: Kirigami.Units.gridUnit * 30
@@ -575,6 +578,9 @@ Kirigami.Page {
         property bool followNewest: true
         onMovementEnded: followNewest = atNewest
         onHeightChanged: {
+            if (height <= 0)
+                return;
+            sized = true;
             if (followNewest)
                 positionViewAtBeginning();
             Qt.callLater(updateAtNewest);
