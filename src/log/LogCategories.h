@@ -23,5 +23,4 @@ Q_DECLARE_LOGGING_CATEGORY(lcTray) // teleling.tray
 Q_DECLARE_LOGGING_CATEGORY(lcContacts) // teleling.contacts: contact directory and phone book
 Q_DECLARE_LOGGING_CATEGORY(lcUi) // teleling.ui: TelelingApi and models
 Q_DECLARE_LOGGING_CATEGORY(lcVoice) // teleling.voice: recording voice messages
-Q_DECLARE_LOGGING_CATEGORY(lcCall) // teleling.call: calls (state, ringing, inhibitors, camera)
 Q_DECLARE_LOGGING_CATEGORY(lcPerf) // teleling.perf: time until navigation steps are on screen (debug)

@@ -176,15 +176,15 @@ QString rustFilter(Level level)
 {
     switch (level) {
     case Level::Quiet:
-        return u"warn,sqlx=error"_s;
+        return u"warn"_s;
     case Level::Normal:
         break;
     case Level::Debug:
-        return u"info,sqlx=warn,teleling_core=debug,teleling_ffi=debug"_s;
+        return u"info,teleling_core=debug,teleling_ffi=debug"_s;
     case Level::Trace:
-        return u"debug,sqlx=info,teleling_core=trace,teleling_ffi=trace"_s;
+        return u"debug,teleling_core=trace,teleling_ffi=trace"_s;
     }
-    return u"warn,sqlx=error,teleling_core=info"_s;
+    return u"warn,teleling_core=info"_s;
 }
 
 void setLevel(Level level)
@@ -275,39 +275,44 @@ bool exportTo(const QString &path)
 
 QString anonymize(const QString &text)
 {
-    // Order matters: group ids before phone numbers (hex runs can contain "+" neighbours), UUIDs before paths.
-    static const QRegularExpression uuid(u"\\b(?:PNI:)?[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\\b"_s);
-    static const QRegularExpression group(u"\\b[0-9a-fA-F]{64}\\b"_s);
-    // UUIDs without dashes and other 16-byte ids in hex.
-    static const QRegularExpression hexId(u"\\b[0-9a-fA-F]{32}\\b"_s);
-    static const QRegularExpression phone(u"\\+[0-9]{7,15}\\b"_s);
-    // Absolute paths with at least two components; not URLs ("https://...") and not ids like "n:self".
-    static const QRegularExpression path(u"(?<![\\w:/.])/(?:[^\\s/\"'<>]+/)+[^\\s\"'<>,;)]*"_s);
+    // One pass over the text: a pseudonym is never looked at again. The first alternative that matches wins.
+    static const QRegularExpression re(QStringLiteral(
+        // Links to people, chats, invitations and log-ins.
+        "(?<link>(?:https?://)?(?:www\\.)?\\b(?:t\\.me|telegram\\.(?:me|dog))/[^\\s\"'<>]+|\\btg:[^\\s\"'<>]+)"
+        // Absolute paths with at least two components; not URLs ("https://...").
+        "|(?<path>(?<![\\w:/.])/(?:[^\\s/\"'<>]+/)+[^\\s\"'<>,;)]*)"
+        // Keys and hashes of 16 or 32 bytes.
+        "|(?<key>\\b(?:[0-9a-fA-F]{32}){1,2}\\b)"
+        // Phone numbers, also grouped for reading.
+        "|(?<tel>\\+[0-9](?:[ -]?[0-9]){6,14}(?![0-9]))"
+        "|(?<name>(?<![\\w.])@[A-Za-z]\\w{3,31}\\b)"
+        // User, chat and message ids are plain numbers (as are phone numbers without "+"): every longer number that
+        // is no fraction and carries no unit.
+        "|(?<id>(?<![0-9.])-?[0-9]{5,}+(?!\\s?(?:ms|bytes)\\b))"));
 
     const QByteArray &salt = state().salt;
-    QString out = text;
-    const auto replace = [&salt](QString &s, const QRegularExpression &re, const char *kind) {
-        QString result;
-        qsizetype last = 0;
-        auto it = re.globalMatch(s);
-        if (!it.hasNext()) {
-            return;
+    QString out;
+    qsizetype last = 0;
+    for (auto it = re.globalMatch(text); it.hasNext();) {
+        const auto m = it.next();
+        out += QStringView(text).mid(last, m.capturedStart() - last);
+        last = m.capturedEnd();
+        if (m.hasCaptured(u"path"_s)) {
+            out += u"<path>"_s;
+            continue;
         }
-        while (it.hasNext()) {
-            const auto m = it.next();
-            result += QStringView(s).mid(last, m.capturedStart() - last);
-            result += kind ? pseudonym(salt, kind, m.captured()) : u"<path>"_s;
-            last = m.capturedEnd();
+        for (const char *kind : {"link", "key", "tel", "name", "id"}) {
+            if (m.hasCaptured(QString::fromLatin1(kind))) {
+                QString value = m.captured();
+                if (value.startsWith(u'+')) {
+                    value.remove(u' ').remove(u'-');
+                }
+                out += pseudonym(salt, kind, value);
+                break;
+            }
         }
-        result += QStringView(s).mid(last);
-        s = result;
-    };
-    replace(out, uuid, "aci");
-    replace(out, group, "grp");
-    replace(out, hexId, "id");
-    replace(out, phone, "tel");
-    replace(out, path, nullptr);
-    return out;
+    }
+    return out + QStringView(text).mid(last);
 }
 
 void writeRust(int level, const QString &target, const QString &message)
