@@ -66,9 +66,12 @@ Q_SIGNALS:
     void countChanged();
 
 private:
+    void setRows(QList<QVariantMap> &&rows, int phoneBookCount);
+
     QList<QVariantMap> m_rows;
     QString m_filter;
     QStringList m_excluded;
+    bool m_restart = false;
     bool m_includeBlocked = false;
     bool m_includePhoneBook = false;
     int m_phoneBookCount = 0;

@@ -7,6 +7,7 @@
 #include "platform/PhoneNumbers.h"
 
 #include <algorithm>
+#include <utility>
 
 ContactModel::ContactModel(QObject *parent)
     : QAbstractListModel(parent)
@@ -47,8 +48,14 @@ QVariant ContactModel::data(const QModelIndex &index, int role) const
         return c.value(QStringLiteral("number")).toString();
     case UsernameRole:
         return c.value(QStringLiteral("username")).toString();
-    case AvatarRole:
-        return c.value(QStringLiteral("avatar")).toString();
+    case AvatarRole: {
+        // Asked per row on screen: the first question for a phone book picture reads it.
+        ContactDirectory *dir = TelelingApi::instance() ? TelelingApi::instance()->contacts() : nullptr;
+        if (!dir)
+            return QString();
+        return phoneBook ? dir->phoneBookPhotoUrl(c.value(QStringLiteral("number")).toString())
+                         : dir->avatar(user, c.value(QStringLiteral("avatar")).toString());
+    }
     case BlockedRole:
         return c.value(QStringLiteral("blocked")).toBool();
     case ColorRole:
@@ -87,6 +94,7 @@ void ContactModel::setFilterText(const QString &text)
     if (text == m_filter)
         return;
     m_filter = text;
+    m_restart = true;
     Q_EMIT filterTextChanged();
     reload();
 }
@@ -102,8 +110,7 @@ void ContactModel::setExcluded(const QStringList &list)
 
 void ContactModel::reload()
 {
-    beginResetModel();
-    m_rows.clear();
+    QList<QVariantMap> rows;
     auto *api = TelelingApi::instance();
     ContactDirectory *dir = api ? api->contacts() : nullptr;
     if (dir) {
@@ -122,27 +129,67 @@ void ContactModel::reload()
                 if (!hit)
                     continue;
             }
-            m_rows.append(QVariantMap{{QStringLiteral("user"), c.user},
+            rows.append(QVariantMap{{QStringLiteral("user"), c.user},
                                       {QStringLiteral("name"), name},
                                       {QStringLiteral("number"), c.number},
                                       {QStringLiteral("username"), c.username},
-                                      {QStringLiteral("avatar"), dir->avatar(c.user, c.avatar)},
+                                      {QStringLiteral("avatar"), c.avatar},
                                       {QStringLiteral("blocked"), c.blocked}});
         }
-        std::sort(m_rows.begin(), m_rows.end(), [](const auto &a, const auto &b) {
+        std::sort(rows.begin(), rows.end(), [](const auto &a, const auto &b) {
             return QString::localeAwareCompare(a.value(QStringLiteral("name")).toString(), b.value(QStringLiteral("name")).toString()) < 0;
         });
     }
-    m_phoneBookCount = 0;
+    int phoneBookCount = 0;
     if (m_includePhoneBook && dir && dir->phoneBookActive()) {
         for (auto e : dir->phoneBookEntries(m_filter, true)) {
             e.insert(QStringLiteral("kind"), QStringLiteral("phonebook"));
-            e.insert(QStringLiteral("avatar"), dir->phoneBookPhotoUrl(e.value(QStringLiteral("number")).toString()));
-            m_rows.append(e);
-            ++m_phoneBookCount;
+            rows.append(e);
+            ++phoneBookCount;
         }
     }
-    endResetModel();
+    setRows(std::move(rows), phoneBookCount);
+}
+
+// Replaces what differs between the unchanged rows at both ends, so a list on screen keeps its place.
+void ContactModel::setRows(QList<QVariantMap> &&rows, int phoneBookCount)
+{
+    const auto same = [](const QVariantMap &a, const QVariantMap &b) {
+        return a.value(QStringLiteral("user")) == b.value(QStringLiteral("user")) && a.value(QStringLiteral("number")) == b.value(QStringLiteral("number"))
+            && a.value(QStringLiteral("name")) == b.value(QStringLiteral("name")) && a.value(QStringLiteral("kind")) == b.value(QStringLiteral("kind"));
+    };
+    const int before = int(m_rows.size());
+    const int after = int(rows.size());
+    const int shorter = std::min(before, after);
+    int head = 0;
+    while (head < shorter && same(m_rows.at(head), rows.at(head)))
+        ++head;
+    int tail = 0;
+    while (tail < shorter - head && same(m_rows.at(before - 1 - tail), rows.at(after - 1 - tail)))
+        ++tail;
+    // Another search: nothing to keep, and the list starts at its beginning.
+    if (std::exchange(m_restart, false) || (head == 0 && tail == 0)) {
+        beginResetModel();
+        m_rows = std::move(rows);
+        m_phoneBookCount = phoneBookCount;
+        endResetModel();
+        Q_EMIT countChanged();
+        return;
+    }
+    if (before > head + tail) {
+        beginRemoveRows({}, head, before - tail - 1);
+        m_rows.remove(head, before - tail - head);
+        endRemoveRows();
+    }
+    if (after > head + tail) {
+        beginInsertRows({}, head, after - tail - 1);
+        m_rows = std::move(rows);
+        endInsertRows();
+    } else {
+        m_rows = std::move(rows);
+    }
+    m_phoneBookCount = phoneBookCount;
+    Q_EMIT dataChanged(index(0), index(after - 1), {AvatarRole, UsernameRole, SubtitleRole, BlockedRole});
     Q_EMIT countChanged();
 }
 
