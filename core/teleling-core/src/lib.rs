@@ -3,8 +3,24 @@
 //! what the application shows. Knows nothing about Qt; the C++ side talks to it through JSON commands, queries and
 //! events.
 
+mod commands;
+mod connection;
 mod core;
+mod demo;
+mod errors;
+mod history;
+mod json;
 mod logging;
+mod mirror;
+mod send;
+mod session;
+mod tdjson;
+mod text;
+mod translate;
+mod transport;
+
+#[cfg(test)]
+mod tests;
 
 pub use crate::core::{start, start_demo, Config, CoreHandle, EventSink};
 pub use crate::logging::{init_logging, init_logging_with, set_filter as set_log_filter, LogWriter};

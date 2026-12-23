@@ -1,0 +1,265 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//! The network connection. TDLib connects and reconnects by itself while its network type is not "none"; the
+//! application decides when that is (docs/schnittstelle.md, "Start, Verbindung").
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use anyhow::{bail, Result};
+use serde_json::{json, Value};
+use tracing::{debug, info};
+
+use crate::core::Core;
+use crate::json::{flag, int, text};
+use crate::session;
+
+/// How long an open connection may finish sending: when it is closed, and when it was opened to fetch only.
+const DISCONNECT_WAIT: Duration = Duration::from_millis(1800);
+const DRAIN_WAIT: Duration = Duration::from_secs(20);
+
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+enum Mode {
+    #[default]
+    Off,
+    /// Signing in or out, without events.
+    Login,
+    Persistent,
+    Drain,
+}
+
+pub struct Connection {
+    mode: Cell<Mode>,
+    /// TDLib has caught up with the server.
+    caught_up: Cell<bool>,
+    /// Last reported state.
+    reported: Cell<&'static str>,
+    network: RefCell<String>,
+    /// Counts `connect` and `disconnect`; what belongs to an earlier one ends.
+    generation: Cell<u64>,
+    /// `connect`, `disconnect` and the end of fetching take turns.
+    turn: tokio::sync::Mutex<()>,
+    fetched_people: Cell<bool>,
+}
+
+impl Default for Connection {
+    fn default() -> Self {
+        Self {
+            mode: Cell::default(),
+            caught_up: Cell::new(false),
+            reported: Cell::new("offline"),
+            network: RefCell::new("other".into()),
+            generation: Cell::new(0),
+            turn: tokio::sync::Mutex::new(()),
+            fetched_people: Cell::new(false),
+        }
+    }
+}
+
+impl Connection {
+    /// Whether requests reach the server now.
+    pub fn ready(&self) -> bool {
+        self.mode.get() != Mode::Off && self.caught_up.get()
+    }
+
+    fn next_generation(&self) {
+        self.generation.set(self.generation.get() + 1);
+    }
+}
+
+fn network_request(core: &Core) -> Value {
+    let name = match core.connection.network.borrow().as_str() {
+        "none" => "networkTypeNone",
+        "wifi" => "networkTypeWiFi",
+        "mobile" => "networkTypeMobile",
+        "roaming" => "networkTypeMobileRoaming",
+        _ => "networkTypeOther",
+    };
+    json!({"@type": "setNetworkType", "type": {"@type": name}})
+}
+
+fn report(core: &Core, state: &'static str) {
+    if core.connection.reported.replace(state) != state {
+        info!(state, "connection");
+        core.emit("connection", json!({"state": state}));
+    }
+}
+
+/// The instance is gone, and its connection with it.
+pub fn reset(core: &Core) {
+    let c = &core.connection;
+    c.next_generation();
+    c.mode.set(Mode::Off);
+    c.caught_up.set(false);
+    c.fetched_people.set(false);
+    report(core, "offline");
+}
+
+/// Signing in and out needs the network whatever the application asked for.
+pub fn go_online_for_login(core: &Rc<Core>) {
+    if core.connection.mode.get() == Mode::Off {
+        core.connection.mode.set(Mode::Login);
+        core.send(network_request(core));
+    }
+}
+
+/// TDLib reports the state of its connection.
+pub fn on_state(core: &Rc<Core>, state: &str) {
+    debug!(state, "TDLib connection");
+    let c = &core.connection;
+    // A late "ready" of a connection that was closed meanwhile does not count.
+    c.caught_up.set(state == "connectionStateReady" && c.mode.get() != Mode::Off);
+    if c.caught_up.get() {
+        established(core);
+    } else {
+        // Closing it is reported by who closes it.
+        if c.mode.get() != Mode::Off && matches!(c.reported.get(), "online" | "draining") {
+            report(core, "connecting");
+        }
+        core.set_caught_up(false);
+    }
+}
+
+/// The connection has caught up: reports it, once per "connecting".
+fn established(core: &Rc<Core>) {
+    let c = &core.connection;
+    let drain = match c.mode.get() {
+        Mode::Persistent => false,
+        Mode::Drain => true,
+        Mode::Off | Mode::Login => return,
+    };
+    if c.reported.get() != "connecting" {
+        return;
+    }
+    report(core, if drain { "draining" } else { "online" });
+    let (core, generation) = (core.clone(), c.generation.get());
+    tokio::task::spawn_local(async move {
+        let c = &core.connection;
+        if drain {
+            // What was missed may still arrive after TDLib calls itself ready.
+            let _ = ping(&core, Duration::from_secs(10)).await;
+        }
+        if c.generation.get() != generation || !c.caught_up.get() {
+            return;
+        }
+        core.set_caught_up(true);
+        core.emit("queue_empty", json!({}));
+        if drain {
+            wait_sent(&core, DRAIN_WAIT).await;
+            let _turn = c.turn.lock().await;
+            if c.generation.get() == generation {
+                go_offline(&core).await;
+                report(&core, "offline");
+            }
+        } else if !c.fetched_people.replace(true) {
+            fetch_people(&core).await;
+        }
+    });
+}
+
+/// Contacts and the own profile, once per run.
+async fn fetch_people(core: &Core) {
+    let me = core.mirror().me();
+    let contacts = core.request(json!({"@type": "getContacts"})).await;
+    let profile = core.request(json!({"@type": "getUserFullInfo", "user_id": me})).await;
+    if contacts.is_err() || profile.is_err() {
+        core.connection.fetched_people.set(false);
+    }
+}
+
+/// Asks the server for a sign of life; everything it sent before has been taken over when this returns.
+async fn ping(core: &Core, timeout: Duration) -> Result<()> {
+    core.request_for(json!({"@type": "testNetwork"}), timeout).await.map(|_| ())
+}
+
+async fn wait_sent(core: &Core, limit: Duration) {
+    let all_sent = async {
+        loop {
+            let done = core.sending_done.notified();
+            if !core.mirror().sending() || !core.connection.ready() {
+                return;
+            }
+            done.await;
+        }
+    };
+    let _ = tokio::time::timeout(limit, all_sent).await;
+}
+
+async fn go_offline(core: &Rc<Core>) {
+    let c = &core.connection;
+    c.mode.set(Mode::Off);
+    c.caught_up.set(false);
+    core.set_caught_up(false);
+    let _ = core.request(json!({"@type": "setNetworkType", "type": {"@type": "networkTypeNone"}})).await;
+}
+
+pub async fn connect(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
+    core.require_registered()?;
+    let c = &core.connection;
+    let _turn = c.turn.lock().await;
+    let mode = if text(&cmd["mode"]) == "drain" { Mode::Drain } else { Mode::Persistent };
+    let before = c.mode.replace(mode);
+    c.next_generation();
+    // An open connection reports like a new one: the application waits for its `queue_empty`.
+    c.reported.set("");
+    report(core, "connecting");
+    if before == Mode::Off {
+        core.request(network_request(core)).await?;
+    } else if c.caught_up.get() {
+        established(core);
+    }
+    Ok(json!({}))
+}
+
+pub async fn disconnect(core: &Rc<Core>) -> Result<Value> {
+    let c = &core.connection;
+    let _turn = c.turn.lock().await;
+    c.next_generation();
+    // Without an account the network stays on for signing in.
+    if c.mode.get() != Mode::Off && core.require_registered().is_ok() {
+        wait_sent(core, DISCONNECT_WAIT).await;
+        go_offline(core).await;
+    }
+    // Exactly one per command, also when there was no connection.
+    c.reported.set("");
+    report(core, "offline");
+    Ok(json!({}))
+}
+
+pub async fn keepalive(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
+    let started = Instant::now();
+    let timeout = match int(&cmd["timeout_ms"]) {
+        ms if ms > 0 => Duration::from_millis(ms as u64),
+        _ => Duration::from_secs(5),
+    };
+    if !core.connection.ready() {
+        bail!("not_connected");
+    }
+    if cmd["ping"].as_bool().unwrap_or(true) {
+        match ping(core, timeout).await {
+            Err(e) if matches!(e.to_string().as_str(), "timeout" | "offline") => bail!("timeout"),
+            other => other?,
+        }
+    }
+    let rtt = started.elapsed().as_millis() as u64;
+    wait_sent(core, DISCONNECT_WAIT).await;
+    Ok(json!({"rtt_ms": rtt}))
+}
+
+pub async fn network(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
+    core.set_policy(cmd["metered"].as_bool(), cmd["auto_download_max_bytes"].as_i64());
+    let name = text(&cmd["type"]);
+    let changed = !name.is_empty() && *core.connection.network.borrow() != name;
+    if changed {
+        *core.connection.network.borrow_mut() = name.to_owned();
+    }
+    if (changed || flag(&cmd["reconnect"])) && core.connection.mode.get() != Mode::Off {
+        core.request(network_request(core)).await?;
+    }
+    Ok(json!({}))
+}
+
+pub async fn app_active(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
+    session::set_option(core, "online", flag(&cmd["active"])).await?;
+    Ok(json!({}))
+}

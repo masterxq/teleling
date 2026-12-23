@@ -1,0 +1,477 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+//! The commands of docs/schnittstelle.md.
+
+use std::rc::Rc;
+use std::time::Duration;
+
+use anyhow::{bail, Result};
+use serde_json::{json, Value};
+
+use crate::core::{Core, Hook};
+use crate::json::{flag, int, kind, list, now_ms, text};
+use crate::{connection, history, send, session, translate};
+
+const FOREVER: i64 = i32::MAX as i64;
+/// Members loaded by one `group_load`.
+const MEMBERS: i64 = 200;
+
+pub async fn dispatch(core: &Rc<Core>, name: &str, cmd: &Value) -> Result<Value> {
+    match name {
+        "auth_start" => session::auth_start(core).await,
+        "auth_phone" => session::auth_phone(core, cmd).await,
+        "auth_qr" => step(core, json!({"@type": "requestQrCodeAuthentication", "other_user_ids": []})).await,
+        "auth_code" => session::auth_code(core, cmd).await,
+        "auth_email" => {
+            step(core, json!({"@type": "setAuthenticationEmailAddress", "email_address": text(&cmd["email"]).trim()})).await
+        }
+        "auth_resend" => {
+            let reason = json!({"@type": "resendCodeReasonUserRequest"});
+            step(core, json!({"@type": "resendAuthenticationCode", "reason": reason})).await
+        }
+        "auth_password" => {
+            step(core, json!({"@type": "checkAuthenticationPassword", "password": text(&cmd["password"])})).await
+        }
+        "auth_register" => {
+            step(core, json!({"@type": "registerUser", "first_name": text(&cmd["first_name"]),
+                "last_name": text(&cmd["last_name"]), "disable_notification": false})).await
+        }
+        "logout" => session::logout(core).await,
+        "network" => connection::network(core, cmd).await,
+        "app_active" => connection::app_active(core, cmd).await,
+        "connect" => connection::connect(core, cmd).await,
+        "disconnect" => connection::disconnect(core).await,
+        // Only the stand-in of the demo mode knows it.
+        "demo" if core.demo => {
+            let mut request = cmd.clone();
+            request["@type"] = json!("demo");
+            simple(core, request).await
+        }
+        _ if !KNOWN.contains(&name) => bail!("unknown_command: {name}"),
+        _ => {
+            core.require_registered()?;
+            with_account(core, name, cmd).await
+        }
+    }
+}
+
+const KNOWN: [&str; 34] = [
+    "keepalive", "threads_load", "thread_open", "thread_close", "history_load", "send", "resend", "edit", "delete",
+    "forward", "react", "mark_read", "thread_mark_unread", "typing", "set_draft", "thread_mute", "thread_archive",
+    "thread_pin", "thread_delete", "thread_join", "download", "download_cancel", "content_open", "message_properties",
+    "poll_vote", "search", "contact_lookup", "chat_with", "block", "group_load", "user_load", "link_resolve", "link_join",
+    "profile_set",
+];
+
+async fn step(core: &Rc<Core>, request: Value) -> Result<Value> {
+    session::answer_step(core, request).await
+}
+
+/// Sends a request that only succeeds or fails.
+async fn simple(core: &Rc<Core>, request: Value) -> Result<Value> {
+    core.request(request).await?;
+    Ok(json!({}))
+}
+
+async fn with_account(core: &Rc<Core>, name: &str, cmd: &Value) -> Result<Value> {
+    let (chat, id) = (int(&cmd["thread"]), int(&cmd["id"]));
+    match name {
+        "keepalive" => connection::keepalive(core, cmd).await,
+        "threads_load" => {
+            let limit = int(&cmd["limit"]).clamp(1, 200);
+            Ok(json!({"end": session::load_chats(core, flag(&cmd["archived"]), limit).await?}))
+        }
+        "thread_open" => thread_open(core, chat).await,
+        "thread_close" => {
+            core.update(|m| {
+                if let Some(c) = m.chat_mut(chat) {
+                    c.open = false;
+                }
+                m.trim(chat);
+                Vec::new()
+            });
+            simple(core, json!({"@type": "closeChat", "chat_id": chat})).await
+        }
+        "history_load" => history::load(core, cmd).await,
+        "send" => send::send(core, cmd).await,
+        "resend" => send::resend(core, cmd).await,
+        "edit" => send::edit(core, cmd).await,
+        "delete" => send::delete(core, cmd).await,
+        "forward" => send::forward(core, cmd).await,
+        "react" => send::react(core, cmd).await,
+        "mark_read" => mark_read(core, chat, int(&cmd["up_to_id"])).await,
+        "thread_mark_unread" => mark_unread(core, chat, flag(&cmd["marked"])).await,
+        "typing" => {
+            let action = if flag(&cmd["started"]) { "chatActionTyping" } else { "chatActionCancel" };
+            simple(core, json!({"@type": "sendChatAction", "chat_id": chat, "business_connection_id": "",
+                "action": {"@type": action}})).await
+        }
+        "set_draft" => set_draft(core, chat, text(&cmd["text"])).await,
+        "thread_mute" => thread_mute(core, chat, int(&cmd["until"])).await,
+        "thread_archive" => {
+            let list = if flag(&cmd["archived"]) { "chatListArchive" } else { "chatListMain" };
+            simple(core, json!({"@type": "addChatToList", "chat_id": chat, "chat_list": {"@type": list}})).await
+        }
+        "thread_pin" => {
+            let archived = core.mirror().chat(chat).is_some_and(|c| c.position().0);
+            let list = if archived { "chatListArchive" } else { "chatListMain" };
+            simple(core, json!({"@type": "toggleChatIsPinned", "chat_list": {"@type": list}, "chat_id": chat,
+                "is_pinned": flag(&cmd["pinned"])})).await
+        }
+        "thread_delete" => thread_delete(core, chat, text(&cmd["scope"]) == "everyone").await,
+        "thread_join" => joined(&core.request(json!({"@type": "joinChat", "chat_id": chat})).await?),
+        "download" => {
+            let file = message_file(core, cmd)?;
+            core.update(|m| m.download_ended(file, true));
+            // Goes before everything that is loaded without being asked for.
+            download_file(core, file, 32).await?;
+            Ok(json!({}))
+        }
+        "download_cancel" => {
+            let file = message_file(core, cmd)?;
+            simple(core, json!({"@type": "cancelDownloadFile", "file_id": file, "only_if_pending": false})).await
+        }
+        "content_open" => simple(core, json!({"@type": "openMessageContent", "chat_id": chat, "message_id": id})).await,
+        "message_properties" => message_properties(core, chat, id).await,
+        "poll_vote" => {
+            let options: Vec<i64> = list(&cmd["options"]).iter().map(int).collect();
+            simple(core, json!({"@type": "setPollAnswer", "chat_id": chat, "message_id": id, "option_ids": options})).await
+        }
+        "search" => search(core, cmd).await,
+        "contact_lookup" => contact_lookup(core, cmd).await,
+        "chat_with" => {
+            let chat = core.request(json!({"@type": "createPrivateChat", "user_id": int(&cmd["user"]), "force": false})).await?;
+            Ok(json!({"thread": int(&chat["id"]).to_string()}))
+        }
+        "block" => {
+            let sender = json!({"@type": "messageSenderUser", "user_id": int(&cmd["user"])});
+            let mut request = json!({"@type": "setMessageSenderBlockList", "sender_id": sender});
+            if flag(&cmd["blocked"]) {
+                request["block_list"] = json!({"@type": "blockListMain"});
+            }
+            simple(core, request).await
+        }
+        "group_load" => group_load(core, chat, int(&cmd["offset"])).await,
+        "user_load" => {
+            let user = int(&cmd["user"]);
+            let hook: Hook = Box::new(move |m, _| m.want_photo_of(user));
+            core.request_with(json!({"@type": "getUserFullInfo", "user_id": user}), hook).await?;
+            Ok(json!({}))
+        }
+        "link_resolve" => link_resolve(core, text(&cmd["url"])).await,
+        "link_join" => {
+            joined(&core.request(json!({"@type": "joinChatByInviteLink", "invite_link": text(&cmd["url"])})).await?)
+        }
+        _ => profile_set(core, cmd).await,
+    }
+}
+
+pub async fn download_file(core: &Core, file: i64, priority: i64) -> Result<()> {
+    core.request(json!({"@type": "downloadFile", "file_id": file, "priority": priority, "offset": 0, "limit": 0,
+        "synchronous": false}))
+        .await
+        .map(|_| ())
+}
+
+/// The file a command means by `thread`, `id`, `index` and `thumbnail`.
+fn message_file(core: &Core, cmd: &Value) -> Result<i64> {
+    let mirror = core.mirror();
+    let message = mirror.message(int(&cmd["thread"]), int(&cmd["id"]));
+    let parts = message.map(|m| translate::parts(&m["content"])).unwrap_or_default();
+    let part = usize::try_from(int(&cmd["index"])).ok().and_then(|i| parts.get(i));
+    let file = part.map_or(0, |p| int(&if flag(&cmd["thumbnail"]) { p.thumb } else { p.file }["id"]));
+    if file == 0 {
+        bail!("not_found");
+    }
+    Ok(file)
+}
+
+async fn thread_open(core: &Rc<Core>, chat: i64) -> Result<Value> {
+    if core.mirror().chat(chat).is_none() {
+        core.request(json!({"@type": "getChat", "chat_id": chat})).await?;
+    }
+    core.update(|m| {
+        if let Some(c) = m.chat_mut(chat) {
+            c.open = true;
+        }
+        m.want_for_chat(chat)
+    });
+    simple(core, json!({"@type": "openChat", "chat_id": chat})).await
+}
+
+async fn mark_read(core: &Rc<Core>, chat: i64, up_to: i64) -> Result<Value> {
+    let (ids, marked) = {
+        let mirror = core.mirror();
+        let Some(c) = mirror.chat(chat) else { bail!("not_found") };
+        let last = match up_to {
+            0 => int(&c.raw["last_message"]["id"]),
+            id => id,
+        };
+        let read = int(&c.raw["last_read_inbox_message_id"]);
+        // Each of them: channels count views, mentions are read one by one. TDLib takes up to 100.
+        let mut ids: Vec<i64> = match &c.window {
+            Some(w) if last > read => w.messages.range(read + 1..=last).rev().take(99).map(|(id, _)| *id).collect(),
+            _ => Vec::new(),
+        };
+        if last != 0 && !ids.contains(&last) {
+            ids.push(last);
+        }
+        ids.sort_unstable();
+        (ids, flag(&c.raw["is_marked_as_unread"]))
+    };
+    if marked {
+        mark_unread(core, chat, false).await?;
+    }
+    if ids.is_empty() {
+        return Ok(json!({}));
+    }
+    simple(core, json!({"@type": "viewMessages", "chat_id": chat, "message_ids": ids,
+        "source": {"@type": "messageSourceChatHistory"}, "force_read": true})).await
+}
+
+async fn mark_unread(core: &Rc<Core>, chat: i64, marked: bool) -> Result<Value> {
+    simple(core, json!({"@type": "toggleChatIsMarkedAsUnread", "chat_id": chat, "is_marked_as_unread": marked})).await
+}
+
+async fn set_draft(core: &Rc<Core>, chat: i64, draft: &str) -> Result<Value> {
+    let mut request = json!({"@type": "setChatDraftMessage", "chat_id": chat});
+    if !draft.trim().is_empty() {
+        let text = json!({"@type": "formattedText", "text": draft, "entities": []});
+        request["draft_message"] = json!({"@type": "draftMessage", "date": now_ms() / 1000, "effect_id": 0,
+            "content": {"@type": "draftMessageContentText", "text": text}});
+    }
+    simple(core, request).await
+}
+
+async fn thread_mute(core: &Rc<Core>, chat: i64, until: i64) -> Result<Value> {
+    let mut settings = match core.mirror().chat(chat) {
+        Some(c) => c.raw["notification_settings"].clone(),
+        None => bail!("not_found"),
+    };
+    if !settings.is_object() {
+        settings = json!({"@type": "chatNotificationSettings"});
+    }
+    settings["use_default_mute_for"] = json!(false);
+    settings["mute_for"] = json!(match until {
+        -1 => FOREVER,
+        until => ((until - now_ms() + 999) / 1000).clamp(0, FOREVER),
+    });
+    simple(core, json!({"@type": "setChatNotificationSettings", "chat_id": chat, "notification_settings": settings})).await
+}
+
+async fn thread_delete(core: &Rc<Core>, chat: i64, everyone: bool) -> Result<Value> {
+    let (private, joined, channel) = {
+        let mirror = core.mirror();
+        let Some(c) = mirror.chat(chat) else { bail!("not_found") };
+        (mirror.private_user(c).is_some(), mirror.joined(c), kind(&c.raw["type"]) == "chatTypeSupergroup")
+    };
+    if !private && joined {
+        core.request(json!({"@type": "leaveChat", "chat_id": chat})).await?;
+    }
+    if channel {
+        // Leaving removed it from the lists; its history belongs to the others.
+        return Ok(json!({}));
+    }
+    simple(core, json!({"@type": "deleteChatHistory", "chat_id": chat, "remove_from_chat_list": true,
+        "revoke": private && everyone})).await
+}
+
+/// Answer of a request to join.
+fn joined(result: &Value) -> Result<Value> {
+    match kind(result) {
+        "chatJoinResultSuccess" => Ok(json!({"thread": int(&result["chat_id"]).to_string()})),
+        "chatJoinResultRequestSent" => Ok(json!({"thread": "", "requested": true})),
+        "chatJoinResultGuardBotApprovalRequired" => bail!("not_supported"),
+        _ => bail!("forbidden"),
+    }
+}
+
+async fn message_properties(core: &Rc<Core>, chat: i64, id: i64) -> Result<Value> {
+    let properties = core.request(json!({"@type": "getMessageProperties", "chat_id": chat, "message_id": id})).await?;
+    let request = json!({"@type": "getMessageAvailableReactions", "chat_id": chat, "message_id": id, "row_size": 8});
+    // Usually known; the menu does not wait for the server.
+    let reactions = core.request_for(request, Duration::from_millis(1500)).await.unwrap_or(Value::Null);
+    Ok(translate::properties(&properties, &reactions))
+}
+
+async fn search(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
+    let (query, from) = (text(&cmd["text"]).trim(), text(&cmd["from"]));
+    let chat = int(&cmd["thread"]);
+    let limit = match int(&cmd["limit"]) {
+        l if l <= 0 => 50,
+        l => l.min(100),
+    };
+    if query.is_empty() {
+        return Ok(json!({"messages": [], "threads": [], "next": ""}));
+    }
+    let mut chats: Vec<i64> = Vec::new();
+    if chat == 0 && from.is_empty() {
+        let mut requests = vec![json!({"@type": "searchChats", "query": query, "limit": 50})];
+        if core.connection.ready() {
+            requests.push(json!({"@type": "searchChatsOnServer", "query": query, "limit": 50}));
+            if query.chars().count() >= 4 {
+                requests.push(json!({"@type": "searchPublicChats", "query": query}));
+            }
+        }
+        for request in requests {
+            if let Ok(found) = core.request(request).await {
+                for id in list(&found["chat_ids"]).iter().map(int) {
+                    if !chats.contains(&id) {
+                        chats.push(id);
+                    }
+                }
+            }
+        }
+    }
+    let request = if chat != 0 {
+        json!({"@type": "searchChatMessages", "chat_id": chat, "query": query, "from_message_id": from.parse::<i64>().unwrap_or(0),
+            "offset": 0, "limit": limit})
+    } else {
+        json!({"@type": "searchMessages", "query": query, "offset": from, "limit": limit, "min_date": 0, "max_date": 0})
+    };
+    let hook: Hook = Box::new(|m, found| {
+        m.remember(list(&found["messages"]));
+        Vec::new()
+    });
+    let found = core.request_with(request, hook).await?;
+    let next = match int(&found["next_from_message_id"]) {
+        _ if chat == 0 => text(&found["next_offset"]).to_owned(),
+        0 => String::new(),
+        id => id.to_string(),
+    };
+    let mirror = core.mirror();
+    let messages: Vec<Value> = list(&found["messages"]).iter().map(|m| translate::message(&mirror, m)).collect();
+    let threads: Vec<Value> =
+        chats.iter().filter_map(|id| mirror.chat(*id).map(|c| translate::thread(&mirror, *id, c))).collect();
+    Ok(json!({"messages": messages, "threads": threads, "next": next}))
+}
+
+async fn contact_lookup(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
+    let phone = text(&cmd["phone"]);
+    let chat = if phone.is_empty() {
+        let name = text(&cmd["username"]).trim().trim_start_matches('@').to_owned();
+        core.request(json!({"@type": "searchPublicChat", "username": name})).await?
+    } else {
+        let user = core.request(json!({"@type": "searchUserByPhoneNumber", "phone_number": phone, "only_local": false})).await?;
+        core.request(json!({"@type": "createPrivateChat", "user_id": int(&user["id"]), "force": false})).await?
+    };
+    let user = match int(&chat["type"]["user_id"]) {
+        0 => String::new(),
+        id => id.to_string(),
+    };
+    Ok(json!({"user": user, "thread": int(&chat["id"]).to_string(), "name": text(&chat["title"])}))
+}
+
+async fn group_load(core: &Rc<Core>, chat: i64, offset: i64) -> Result<Value> {
+    let (group_type, basic, supergroup) = match core.mirror().chat(chat) {
+        Some(c) => {
+            let t = &c.raw["type"];
+            (kind(t).to_owned(), int(&t["basic_group_id"]), int(&t["supergroup_id"]))
+        }
+        None => bail!("not_found"),
+    };
+    let members = match group_type.as_str() {
+        "chatTypeBasicGroup" => {
+            let full = core.request(json!({"@type": "getBasicGroupFullInfo", "basic_group_id": basic})).await?;
+            list(&full["members"]).to_vec()
+        }
+        "chatTypeSupergroup" => {
+            let full = core.request(json!({"@type": "getSupergroupFullInfo", "supergroup_id": supergroup})).await?;
+            if flag(&full["can_get_members"]) {
+                let request = json!({"@type": "getSupergroupMembers", "supergroup_id": supergroup, "offset": offset, "limit": MEMBERS});
+                list(&core.request(request).await?["members"]).to_vec()
+            } else {
+                Vec::new()
+            }
+        }
+        _ => bail!("not_supported"),
+    };
+    // Telegram may return fewer than asked for; only an empty answer is the end.
+    let end = group_type == "chatTypeBasicGroup" || members.is_empty();
+    let count = members.len();
+    core.update(|m| {
+        let users: Vec<i64> = members.iter().map(|v| int(&v["member_id"]["user_id"])).filter(|u| *u != 0).collect();
+        if let Some(c) = m.chat_mut(chat) {
+            let loaded = c.members.get_or_insert_default();
+            if offset == 0 || group_type == "chatTypeBasicGroup" {
+                loaded.list.clear();
+            }
+            let new = members.into_iter().filter(|v| !loaded.list.iter().any(|o| o["member_id"] == v["member_id"]));
+            let new: Vec<Value> = new.collect();
+            loaded.list.extend(new);
+            loaded.complete = end;
+        }
+        let mut effects: Vec<_> = users.into_iter().flat_map(|u| m.want_photo_of(u)).collect();
+        effects.push(crate::mirror::Effect::Group(chat));
+        effects
+    });
+    Ok(json!({"count": count, "end": end}))
+}
+
+async fn link_resolve(core: &Rc<Core>, url: &str) -> Result<Value> {
+    let thread = |chat: &Value, id: i64| {
+        json!({"type": "thread", "thread": int(&chat["id"]).to_string(), "id": id, "title": text(&chat["title"]),
+            "member_count": 0, "url": url})
+    };
+    let unsupported = json!({"type": "unsupported", "thread": "", "id": 0, "title": "", "member_count": 0, "url": url});
+    let link = core.request(json!({"@type": "getInternalLinkType", "link": url})).await?;
+    match kind(&link) {
+        "internalLinkTypePublicChat" => {
+            let name = text(&link["chat_username"]);
+            Ok(thread(&core.request(json!({"@type": "searchPublicChat", "username": name})).await?, 0))
+        }
+        "internalLinkTypeMessage" => {
+            let info = core.request(json!({"@type": "getMessageLinkInfo", "url": text(&link["url"])})).await?;
+            match int(&info["chat_id"]) {
+                0 => Ok(unsupported),
+                id => {
+                    let chat = core.request(json!({"@type": "getChat", "chat_id": id})).await?;
+                    Ok(thread(&chat, int(&info["message"]["id"])))
+                }
+            }
+        }
+        "internalLinkTypeChatInvite" => {
+            let invite = text(&link["invite_link"]).to_owned();
+            let info = core.request(json!({"@type": "checkChatInviteLink", "invite_link": invite})).await?;
+            let id = int(&info["chat_id"]);
+            let member = {
+                let mirror = core.mirror();
+                mirror.chat(id).is_some_and(|c| mirror.joined(c))
+            };
+            Ok(json!({"type": if member { "thread" } else { "join" },
+                "thread": if id == 0 { String::new() } else { id.to_string() }, "id": 0, "title": text(&info["title"]),
+                "member_count": int(&info["member_count"]), "url": invite}))
+        }
+        _ => Ok(unsupported),
+    }
+}
+
+async fn profile_set(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
+    let me = {
+        let mirror = core.mirror();
+        mirror.user(mirror.me()).clone()
+    };
+    if cmd["first_name"].is_string() || cmd["last_name"].is_string() {
+        let name = |field: &str| cmd[field].as_str().unwrap_or(text(&me[field])).to_owned();
+        core.request(json!({"@type": "setName", "first_name": name("first_name"), "last_name": name("last_name")})).await?;
+    }
+    if let Some(bio) = cmd["bio"].as_str() {
+        core.request(json!({"@type": "setBio", "bio": bio})).await?;
+    }
+    match cmd["avatar"].as_str() {
+        None => {}
+        Some("") => {
+            // Another photo may follow the deleted one; that is how Telegram keeps them.
+            if me["profile_photo"].is_object() {
+                let id = &me["profile_photo"]["id"];
+                core.request(json!({"@type": "deleteProfilePhoto", "profile_photo_id": id})).await?;
+            }
+        }
+        Some(path) => {
+            let photo = json!({"@type": "inputChatPhotoStatic", "photo": {"@type": "inputFileLocal", "path": path}});
+            core.request(json!({"@type": "setProfilePhoto", "photo": photo, "is_public": false})).await?;
+        }
+    }
+    let me = core.mirror().me();
+    core.request(json!({"@type": "getUserFullInfo", "user_id": me})).await?;
+    Ok(json!({}))
+}
