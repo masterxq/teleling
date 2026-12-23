@@ -5,46 +5,24 @@ Maintainer: masterxq <masterxq@users.noreply.github.com>
 Build-Depends:
  debhelper-compat (= 13),
  cargo (>= 1.94),
- clang,
  cmake (>= 3.28),
  corrosion (>= 0.5),
  extra-cmake-modules (>= 6.0),
- generate-ninja,
  gettext,
- git,
  kirigami-addons-dev (>= 1.4),
- libabsl-dev,
- libclang-dev,
- liblinauto-car-dev (>= 0.6) [arm64],
  lull-dev (>= 0.2),
- libgstreamer-plugins-base1.0-dev,
- libgstreamer1.0-dev,
- libjsoncpp-dev,
  libkf6config-dev (>= 6.10),
- libkf6contacts-dev (>= 6.10),
  libkf6coreaddons-dev (>= 6.10),
  libkf6dbusaddons-dev (>= 6.10),
  libkf6i18n-dev (>= 6.10),
  libkf6notifications-dev (>= 6.10),
  libkf6people-dev (>= 6.10),
- libkf6prison-dev (>= 6.10),
  libkf6statusnotifieritem-dev (>= 6.10),
  libkf6windowsystem-dev (>= 6.10),
  libkirigami-dev (>= 6.10),
- libkunifiedpush-dev,
- libpulse-dev,
  libsecret-1-dev,
- libsrtp2-dev,
- libssl-dev,
- libvpx-dev,
- libyuv-dev,
- llvm,
  ninja-build,
  pkgconf,
- protobuf-compiler,
- python3,
- qml6-module-qtmultimedia,
- qcoro-qt6-dev,
  qt6-base-dev (>= 6.8),
  qt6-declarative-dev (>= 6.8),
  qt6-multimedia-dev (>= 6.8),
@@ -59,8 +37,7 @@ Rules-Requires-Root: no
 Package: teleling
 Architecture: any
 Depends:
- gstreamer1.0-pipewire,
- gstreamer1.0-plugins-base,
+ libtdjson1 (>= 1.8.66),
  qml6-module-org-kde-kirigami,
  qml6-module-org-kde-kirigamiaddons-formcard,
  qml6-module-org-kde-prison,
@@ -80,19 +57,15 @@ Depends:
  ${shlibs:Depends},
 Recommends:
  ca-certificates,
- gstreamer1.0-plugins-good,
  kwallet6 (>= 6.18) | gnome-keyring,
  xdg-desktop-portal,
-Description: unofficial Signal messenger for Linux phones (Qt 6, Kirigami)
- Teleling is an unofficial client for the Signal messenger, made for phones with
- Plasma Mobile. The interface is written with Qt 6 and Kirigami, the protocol
- core in Rust on presage, libsignal-service-rs and libsignal. It is linked as an
- additional device to an existing Signal account or registered as the primary
- device.
+Description: unofficial messenger for Linux phones, uses the Telegram API
+ Teleling is an unofficial client for the Telegram messenger, made for phones
+ with Plasma Mobile. The interface is written with Qt 6 and Kirigami, the core in
+ Rust on top of TDLib, the Telegram client library.
  .
  Teleling starts in the background at login and receives messages without an open
- window. Calls go through Signal's RingRTC and WebRTC, built from source into a
- private library. The database key is kept in the Secret Service
- (org.freedesktop.secrets: ksecretd, gnome-keyring or another provider).
+ window. The database key is kept in the Secret Service (org.freedesktop.secrets:
+ ksecretd, gnome-keyring or another provider).
  .
- Teleling is not affiliated with Signal Messenger LLC.
+ Teleling is not made, supported or endorsed by Telegram.

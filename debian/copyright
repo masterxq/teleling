@@ -4,146 +4,20 @@ Upstream-Contact: masterxq <masterxq@users.noreply.github.com>
 Source: https://github.com/masterxq/teleling
 Comment: The source package is a commit of the Teleling repository (git archive)
  plus the Rust crates the program is built from under vendor/ and
- .cargo/config.toml pointing cargo there, the patched sources under
- core/third_party/ (core/patches/prepare.sh) and the WebRTC sources there
- (core/webrtc/fetch.sh), all added by debian/build.sh.
+ .cargo/config.toml pointing cargo there, both added by debian/build.sh.
 
 Files: *
 Copyright: 2026 masterxq and the Teleling contributors
 License: AGPL-3.0-or-later
-
-Files: core/teleling-calls/src/lib.rs core/teleling-calls/src/group.rs
- core/teleling-core/src/calls/signaling.rs
-Copyright: 2026 masterxq and the Teleling contributors
- 2019-2026 Signal Messenger, LLC
- Ruben De Smet and the Whisperfish contributors
-License: AGPL-3.0-only
-Comment: The binding follows RingRTC's electron.rs, the signaling mapping follows
- Whisperfish (worker/client/call.rs); both are AGPL-3.0-only.
-
-Files: core/vendor/presage/*
-Copyright: Gabriel Féron and the presage contributors
- 2026 masterxq and the Teleling contributors (the changes marked "Teleling:")
-License: AGPL-3.0-only
-Comment: presage (https://github.com/whisperfish/presage) at the revision named
- in core/Cargo.toml, copied into the source with a switch for link previews and
- used through [patch] instead of the git source.
 
 Files: vendor/*
 Copyright: The authors of each crate, named in vendor/<crate>/Cargo.toml and in
  the license files of the crate.
 License: other
  Each crate is under the license expression in the field "license" of its
- Cargo.toml. Most crates are under MIT, Apache-2.0 or a choice of both; presage,
- presage-store-sqlite, libsignal-service and the libsignal crates are under
- AGPL-3.0-only; others are under BSD-1-Clause, BSD-2-Clause, BSD-3-Clause, ISC,
- MPL-2.0, Unicode-3.0, Zlib, Unlicense, BSL-1.0, CC0-1.0, MIT-0,
- LGPL-2.1-or-later or CDLA-Permissive-2.0, mostly as one choice among several.
- sqlcipher-crypto-provider names no license in its Cargo.toml; it is part of
- the whisperfish fork of rusqlite, whose repository is under MIT (Copyright (c)
- 2014 The rusqlite developers). Some crates carry C libraries with their own
- license files: libsqlite3-sys builds the bundled SQLCipher (BSD-3-Clause,
- Zetetic LLC) with the crypto provider in Rust from sqlcipher-crypto-provider,
- boring-sys builds BoringSSL, aws-lc-sys builds AWS-LC and ring carries
- BoringSSL derived code (ISC, Apache-2.0, MIT, BSD-3-Clause). The crates for
- Windows targets (windows-*, winapi-*) carry import libraries that are not used
- on Linux. /usr/share/doc/teleling/vendor-licenses.gz lists every crate with version
- and license expression and contains the license texts the crates ship.
-
-Files: core/third_party/libsqlite3-sys/* core/third_party/sqlcipher-crypto-provider/*
-Copyright: 2014 The rusqlite developers
-License: MIT
-Comment: whisperfish/rusqlite at the revision named in core/patches/prepare.sh,
- with the patch there. libsqlite3-sys carries SQLCipher (BSD-3-Clause, Zetetic
- LLC) and SQLite (public domain).
-
-Files: core/third_party/ringrtc/*
-Copyright: 2019-2026 Signal Messenger, LLC
-License: AGPL-3.0-only
-Comment: RingRTC (https://github.com/signalapp/ringrtc) at the tag named in
- core/patches/prepare.sh, with the patches there (marked "Teleling:"). Built into
- /usr/lib/<triplet>/teleling/libteleling_calls.so.
-
-Files: core/third_party/cubeb-sys/*
-Copyright: 2017-2026 Mozilla Foundation and the cubeb contributors
-License: ISC
-Comment: cubeb-sys from crates.io (version in core/patches/prepare.sh) with
- libcubeb and its PulseAudio backend, with the patch there.
-
-Files: core/third_party/webrtc/*
-Copyright: 2011-2026 The WebRTC project authors
- 2012-2026 The Chromium Authors
- 2019-2026 Signal Messenger, LLC (WebRTC fork)
-License: BSD-3-Clause
-Comment: Signal's fork of WebRTC (https://github.com/signalapp/webrtc) and the
- parts of Chromium's build/, buildtools/, testing/, third_party/ and tools/ that
- its build reads, at the revisions of core/webrtc/sources.txt, fetched by
- core/webrtc/fetch.sh without the PyTorch sources of the Opus weights. Google's
- patent grant for WebRTC is in core/third_party/webrtc/PATENTS. Built into
- libteleling_calls.so; abseil, libvpx, libyuv, libsrtp2 and OpenSSL come from the
- system instead of the bundled copies.
-
-Files: core/third_party/webrtc/ringrtc/*
-Copyright: 2019-2026 Signal Messenger, LLC
-License: AGPL-3.0-only
-
-Files: core/third_party/webrtc/ringrtc/opus/src/*
-Copyright: 2001-2023 Xiph.Org, Skype Limited, Octasic, Jean-Marc Valin,
- Timothy B. Terriberry, CSIRO, Gregory Maxwell, Mark Borgerding,
- Erik de Castro Lopo, Mozilla, Amazon
-License: BSD-3-Clause
-Comment: Opus at the revision of Signal's DEPS, with the DNN weights (DRED,
- deep packet loss concealment) of media.xiph.org as C data.
-
-Files: core/third_party/webrtc/third_party/pffft/*
-Copyright: 2013 Julien Pommier
- 1985 Paul Swarztrauber, NCAR (FFTPACKv4)
-License: FFTPACKv5
- Copyright (c) 2013  Julien Pommier ( pommier@modartt.com )
- .
- Based on original fortran 77 code from FFTPACKv4 from NETLIB,
- authored by Dr Paul Swarztrauber of NCAR, in 1985.
- .
- As confirmed by the NCAR fftpack software curators, the following
- FFTPACKv5 license applies to FFTPACKv4 sources. My changes are
- released under the same terms.
- .
- FFTPACK license:
- .
- http://www.cisl.ucar.edu/css/software/fftpack5/ftpk.html
- .
- Copyright (c) 2004 the University Corporation for Atmospheric
- Research ("UCAR"). All rights reserved. Developed by NCAR's
- Computational and Information Systems Laboratory, UCAR,
- www.cisl.ucar.edu.
- .
- Redistribution and use of the Software in source and binary forms,
- with or without modification, is permitted provided that the
- following conditions are met:
- .
- - Neither the names of NCAR's Computational and Information Systems
- Laboratory, the University Corporation for Atmospheric Research,
- nor the names of its sponsors or contributors may be used to
- endorse or promote products derived from this Software without
- specific prior written permission.
- .
- - Redistributions of source code must retain the above copyright
- notices, this list of conditions, and the disclaimer below.
- .
- - Redistributions in binary form must reproduce the above copyright
- notice, this list of conditions, and the disclaimer below in the
- documentation and/or other materials provided with the
- distribution.
- .
- THIS SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
- EXPRESS OR IMPLIED, INCLUDING, BUT NOT LIMITED TO THE WARRANTIES OF
- MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
- NONINFRINGEMENT. IN NO EVENT SHALL THE CONTRIBUTORS OR COPYRIGHT
- HOLDERS BE LIABLE FOR ANY CLAIM, INDIRECT, INCIDENTAL, SPECIAL,
- EXEMPLARY, OR CONSEQUENTIAL DAMAGES OR OTHER LIABILITY, WHETHER IN AN
- ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
- CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS WITH THE
- SOFTWARE.
+ Cargo.toml: mostly MIT, Apache-2.0 or a choice of both, some another
+ free license. debian/vendor-licenses lists the crates with their license texts; the
+ package installs that list.
 
 Files: debian/*
 Copyright: 2026 masterxq <masterxq@users.noreply.github.com>
@@ -180,69 +54,3 @@ License: AGPL-3.0-only
  .
  The full text of the GNU Affero General Public License version 3 is in
  /usr/share/doc/teleling/LICENSE.gz (the file LICENSE of the source).
-
-License: MIT
- Permission is hereby granted, free of charge, to any person obtaining a copy
- of this software and associated documentation files (the "Software"), to deal
- in the Software without restriction, including without limitation the rights
- to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
- copies of the Software, and to permit persons to whom the Software is
- furnished to do so, subject to the following conditions:
- .
- The above copyright notice and this permission notice shall be included in
- all copies or substantial portions of the Software.
- .
- THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
- IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
- FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
- AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
- LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
- OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
- SOFTWARE.
-
-License: ISC
- Permission to use, copy, modify, and distribute this software for any
- purpose with or without fee is hereby granted, provided that the above
- copyright notice and this permission notice appear in all copies.
- .
- THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
- WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
- MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
- ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
- WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
- ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
- OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
-
-License: BSD-3-Clause
- Redistribution and use in source and binary forms, with or without
- modification, are permitted provided that the following conditions are
- met:
- .
-  * Redistributions of source code must retain the above copyright
-    notice, this list of conditions and the following disclaimer.
- .
-  * Redistributions in binary form must reproduce the above copyright
-    notice, this list of conditions and the following disclaimer in
-    the documentation and/or other materials provided with the
-    distribution.
- .
-  * Neither the name of the copyright holder nor the names of its
-    contributors may be used to endorse or promote products derived from
-    this software without specific prior written permission.
- .
- THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
- "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
- LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
- A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
- HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
- SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
- LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
- DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
- THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
- (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
- OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
- .
- WebRTC names Google, Opus the Internet Society, IETF or IETF Trust and
- SQLCipher Zetetic LLC as the names not to be used; the license files of
- each (core/third_party/webrtc/LICENSE, its ringrtc/opus/src/COPYING and
- the sqlcipher directory of libsqlite3-sys) have the exact wording.

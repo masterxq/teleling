@@ -2,35 +2,24 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 export DEB_BUILD_MAINT_OPTIONS = hardening=+all
-# All crates come from vendor/, added by debian/build.sh; .cargo/config.toml replaces crates.io and the git sources.
+# All crates come from vendor/, added by debian/build.sh; .cargo/config.toml replaces crates.io.
 # This also covers "cargo install cxxbridge-cmd" that corrosion_add_cxxbridge runs when no matching cxxbridge is
 # installed.
 export CARGO_NET_OFFLINE = true
 export CARGO_HOME = $(CURDIR)/debian/cargo-home
 # Cargo profile "release" of the workspace, which Corrosion selects for every build type except Debug, with full LTO
 # in one codegen unit instead of thin LTO in four: about a sixth smaller program for about half again the build
-# time. opt-level stays 3 (crypto, SQLCipher key derivation). Symbols are removed by dh_strip.
+# time. Symbols are removed by dh_strip.
 export CARGO_PROFILE_RELEASE_LTO = fat
 export CARGO_PROFILE_RELEASE_CODEGEN_UNITS = 1
-# bindgen (boring-sys, libsqlite3-sys) loads the newest libclang it finds. Other packages can pull in a newer
-# libclang1-N without its headers (libclang-common-N-dev), and then stddef.h is missing. Use the libclang of the
-# installed libclang-dev, whose package brings the headers.
-export LIBCLANG_PATH := $(patsubst %/libclang.so,%,$(firstword $(wildcard /usr/lib/llvm-*/lib/libclang.so)))
-# cargo starts one job per CPU by default, besides the jobs of ninja, and so does the ninja of the WebRTC build
-# (core/webrtc): follow parallel=N of DEB_BUILD_OPTIONS
+# cargo starts one job per CPU by default, besides the jobs of ninja: follow parallel=N of DEB_BUILD_OPTIONS
 JOBS := $(patsubst parallel=%,%,$(filter parallel=%,$(DEB_BUILD_OPTIONS)))
 ifneq (,$(JOBS))
 export CARGO_BUILD_JOBS = $(JOBS)
-WEBRTC_JOBS = -DTELELING_WEBRTC_JOBS=$(JOBS)
 endif
 
-# The chats on a car display (LINAUTO): liblinauto-car-dev comes from the tuxling registry, which has arm64 only.
-DEB_HOST_ARCH ?= $(shell dpkg-architecture -qDEB_HOST_ARCH)
-ifeq ($(DEB_HOST_ARCH),arm64)
-LINAUTO = ON
-else
-LINAUTO = OFF
-endif
+# TELELING_API_ID and TELELING_API_HASH of the environment go into the program (core/teleling-core). Without them the
+# package builds, but only its demo mode runs.
 
 %:
 	dh $@ --buildsystem=cmake+ninja
@@ -43,9 +32,7 @@ override_dh_auto_configure:
 	dh_auto_configure -- \
 		-DCMAKE_BUILD_TYPE=Release \
 		-DBUILD_TESTING=OFF \
-		-DTUXLING=ON \
-		-DLINAUTO=$(LINAUTO) \
-		$(WEBRTC_JOBS)
+		-DTUXLING=ON
 
 execute_after_dh_auto_install:
 	sh debian/vendor-licenses vendor > debian/vendor-licenses.txt
