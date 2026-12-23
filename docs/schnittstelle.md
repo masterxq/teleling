@@ -141,8 +141,10 @@ message.contact = {"name":"","number":"","user":""}
 `invalid_command`, sonst `telegram:<code> <TEXT>`. Start: `no_api_credentials`, `tdlib_missing` (beide nie mit "neu beginnen"), `wrong_key`,
 `db_corrupt`, `storage_full`, `io`, `core_running`.
 
-## Große Konten
-Konten mit mehreren Tausend Kontakten und vielen Hundert Chats sind der Normalfall, nicht die Ausnahme.
+## Große Datenmengen
+Ein Telefonbuch mit mehreren Tausend Einträgen ist der Normalfall; bei Telegram selbst sind es meist deutlich weniger Personen.
+- Das Telefonbuch bleibt auf dem Gerät: Es wird nie als Ganzes zu Telegram hochgeladen. Eine Nummer fragt der Kern nur ab, wenn der
+  Nutzer den Eintrag antippt (`contact_lookup`).
 - `contacts_changed` kommt beim Laden höchstens einmal, danach gesammelt; `thread_updated` je Chat nur mit dem letzten Stand.
 - Abfrage `contacts {filter, offset, limit}` liefert seitenweise, nach Namen sortiert; ohne `limit` alle.
 - Profilbilder lädt der Kern nur auf Anforderung (`avatar_load {ids: [user oder "chat:<thread>"]}`, für sichtbare Zeilen) und für Chats der
