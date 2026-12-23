@@ -96,6 +96,8 @@ private:
     QString m_configuredCode;
     QString m_ownNumber;
     int m_generation = 0;
+    void prepareBook();
+    bool m_registered = false;
     bool m_reloadPending = false;
     bool m_changePending = false;
 };
