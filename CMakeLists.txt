@@ -57,13 +57,7 @@ if(TUXLING)
 endif()
 
 find_package(Corrosion REQUIRED)
-if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/core/CMakeLists.txt)
-    add_subdirectory(core)
-else()
-    # Everything that does not use the Rust core directly (all but RustCore and the programs) builds without it.
-    message(WARNING "core/CMakeLists.txt is missing: only the parts without the Rust core can be built")
-    add_library(teleling_core INTERFACE)
-endif()
+add_subdirectory(core)
 
 add_subdirectory(src)
 add_subdirectory(qml)
