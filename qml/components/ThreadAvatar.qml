@@ -31,6 +31,11 @@ Item {
         return (first + String.fromCodePoint(words[words.length - 1].codePointAt(0))).toUpperCase();
     }
 
+    // A picture the core has not loaded yet.
+    readonly property string wanted: visible && path.length === 0 ? key : ""
+    onWantedChanged: if (wanted.length > 0) Teleling.wantAvatar(wanted)
+    Component.onCompleted: if (wanted.length > 0) Teleling.wantAvatar(wanted)
+
     implicitWidth: Kirigami.Units.gridUnit * 2.5
     implicitHeight: implicitWidth
     Accessible.name: name

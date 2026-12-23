@@ -373,6 +373,8 @@ void TelelingApi::applyAccount(const QJsonObject &o)
     m_accountReason = o.value(QStringLiteral("reason")).toString();
     m_number = o.value(QStringLiteral("number")).toString();
     m_user = o.value(QStringLiteral("user")).toString();
+    if (!registered())
+        m_askedAvatars.clear();
     if (m_contacts)
         m_contacts->setOwnNumber(m_number);
     Q_EMIT accountChanged();
@@ -889,6 +891,30 @@ QStringList TelelingApi::typingNames(const QString &thread) const
 }
 
 // ---- helpers
+
+void TelelingApi::wantAvatar(const QString &key)
+{
+    // "p:<number>" is a phone book entry Telegram knows nothing of.
+    if (key.isEmpty() || key.startsWith(QLatin1String("p:")) || m_askedAvatars.contains(key))
+        return;
+    m_askedAvatars.insert(key);
+    if (m_wantedAvatars.isEmpty())
+        QTimer::singleShot(100, this, &TelelingApi::askAvatars);
+    // Groups and channels have negative ids.
+    m_wantedAvatars << (key.startsWith(u'-') ? AuthorChat + key : key);
+}
+
+void TelelingApi::askAvatars()
+{
+    const QStringList ids = std::exchange(m_wantedAvatars, {});
+    if (ids.isEmpty())
+        return;
+    if (!registered()) {
+        m_askedAvatars.clear();
+        return;
+    }
+    command(QStringLiteral("avatar_load"), {{QStringLiteral("ids"), QJsonArray::fromStringList(ids)}});
+}
 
 QColor TelelingApi::avatarColor(const QString &key) const
 {

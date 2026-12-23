@@ -406,7 +406,10 @@ QQC2.Control {
                             Layout.preferredWidth: Math.round(Kirigami.Units.gridUnit * 1.6)
                             Layout.preferredHeight: Layout.preferredWidth
                             key: candidate.modelData.user
-                            path: Teleling.contactAvatar(candidate.modelData.user, "")
+                            path: {
+                                Teleling.phoneBookActive; // re-evaluate when people change
+                                return Teleling.contactAvatar(candidate.modelData.user, "");
+                            }
                             name: candidate.modelData.name
                         }
                         QQC2.Label {

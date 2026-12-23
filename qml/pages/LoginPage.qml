@@ -88,8 +88,9 @@ Kirigami.ScrollablePage {
         submitPhone();
         return true;
     }
+    onBusyChanged: Qt.callLater(previewAnswer)
     function previewAnswer() {
-        if (step !== "code" || !previewAnswers.code)
+        if (busy || step !== "code" || !previewAnswers.code)
             return;
         codeField.text = previewAnswers.code;
         previewAnswers = {};

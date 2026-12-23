@@ -89,6 +89,7 @@ Kirigami.ScrollablePage {
 
     ListView {
         id: list
+        objectName: "newChatList"
         currentIndex: -1
         StayAtTop {
             view: list

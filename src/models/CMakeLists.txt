@@ -10,7 +10,6 @@ add_library(teleling_models STATIC
     PerfDiagnostics.cpp PerfDiagnostics.h
     ContactModel.cpp ContactModel.h
     GroupMemberModel.cpp GroupMemberModel.h
-    PhoneBookModel.cpp PhoneBookModel.h
     PhoneBookImageProvider.cpp PhoneBookImageProvider.h
     TouchInput.cpp TouchInput.h
     VoiceRecorder.cpp VoiceRecorder.h

@@ -189,7 +189,10 @@ ColumnLayout {
                                 Layout.preferredWidth: Math.round(Kirigami.Units.gridUnit * 1.6)
                                 Layout.preferredHeight: Layout.preferredWidth
                                 key: voter.modelData
-                                path: Teleling.contactAvatar(voter.modelData, "")
+                                path: {
+                                    Teleling.phoneBookActive; // re-evaluate when people change
+                                    return Teleling.contactAvatar(voter.modelData, "");
+                                }
                                 name: Teleling.displayName(voter.modelData)
                             }
                             QQC2.Label {

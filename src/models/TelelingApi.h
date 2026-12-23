@@ -259,6 +259,9 @@ public:
     // Helpers
     // Stable color for a thread, user or author id.
     Q_INVOKABLE QColor avatarColor(const QString &key) const;
+    // The core loads pictures only on request: asks for that of a person, author or chat on screen. Asks once per key
+    // and collects the keys of a page; the picture arrives with contactsChanged or the thread.
+    Q_INVOKABLE void wantAvatar(const QString &key);
     Q_INVOKABLE QString formatListTime(qint64 ms) const;
     Q_INVOKABLE QString formatTime(qint64 ms) const;
     Q_INVOKABLE QString formatDay(qint64 ms) const;
@@ -341,7 +344,11 @@ private:
     void watchMute(const QJsonObject &thread);
     void onMuteTimer();
 
+    void askAvatars();
+
     QPointer<CoreBackend> m_core;
+    QSet<QString> m_askedAvatars;
+    QStringList m_wantedAvatars;
     QPointer<ContactDirectory> m_contacts;
     QPointer<QObject> m_settings;
     // The app reports "starting" while it brings the core up; a backend given ready (demo session, tests) runs.

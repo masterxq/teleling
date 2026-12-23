@@ -459,7 +459,10 @@ QQC2.Popup {
                                 Layout.preferredWidth: Math.round(Kirigami.Units.gridUnit * 1.8)
                                 Layout.preferredHeight: Layout.preferredWidth
                                 key: reactor.modelData.user
-                                path: Teleling.contactAvatar(reactor.modelData.user, "")
+                                path: {
+                                    Teleling.phoneBookActive; // re-evaluate when people change
+                                    return Teleling.contactAvatar(reactor.modelData.user, "");
+                                }
                                 name: Teleling.contactName(reactor.modelData.user)
                             }
                             ColumnLayout {
