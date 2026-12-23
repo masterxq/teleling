@@ -7,18 +7,18 @@ import org.kde.kirigamiaddons.formcard as FormCard
 import org.teleling.models
 import org.teleling.ui
 
-// Own profile: picture, name, about. Visible to people you chat with.
+// Own profile: picture, name, bio.
 FormCard.FormCardPage {
     id: page
 
     readonly property var profile: Teleling.profile
-    readonly property bool dirty: givenField.text !== (profile.given_name || "") || familyField.text !== (profile.family_name || "")
-                                  || aboutField.text !== (profile.about || "")
+    readonly property bool dirty: givenField.text !== (profile.first_name || "") || familyField.text !== (profile.last_name || "")
+                                  || aboutField.text !== (profile.bio || "")
 
     title: i18nc("@title", "Profile")
 
     function save() {
-        saveCommand.run(Teleling.setProfile({ given_name: givenField.text.trim(), family_name: familyField.text.trim(), about: aboutField.text.trim() }));
+        saveCommand.run(Teleling.setProfile({ first_name: givenField.text.trim(), last_name: familyField.text.trim(), bio: aboutField.text.trim() }));
     }
 
     PendingCommand {
@@ -42,7 +42,7 @@ FormCard.FormCardPage {
         Layout.alignment: Qt.AlignHCenter
         Layout.topMargin: Kirigami.Units.gridUnit
         implicitWidth: Kirigami.Units.gridUnit * 7
-        key: "c:" + Teleling.aci
+        key: Teleling.user
         path: page.profile.avatar || ""
         name: page.profile.name || ""
         enabled: !pictureCommand.busy
@@ -63,20 +63,20 @@ FormCard.FormCardPage {
         FormCard.FormTextFieldDelegate {
             id: givenField
             label: i18nc("@label:textbox", "First name (required)")
-            text: page.profile.given_name || ""
+            text: page.profile.first_name || ""
         }
         FormCard.FormDelegateSeparator {}
         FormCard.FormTextFieldDelegate {
             id: familyField
             label: i18nc("@label:textbox", "Last name (optional)")
-            text: page.profile.family_name || ""
+            text: page.profile.last_name || ""
         }
         FormCard.FormDelegateSeparator {}
         FormCard.FormTextFieldDelegate {
             id: aboutField
-            label: i18nc("@label:textbox", "About")
+            label: i18nc("@label:textbox", "Bio")
             placeholderText: i18nc("@info:placeholder", "A few words about you")
-            text: page.profile.about || ""
+            text: page.profile.bio || ""
         }
     }
 
@@ -107,6 +107,6 @@ FormCard.FormCardPage {
         }
     }
     FormCard.FormSectionText {
-        text: i18n("Your profile is end-to-end encrypted and visible to your contacts and to people you message.")
+        text: i18n("Name, picture and bio are visible to others as set in the privacy settings of your Telegram account.")
     }
 }

@@ -49,7 +49,7 @@ Kirigami.ApplicationWindow {
     // in the chat header), so every page header is as tall as the chat list's own one.
     pageStack.globalToolBar.preferredHeight: Style.headerHeight
                                              + (pageStack.globalToolBar.safeArea ? pageStack.globalToolBar.safeArea.margins.top : 0)
-    readonly property bool twoColumns: wide && Teleling.hasAccount
+    readonly property bool twoColumns: wide && Teleling.registered
     pageStack.globalToolBar.showNavigationButtons: twoColumns ? Kirigami.ApplicationHeaderStyle.NoNavigationButtons
                                                               : Kirigami.ApplicationHeaderStyle.ShowBackButton
     pageStack.columnView.columnResizeMode: twoColumns ? Kirigami.ColumnView.FixedColumns : Kirigami.ColumnView.SingleColumn
@@ -58,7 +58,7 @@ Kirigami.ApplicationWindow {
     // No swipe forward to a chat that was left.
     pageStack.interactive: !twoColumns && !spareChatPage
 
-    onWideChanged: if (!wide && Teleling.hasAccount && pageStack.depth > 1 && !spareChatPage) pageStack.currentIndex = pageStack.depth - 1
+    onWideChanged: if (!wide && Teleling.registered && pageStack.depth > 1 && !spareChatPage) pageStack.currentIndex = pageStack.depth - 1
     // Two columns would show the hidden page.
     onTwoColumnsChanged: {
         if (twoColumns && spareChatPage) {
@@ -132,25 +132,20 @@ Kirigami.ApplicationWindow {
     onActiveChanged: Teleling.windowActive = active && visible
     onVisibleChanged: Teleling.windowActive = active && visible
 
-    // What the stack shows at its root: "start" (core not running), "chats" or "onboarding". The chats stay while the
-    // device is unlinked and while it is set up again (read only, see ChatListPage).
+    // What the stack shows at its root: "start" (core not running, account not known yet or being left), "chats" or
+    // "onboarding".
     property string shownRoot
     function wantedRoot() {
-        if (Teleling.coreState !== "running")
+        if (Teleling.coreState !== "running" || Teleling.accountState === "starting" || Teleling.accountState === "logging_out")
             return "start";
-        return Teleling.hasAccount ? "chats" : "onboarding";
+        return Teleling.registered ? "chats" : "onboarding";
     }
-    // Linking or registering an unlinked device again happens in a layer over the chats; it closes once that worked.
-    property bool shownRegistered: false
 
     Connections {
         target: Teleling
         // Compare against what the stack shows, not against a property bound to the account: such a binding may
         // already be updated when this handler runs, and the change would be missed.
         function onAccountChanged() {
-            if (Teleling.registered && !root.shownRegistered && root.shownRoot === "chats")
-                root.pageStack.layers.clear();
-            root.shownRegistered = Teleling.registered;
             root.updateRoot();
         }
         function onCoreStateChanged() {
@@ -162,127 +157,24 @@ Kirigami.ApplicationWindow {
         function onErrorOccurred(scope, message) {
             root.showPassiveNotification(message, "long");
         }
-        function onGroupLinkRequested() {
-            root.openGroupLink(Teleling.takeGroupLink());
+        function onLinkRequested() {
+            root.openTelegramLink(Teleling.takeLink());
         }
-        function onSendCaptchaChanged() {
-            if (Teleling.sendCaptchaToken.length > 0)
-                root.openCaptchaDialog();
-            else
-                captchaDialog.close();
-        }
-        function onCaptchaSubmitted(ok, error) {
-            captchaDialog.busy = false;
-            if (!ok)
-                captchaDialog.error = error.startsWith("captcha rejected") ? i18n("The verification was not accepted. Please try again.")
-                                                                           : error;
-        }
-    }
-    // ---- calls: the call page comes up for every new call (ringing here or started here) and on request (the
-    // ringing notification, "back to the call"); it closes itself once the call has ended.
-    property Kirigami.Page callPage: null
-    readonly property bool callPageShown: !!callPage && callPage.visible
-    Connections {
-        target: Teleling.call
-        function onStarted() {
-            if (Teleling.hasAccount)
-                root.showCall();
-        }
-        function onShowRequested() {
-            root.showCall();
-        }
-    }
-    function showCall() {
-        if (!Teleling.call.active && Teleling.call.state !== "ended")
-            return;
-        if (callPage && pageStack.layers.find(p => p === callPage)) {
-            while (pageStack.layers.depth > 1 && pageStack.layers.currentItem !== callPage)
-                pageStack.layers.pop();
-            return;
-        }
-        callPage = openCallPage();
-        if (callPage)
-            callPage.done.connect(closeCall);
-    }
-    // The call page over the whole window, without header.
-    function openCallPage() {
-        const page = openLayer("pages/CallPage.qml");
-        if (page)
-            page.globalToolBarStyle = Kirigami.ApplicationHeaderStyle.None;
-        return page;
-    }
-    function closeCall() {
-        while (callPage && pageStack.layers.find(p => p === callPage))
-            pageStack.layers.pop();
     }
 
     Component.onCompleted: {
-        shownRegistered = Teleling.registered;
         resetStack();
-        if (Teleling.call.active)
-            showCall();
-        if (Teleling.sendCaptchaToken.length > 0)
-            openCaptchaDialog();
-        // A group link that came in before the window existed.
-        const link = Teleling.takeGroupLink();
-        if (link.length > 0)
-            openGroupLink(link);
+        // A link that came in before the window existed.
+        openTelegramLink(Teleling.takeLink());
     }
 
-    function openCaptchaDialog() {
-        captchaDialog.error = "";
-        captchaDialog.busy = false;
-        captchaField.text = "";
-        captchaDialog.open();
-    }
-
-    // Signal asks for a captcha before it accepts more messages.
-    Kirigami.Dialog {
-        id: captchaDialog
-        property string error
-        property bool busy: false
-        title: i18nc("@title:dialog", "Verification needed")
-        padding: Kirigami.Units.largeSpacing
-        preferredWidth: Math.min(root.width - Kirigami.Units.gridUnit * 2, Kirigami.Units.gridUnit * 24)
-        standardButtons: Kirigami.Dialog.Cancel
-        customFooterActions: [
-            Kirigami.Action {
-                text: i18nc("@action:button", "Send")
-                icon.name: "dialog-ok"
-                enabled: captchaField.text.trim().length > 0 && !captchaDialog.busy
-                onTriggered: {
-                    captchaDialog.error = "";
-                    captchaDialog.busy = true;
-                    Teleling.submitCaptcha(captchaField.text);
-                }
-            }
-        ]
-        ColumnLayout {
-            spacing: Kirigami.Units.largeSpacing
-            QQC2.Label {
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                text: i18n("Signal holds your messages until you solve a short check. Open the check in the browser; when it is done, the browser opens Teleling or shows a link starting with \"signalcaptcha://\". Paste that link here if Teleling did not continue by itself.")
-            }
-            QQC2.Button {
-                Layout.alignment: Qt.AlignHCenter
-                icon.name: "internet-web-browser"
-                text: i18nc("@action:button", "Open check in browser")
-                onClicked: Qt.openUrlExternally(Teleling.sendCaptchaUrl)
-            }
-            QQC2.TextField {
-                id: captchaField
-                Layout.fillWidth: true
-                placeholderText: "signalcaptcha://…"
-                inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhUrlCharactersOnly
-            }
-            Kirigami.InlineMessage {
-                Layout.fillWidth: true
-                visible: captchaDialog.error.length > 0
-                type: Kirigami.MessageType.Error
-                text: captchaDialog.error
-            }
-        }
+    // The other column while no chat is open.
+    Item {
+        z: -1
+        anchors.fill: parent
+        anchors.leftMargin: root.listWidth
+        visible: root.twoColumns && !root.chatPage
+        Watermark {}
     }
 
     // Pages are created here with an Item parent and then pushed; pushing URLs makes Kirigami create them
@@ -369,15 +261,12 @@ Kirigami.ApplicationWindow {
         case "chats":
             chatListPage = pushPage("pages/ChatListPage.qml");
             prebuildChat.restart();
-            // Linking again still runs (the window was closed meanwhile): its QR code comes back.
-            if (Teleling.accountState === "linking")
-                setUpAgain("link", { started: true });
             break;
         default:
             pushPage("pages/WelcomePage.qml");
-            // A linking that still runs (the window was closed meanwhile) shows its QR code again.
-            if (Teleling.accountState === "linking")
-                pushPage("pages/LinkDevicePage.qml", { started: true });
+            // A login that still runs (the window was closed meanwhile) goes on where it was.
+            if (Teleling.authStep.length > 0 && Teleling.authStep !== "phone")
+                pushPage("pages/LoginPage.qml");
         }
     }
 
@@ -417,7 +306,7 @@ Kirigami.ApplicationWindow {
     }
 
     function openThread(thread) {
-        if (!Teleling.hasAccount || !thread)
+        if (!Teleling.registered || !thread)
             return;
         navTiming.begin(pageStack.depth < 2 || pageStack.get(1) !== chatPage ? "open chat" : "switch chat");
         pageStack.layers.clear();
@@ -453,10 +342,10 @@ Kirigami.ApplicationWindow {
     }
 
     // Opens a chat at one of its messages (a search hit).
-    function openMessage(thread, author, ts) {
+    function openMessage(thread, id) {
         openThread(thread);
         if (chatPage)
-            chatPage.showMessage(author, ts);
+            chatPage.showMessage(id);
     }
 
     function closeThread() {
@@ -469,81 +358,128 @@ Kirigami.ApplicationWindow {
         prebuildChat.restart();
     }
 
-    // An unlinked device: link it again ("link") or register its number again ("register"). The same account keeps its
-    // chats; the page closes when the device is registered.
-    function setUpAgain(how, props) {
-        return openLayer(how === "register" ? "pages/RegisterPage.qml" : "pages/LinkDevicePage.qml", props);
-    }
-
-    // Removes the chats of an unlinked device (the account data), after asking.
-    function confirmRemoveAccount() {
-        removeAccountDialog.open();
-    }
-
-    Kirigami.PromptDialog {
-        id: removeAccountDialog
-        title: i18nc("@title:dialog", "Remove chats?")
-        subtitle: i18n("Messages, contacts and keys of the old account are removed from this device. Your chats stay on your other devices.")
-        standardButtons: Kirigami.Dialog.Cancel
-        customFooterActions: [
-            Kirigami.Action {
-                text: i18nc("@action:button", "Remove")
-                icon.name: "edit-delete"
-                onTriggered: {
-                    removeAccountDialog.close();
-                    Teleling.logout();
-                }
-            }
-        ]
-    }
-
-    // Asks before the history of a chat is deleted on this device; closes the chat if it is open.
+    // Asks before a chat is deleted, or a group or channel left; closes the chat if it is open.
     function confirmDeleteThread(thread) {
-        deleteThreadDialog.thread = thread;
+        deleteThreadDialog.thread = Teleling.thread(thread);
         deleteThreadDialog.open();
     }
 
     Kirigami.PromptDialog {
         id: deleteThreadDialog
-        property string thread
-        title: i18nc("@title:dialog", "Delete chat?")
-        subtitle: i18n("All messages of this chat will be deleted from this device. Your other devices keep them.")
+        objectName: "deleteThreadDialog"
+        property var thread: ({})
+        readonly property bool channel: thread.kind === "channel"
+        // Groups and channels are left, with or without their history on the server going away for us.
+        readonly property bool leaves: (channel || thread.kind === "group") && thread.joined !== false
+        readonly property bool person: thread.kind === "contact"
+        function run(everyone) {
+            close();
+            if (Teleling.activeThread === thread.id)
+                root.closeThread();
+            Teleling.deleteThread(thread.id, everyone);
+        }
+        title: !leaves ? i18nc("@title:dialog", "Delete chat?") : channel ? i18nc("@title:dialog", "Leave channel?") : i18nc("@title:dialog", "Leave group?")
+        subtitle: leaves ? (channel ? i18n("You will no longer receive messages from “%1”.", thread.title || "")
+                                    : i18n("You leave “%1”, and the chat is removed from your list.", thread.title || ""))
+                : i18n("All messages of this chat will be deleted, on all your devices.")
         standardButtons: Kirigami.Dialog.Cancel
         customFooterActions: [
             Kirigami.Action {
-                text: i18nc("@action:button", "Delete")
+                text: deleteThreadDialog.leaves ? i18nc("@action:button leave a group or channel", "Leave")
+                    : deleteThreadDialog.person ? i18nc("@action:button", "Delete for me") : i18nc("@action:button", "Delete")
+                icon.name: deleteThreadDialog.leaves ? "system-log-out" : "edit-delete"
+                onTriggered: deleteThreadDialog.run(false)
+            },
+            Kirigami.Action {
+                visible: deleteThreadDialog.person
+                text: i18nc("@action:button", "Delete for both")
                 icon.name: "edit-delete"
-                onTriggered: {
-                    deleteThreadDialog.close();
-                    if (Teleling.activeThread === deleteThreadDialog.thread)
-                        root.closeThread();
-                    Teleling.deleteThread(deleteThreadDialog.thread);
-                }
+                onTriggered: deleteThreadDialog.run(true)
             }
         ]
     }
 
-    // A group invite link: shows the group and offers to join.
-    function openGroupLink(link) {
+    // ---- links of Telegram (t.me, tg://): chats and messages open here, an invitation asks first, everything else
+    // is left to the browser.
+    function openTelegramLink(link) {
         if (!link)
             return;
         if (!Teleling.registered) {
-            showPassiveNotification(i18n("Set up Teleling first, then open the group link again."), "long");
+            showPassiveNotification(i18n("Log in to Teleling first, then open the link again."), "long");
             return;
         }
-        openLayer("pages/JoinGroupPage.qml", { link: link });
+        linkCommand.link = link;
+        linkCommand.run(Teleling.resolveLink(link));
+    }
+    PendingCommand {
+        id: linkCommand
+        property string link
+        onSucceeded: data => {
+            if (data.type === "thread" && data.thread) {
+                if (data.id > 0)
+                    root.openMessage(data.thread, data.id);
+                else
+                    root.openThread(data.thread);
+            } else if (data.type === "join") {
+                joinDialog.invitation = Object.assign({ link: link }, data);
+                joinDialog.open();
+            } else if (/^https?:/.test(data.url || link)) {
+                Teleling.openExternally(data.url || link);
+            } else {
+                root.showPassiveNotification(i18n("Teleling cannot open this kind of link."), "long");
+            }
+        }
+    }
+    Kirigami.PromptDialog {
+        id: joinDialog
+        objectName: "joinDialog"
+        property var invitation: ({})
+        title: i18nc("@title:dialog", "Join?")
+        subtitle: invitation.member_count > 0
+                  ? i18ncp("%2 a group or channel", "“%2”, %1 member", "“%2”, %1 members", invitation.member_count, invitation.title || "")
+                  : i18nc("name of a group or channel", "“%1”", invitation.title || "")
+        standardButtons: Kirigami.Dialog.Cancel
+        customFooterActions: [
+            Kirigami.Action {
+                text: i18nc("@action:button", "Join")
+                icon.name: "list-add-user"
+                onTriggered: {
+                    const v = joinDialog.invitation;
+                    joinDialog.close();
+                    joinCommand.thread = v.thread || "";
+                    joinCommand.run(v.thread ? Teleling.joinThread(v.thread) : Teleling.joinLink(v.url || v.link));
+                }
+            }
+        ]
+    }
+    PendingCommand {
+        id: joinCommand
+        property string thread
+        onSucceeded: data => root.openThread(data.thread || thread)
+    }
+
+    // The chat with a person, also when there is none yet.
+    function openChatWith(user) {
+        chatCommand.run(Teleling.chatWith(user));
+    }
+    PendingCommand {
+        id: chatCommand
+        onSucceeded: data => root.openThread(data.thread)
     }
 
     function openDetails(thread) {
         return openLayer("pages/ChatDetailsPage.qml", { threadId: thread });
     }
 
-    // A person: the details of the chat with them (also when there is none yet), or the own profile. group: the
-    // group they were tapped in, for their role there.
-    function openPerson(aci, group) {
-        if (aci === Teleling.aci)
+    // Who wrote something: a person's details (also without a chat), the own profile, or those of the chat or channel
+    // that writes in its own name. group: where they were tapped, for their role there.
+    function openPerson(author, group) {
+        const chat = Teleling.threadOfAuthor(author);
+        if (chat)
+            return openDetails(chat);
+        if (author === Teleling.user)
             return openLayer("pages/ProfilePage.qml");
-        return openLayer("pages/ChatDetailsPage.qml", { threadId: Teleling.threadForContact(aci), groupId: group || "" });
+        return openLayer("pages/ChatDetailsPage.qml", { userId: author, groupId: group || "" });
     }
 
     // Full-window pages (settings, profile, new chat, ...).
@@ -590,8 +526,8 @@ Kirigami.ApplicationWindow {
         x: Math.round((parent.width - width) / 2)
     }
 
-    // ---- Preview hooks for the screenshot tool (tests/ui), which sets previewHooks on a window over MockCore. Off
-    // in the app: some states run real commands (registration, linking).
+    // ---- Preview hooks for the screenshot tool (tests/ui), which sets previewHooks on a window over the demo core.
+    // Off in the app: some states run real commands (login).
     property bool previewHooks: false
     function preview(state, arg) {
         if (!previewHooks)
@@ -600,33 +536,26 @@ Kirigami.ApplicationWindow {
             chatPage.closePopups();
             chatPage.clearSelection();
         }
-        captchaDialog.close();
+        joinDialog.close();
         confirmation.close();
-        // Hints of an earlier state (an incoming call, say) would show in the next ones.
+        // Hints of an earlier state would show in the next ones.
         for (let i = 0; i < 10; ++i)
             hidePassiveNotification();
         pageStack.layers.clear();
-        if (!Teleling.hasAccount)
+        if (!Teleling.registered)
             resetStack();
-        if (Teleling.hasAccount) {
+        if (Teleling.registered) {
             if (chatListPage) {
                 chatListPage.showArchive = state === "archive";
                 chatListPage.previewSearch(state === "listsearch" ? arg : "");
             }
-            if (pageStack.depth > 1 && state !== "chat" && state !== "back" && !state.startsWith("menu") && state !== "whoreacted" && state !== "select" && state !== "details" && state !== "person" && state !== "reactions" && state !== "search" && state !== "call" && state !== "copied")
+            if (pageStack.depth > 1 && state !== "chat" && state !== "back" && !state.startsWith("menu") && state !== "whoreacted" && state !== "select" && state !== "details" && state !== "person" && state !== "reactions" && state !== "search" && state !== "forward" && state !== "copied")
                 closeThread();
         }
         switch (state) {
         case "chatlist":
             listMode = "full";
             return true;
-        case "unlinked":
-            // The chat list of a device the phone unlinked (preview.cpp asks the demo service for that first).
-            listMode = "full";
-            return Teleling.accountState === "unlinked";
-        case "relink":
-            // Linking an unlinked device again, over its chats.
-            return setUpAgain(arg === "register" ? "register" : "link") !== null;
         case "back":
             // As the back button of a chat: back to the list, the page stays for the next chat.
             pageStack.goBack();
@@ -670,15 +599,21 @@ Kirigami.ApplicationWindow {
             openLayer("pages/GroupMembersPage.qml", { threadId: arg });
             return true;
         case "person": {
-            // A member of the group arg, preferably one without a chat of their own.
-            const others = ((Teleling.group(arg) || {}).members || []).filter(m => m.aci !== Teleling.aci);
-            const member = others.find(m => !Teleling.thread(Teleling.threadForContact(m.aci)).id) || others[0];
+            // A member of the group arg.
+            const member = ((Teleling.group(arg) || {}).members || []).find(m => m.user !== Teleling.user);
             if (!member)
                 return false;
             openThread(arg);
-            openPerson(member.aci, arg);
+            openPerson(member.user, arg);
             return true;
         }
+        case "forward":
+            openThread(arg);
+            return chatPage ? chatPage.previewForward() : false;
+        case "join":
+            joinDialog.invitation = { title: "Kleingarten Sonnenschein", member_count: 48, url: "https://t.me/+demo" };
+            joinDialog.open();
+            return true;
         case "profile":
             openLayer("pages/ProfilePage.qml");
             return true;
@@ -691,39 +626,11 @@ Kirigami.ApplicationWindow {
             if (arg === "end" && pageStack.layers.currentItem)
                 pageStack.layers.currentItem.flickable.contentY = Math.max(0, pageStack.layers.currentItem.flickable.contentHeight - pageStack.layers.currentItem.flickable.height);
             return true;
-        case "joingroup": {
-            // arg: a chat whose newest message carries an invite link
-            const link = /https:\/\/signal\.group\/#\S+/.exec((Teleling.thread(arg) || {}).last_snippet || "");
-            if (!link)
-                return false;
-            openGroupLink(link[0]);
-            return true;
-        }
-        case "newgroup":
-        case "groupname": {
-            // arg (optional): a chat with a person, picked as member; "groupname": the naming step
-            const page = openLayer("pages/NewGroupPage.qml");
-            if (page && arg.startsWith("c:"))
-                page.previewSelect(arg.substring(2));
-            if (page && state === "groupname")
-                page.step = "details";
-            return true;
-        }
-        case "devices":
-            openLayer("pages/LinkedDevicesPage.qml");
-            return true;
         case "archive":
             if (chatListPage)
                 chatListPage.showArchive = true;
             return true;
-        case "safety":
-            openLayer("pages/SafetyNumberPage.qml", { aci: Teleling.aciOfThread(arg) });
-            return true;
         case "mention":
-        case "stickers":
-        case "poll":
-        case "schedule":
-        case "scheduled":
         case "voice":
             openThread(arg);
             return chatPage ? chatPage.previewComposer(state) : false;
@@ -734,31 +641,13 @@ Kirigami.ApplicationWindow {
             openThread(arg);
             showConfirmation(i18n("Copied"));
             return true;
-        case "captcha":
-            openCaptchaDialog();
-            return true;
-        case "calls":
-            openLayer("pages/CallLogPage.qml");
-            return true;
-        case "call":
-            // The call (preview.cpp lets a demo person call first, or answers): its page.
-            showCall();
-            return callPage !== null;
-        case "callbar":
-            // The call goes on behind the chat list.
-            listMode = "full";
-            return Teleling.call.active;
-        case "callpage":
-            // The page without a call (load check).
-            return openCallPage() !== null;
         case "starting":
         case "dberror":
         case "keyerror":
             return shownRoot === "start";
         case "welcome":
-        case "register":
-        case "link":
-            // From the welcome page, also when a linking page of an earlier state is still open.
+        case "login":
+            // From the welcome page, also when a login page of an earlier state is still open.
             while (pageStack.depth > 1)
                 pageStack.pop();
             if (pageStack.currentItem && pageStack.currentItem.previewStep)

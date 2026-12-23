@@ -6,8 +6,8 @@ import org.kde.kirigami as Kirigami
 import org.teleling.models
 import org.teleling.ui
 
-// Voice message button of the composer, in the place of the send button while there is nothing to send (as in
-// Signal). Hold it to record and release to send; slide left to throw the recording away, slide up to go on without
+// Voice message button of the composer, in the place of the send button while there is nothing to send.
+// Hold it to record and release to send; slide left to throw the recording away, slide up to go on without
 // holding. A tap (or Space/Enter) also records without holding; the bar then offers to delete or send. While
 // recording, the bar with the elapsed time takes the width of the composer row.
 RowLayout {
@@ -24,7 +24,7 @@ RowLayout {
     readonly property int tapMs: 300
 
     // A finished recording to send.
-    signal recorded(string path)
+    signal recorded(string path, real durationMs)
 
     function cancel() {
         recorder.cancel();
@@ -47,7 +47,7 @@ RowLayout {
                 area.holding = false;
             }
         }
-        onFinished: path => root.recorded(path)
+        onFinished: (path, durationMs) => root.recorded(path, durationMs)
         onTooShort: applicationWindow().showPassiveNotification(i18n("The voice message was too short."))
         onFailed: message => applicationWindow().showPassiveNotification(message)
     }

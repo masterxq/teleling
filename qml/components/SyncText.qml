@@ -3,23 +3,8 @@ pragma Singleton
 import QtQuick
 import org.teleling.models
 
-// Texts for sync and connection state, shared by the chat list and the settings.
+// Texts for the connection state, shared by the chat list and the settings.
 QtObject {
-    // One entry of Teleling.initialSync: {state, count, error, at}.
-    function describe(entry) {
-        switch (entry.state) {
-        case "requested":
-            return i18nc("sync state", "Asked your phone, waiting for the answer…");
-        case "running":
-            return entry.count > 0 ? i18nc("sync state", "Receiving… (%1)", entry.count) : i18nc("sync state", "Receiving…");
-        case "done":
-            return entry.at > 0 ? i18nc("sync state", "Received %1", Teleling.formatDateTime(entry.at)) : i18nc("sync state", "Received");
-        case "failed":
-            return i18nc("sync state", "Failed: %1. Tap to try again.", entry.error || i18n("unknown error"));
-        }
-        return i18nc("sync state", "Not received yet. Tap to ask your phone.");
-    }
-
     // Connection and fetching: state, last and next fetch, retry after an error.
     function connection() {
         const state = ({

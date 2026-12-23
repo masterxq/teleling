@@ -53,7 +53,8 @@ Kirigami.Page {
         onTriggered: page.goBack()
     }
 
-    // Search: matching chats (archived ones too), then people without a chat among them, then messages, as in Signal.
+    // Search: matching chats (archived ones too), then people without a chat among them, then public
+    // chats and channels, then messages.
     ThreadListModel {
         id: threads
         filterText: page.searchText
@@ -61,7 +62,7 @@ Kirigami.Page {
     ContactModel {
         id: contactHits
         filterText: page.searchText
-        excluded: page.searchText.length > 0 ? threads.contactAcis : []
+        excluded: page.searchText.length > 0 ? threads.users : []
     }
     readonly property int contactCount: searchText.length > 0 ? contactHits.count : 0
     MessageSearchModel {
@@ -69,6 +70,11 @@ Kirigami.Page {
         filterText: page.searchText
     }
     readonly property int messageCount: searchText.length > 0 ? messageHits.count : 0
+    // Public chats the server found that are not in the list already.
+    readonly property var publicHits: {
+        threads.count; // re-evaluate when the list changes
+        return searchText.length > 0 ? messageHits.threads.filter(t => threads.indexOf(t.id) < 0) : [];
+    }
 
     // Preview tool: search for text, or close the search (empty text).
     function previewSearch(text) {
@@ -112,7 +118,7 @@ Kirigami.Page {
                 Accessible.name: i18nc("@action:button", "Profile")
                 onClicked: applicationWindow().openLayer("pages/ProfilePage.qml")
                 contentItem: ThreadAvatar {
-                    key: "c:" + Teleling.aci
+                    key: Teleling.user
                     path: Teleling.profile.avatar || ""
                     name: Teleling.profile.name || ""
                 }
@@ -180,28 +186,10 @@ Kirigami.Page {
         id: mainMenu
         actions: [
             Kirigami.Action {
-                icon.name: "group"
-                text: i18nc("@action", "New group")
-                visible: Teleling.registered
-                onTriggered: applicationWindow().openLayer("pages/NewGroupPage.qml")
-            },
-            Kirigami.Action {
                 icon.name: "archive-extract"
                 text: page.showArchive ? i18nc("@action", "Back to chats") : i18nc("@action", "Archived chats (%1)", threads.otherCount)
                 visible: page.showArchive || threads.otherCount > 0
                 onTriggered: page.showArchive = !page.showArchive
-            },
-            Kirigami.Action {
-                icon.name: "call-start"
-                text: i18nc("@action", "Calls")
-                visible: Teleling.call.available
-                onTriggered: applicationWindow().openLayer("pages/CallLogPage.qml")
-            },
-            Kirigami.Action {
-                icon.name: "computer-laptop"
-                text: i18nc("@action", "Linked devices")
-                visible: Teleling.registered
-                onTriggered: applicationWindow().openLayer("pages/LinkedDevicesPage.qml")
             },
             Kirigami.Action {
                 icon.name: "configure"
@@ -220,8 +208,24 @@ Kirigami.Page {
             Kirigami.Action {
                 icon.name: "mail-mark-read"
                 text: i18nc("@action", "Mark as read")
-                visible: (threadSheet.thread.unread || 0) > 0
-                onTriggered: Teleling.markRead(threadSheet.thread.id, threadSheet.thread.last_ts)
+                visible: (threadSheet.thread.unread || 0) > 0 || !!threadSheet.thread.marked_unread
+                onTriggered: {
+                    if (threadSheet.thread.marked_unread)
+                        Teleling.markThreadUnread(threadSheet.thread.id, false);
+                    if (threadSheet.thread.unread > 0)
+                        Teleling.markRead(threadSheet.thread.id, threadSheet.thread.last_id);
+                }
+            },
+            Kirigami.Action {
+                icon.name: "mail-mark-unread"
+                text: i18nc("@action", "Mark as unread")
+                visible: !((threadSheet.thread.unread || 0) > 0 || threadSheet.thread.marked_unread)
+                onTriggered: Teleling.markThreadUnread(threadSheet.thread.id, true)
+            },
+            Kirigami.Action {
+                icon.name: threadSheet.thread.pinned ? "window-unpin" : "window-pin"
+                text: threadSheet.thread.pinned ? i18nc("@action", "Unpin") : i18nc("@action", "Pin")
+                onTriggered: Teleling.pinThread(threadSheet.thread.id, !threadSheet.thread.pinned)
             },
             Kirigami.Action {
                 icon.name: threadSheet.thread.muted ? "notifications" : "notifications-disabled"
@@ -243,7 +247,8 @@ Kirigami.Page {
             Kirigami.Action {
                 icon.name: "edit-delete"
                 icon.color: Kirigami.Theme.negativeTextColor
-                text: i18nc("@action", "Delete chat…")
+                text: ["group", "channel"].includes(threadSheet.thread.kind) && threadSheet.thread.joined !== false
+                      ? i18nc("@action leave a group or channel", "Leave…") : i18nc("@action", "Delete chat…")
                 onTriggered: applicationWindow().confirmDeleteThread(threadSheet.thread.id)
             }
         ]
@@ -253,50 +258,13 @@ Kirigami.Page {
         id: muteSheet
     }
 
+    Watermark {
+        visible: !page.rail
+    }
+
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
-
-        // A call runs while its page is not shown: back to it.
-        CallBar {
-            objectName: "callBar"
-            Layout.fillWidth: true
-            visible: !page.rail && Teleling.call.active && !page.win.callPageShown
-            onClicked: page.win.showCall()
-        }
-
-        // The service no longer accepts this device: it was unlinked on the phone, or the number was registered on
-        // another device. As in Signal Desktop the chats stay readable; nothing can be sent until the device is set
-        // up again (the same account keeps the chats) or the chats are removed.
-        Kirigami.InlineMessage {
-            id: unlinkedBanner
-            objectName: "unlinkedBanner"
-            Layout.fillWidth: true
-            visible: !page.rail && Teleling.hasAccount && !Teleling.registered
-            position: Kirigami.InlineMessage.Position.Header
-            type: Kirigami.MessageType.Warning
-            text: Teleling.primaryDevice
-                  ? i18n("Signal no longer accepts this device for %1, probably because the number was registered on another device. You can still read your chats here. To send again, register the number here again or link Teleling to the other device.", Teleling.formatPhone(Teleling.phoneNumber))
-                  : i18n("This device was unlinked from your Signal account (%1). You can still read your chats here. To send again, link it to your phone.", Teleling.formatPhone(Teleling.phoneNumber))
-            actions: [
-                Kirigami.Action {
-                    visible: Teleling.primaryDevice
-                    icon.name: "contact-new"
-                    text: i18nc("@action:button", "Register again")
-                    onTriggered: page.win.setUpAgain("register")
-                },
-                Kirigami.Action {
-                    icon.name: "phone"
-                    text: Teleling.primaryDevice ? i18nc("@action:button", "Link") : i18nc("@action:button", "Link again")
-                    onTriggered: page.win.setUpAgain("link")
-                },
-                Kirigami.Action {
-                    icon.name: "edit-delete"
-                    text: i18nc("@action:button", "Remove chats")
-                    onTriggered: page.win.confirmRemoveAccount()
-                }
-            ]
-        }
 
         // Connection: while connecting or fetching, and when offline although it should not be (in "save battery"
         // mode being offline between checks is normal; the settings show when the next check is).
@@ -348,44 +316,6 @@ Kirigami.Page {
             }
         }
 
-        // First sync of a linked device: what comes from the phone, and that old messages do not.
-        Kirigami.InlineMessage {
-            id: syncBanner
-            readonly property var sync: Teleling.initialSync
-            readonly property var kinds: ["contacts", "groups", "blocked", "config"]
-            readonly property var failed: kinds.filter(k => sync[k] && sync[k].state === "failed")
-            readonly property bool running: kinds.some(k => sync[k] && (sync[k].state === "requested" || sync[k].state === "running"))
-            Layout.fillWidth: true
-            visible: !page.rail && Teleling.registered && !Teleling.primaryDevice && (running || failed.length > 0)
-            position: Kirigami.InlineMessage.Position.Header
-            type: failed.length > 0 ? Kirigami.MessageType.Warning : Kirigami.MessageType.Information
-            text: failed.length > 0 ? i18n("Some data could not be received from your phone. Contacts or groups may be missing.")
-                                    : i18n("Getting contacts and groups from your phone… Messages from before linking are not transferred.")
-            actions: [
-                Kirigami.Action {
-                    visible: syncBanner.failed.length > 0
-                    icon.name: "view-refresh"
-                    text: i18nc("@action:button", "Try Again")
-                    onTriggered: syncBanner.failed.forEach(k => Teleling.requestSync(k))
-                }
-            ]
-        }
-
-        // Sending is held until a captcha is solved.
-        Kirigami.InlineMessage {
-            Layout.fillWidth: true
-            visible: !page.rail && Teleling.registered && Teleling.sendCaptchaToken.length > 0
-            position: Kirigami.InlineMessage.Position.Header
-            type: Kirigami.MessageType.Warning
-            text: i18n("Signal wants a verification before your messages can be sent.")
-            actions: [
-                Kirigami.Action {
-                    text: i18nc("@action:button", "Verify")
-                    onTriggered: applicationWindow().openCaptchaDialog()
-                }
-            ]
-        }
-
         // ---- full list
         QQC2.ScrollView {
             Layout.fillWidth: true
@@ -400,6 +330,28 @@ Kirigami.Page {
                 clip: true
                 currentIndex: -1
                 reuseItems: true
+                StayAtTop {
+                    view: list
+                }
+                // More chats, or in a search more messages, when the end is near.
+                function fillUp() {
+                    if (contentY - originY + height * 2 < contentHeight)
+                        return;
+                    if (page.searchText.length === 0) {
+                        if (threads.hasMore && !threads.loading)
+                            threads.loadMore();
+                    } else if (!messageHits.searching && messageHits.canFetchMore(messageHits.index(-1, -1))) {
+                        messageHits.fetchMore(messageHits.index(-1, -1));
+                    }
+                }
+                onContentYChanged: Qt.callLater(fillUp)
+                onContentHeightChanged: Qt.callLater(fillUp)
+                Connections {
+                    target: threads
+                    function onLoadingChanged() {
+                        Qt.callLater(list.fillUp);
+                    }
+                }
                 delegate: ThreadDelegate {
                     current: Teleling.activeThread === threadId && win.twoColumns
                     onClicked: applicationWindow().openThread(threadId)
@@ -408,7 +360,7 @@ Kirigami.Page {
 
                 header: Kirigami.ListSectionHeader {
                     width: ListView.view.width
-                    visible: list.count > 0 && (page.contactCount > 0 || page.messageCount > 0)
+                    visible: list.count > 0 && (page.contactCount > 0 || page.messageCount > 0 || page.publicHits.length > 0)
                     height: visible ? implicitHeight : 0
                     text: i18nc("@title:group search results", "Chats")
                 }
@@ -437,14 +389,38 @@ Kirigami.Page {
                     Repeater {
                         model: page.contactCount > 0 ? contactHits : null
                         delegate: ContactDelegate {
-                            required property string aci
+                            required property string user
                             required property string avatar
                             required name
                             required subtitle
                             Layout.fillWidth: true
-                            avatarKey: "c:" + aci
+                            avatarKey: user
                             avatarPath: avatar
-                            onClicked: applicationWindow().openThread(Teleling.threadForContact(aci))
+                            onClicked: applicationWindow().openChatWith(user)
+                        }
+                    }
+
+                    // Public groups, channels and people of the server's search; joining is up to the chat page.
+                    Kirigami.ListSectionHeader {
+                        Layout.fillWidth: true
+                        visible: page.publicHits.length > 0
+                        text: i18nc("@title:group search results: chats found on the server", "Public")
+                    }
+                    Repeater {
+                        model: page.publicHits
+                        delegate: ContactDelegate {
+                            required property var modelData
+                            objectName: "publicHit"
+                            Layout.fillWidth: true
+                            avatarKey: modelData.id
+                            avatarKind: modelData.kind
+                            avatarPath: modelData.avatar || ""
+                            name: modelData.title
+                            subtitle: [modelData.username ? "@" + modelData.username : "",
+                                       modelData.kind === "channel" && modelData.member_count > 0 ? i18np("%1 subscriber", "%1 subscribers", modelData.member_count)
+                                       : modelData.kind === "group" && modelData.member_count > 0 ? i18np("%1 member", "%1 members", modelData.member_count)
+                                       : modelData.kind === "bot" ? i18nc("kind of chat", "Bot") : ""].filter(t => t).join(" · ")
+                            onClicked: applicationWindow().openThread(modelData.id)
                         }
                     }
 
@@ -458,25 +434,28 @@ Kirigami.Page {
                         model: page.messageCount > 0 ? messageHits : null
                         delegate: ThreadDelegate {
                             required property var messageId
-                            required property string author
-                            required property var ts
                             Layout.fillWidth: true
                             objectName: "messageHit"
                             highlight: page.searchText
-                            onClicked: applicationWindow().openMessage(threadId, author, ts)
+                            onClicked: applicationWindow().openMessage(threadId, messageId)
                         }
+                    }
+                    QQC2.BusyIndicator {
+                        Layout.alignment: Qt.AlignHCenter
+                        visible: running
+                        running: page.searchText.length > 0 ? messageHits.searching : threads.loading
                     }
                 }
 
                 Kirigami.PlaceholderMessage {
                     anchors.centerIn: parent
                     width: parent.width - Kirigami.Units.gridUnit * 4
-                    visible: list.count === 0 && page.contactCount === 0 && page.messageCount === 0
+                    visible: list.count === 0 && page.contactCount === 0 && page.messageCount === 0 && page.publicHits.length === 0
+                             && !messageHits.searching && !threads.loading
                     icon.name: page.searching ? "search" : "dialog-messages"
                     text: page.searching ? i18n("No matches") : page.showArchive ? i18n("No archived chats") : i18n("No chats yet")
                     explanation: page.searching || page.showArchive ? ""
-                        : Teleling.primaryDevice ? i18n("Start a conversation with the pencil button.")
-                        : i18n("Chats appear here as soon as new messages arrive. Messages from before linking stay on your phone.")
+                        : i18n("Start a conversation with the pencil button.")
                 }
             }
         }
@@ -508,6 +487,7 @@ Kirigami.Page {
             delegate: QQC2.AbstractButton {
                 id: railItem
                 required property string threadId
+                required property string kind
                 required property string title
                 required property string avatar
                 required property int unread
@@ -528,7 +508,7 @@ Kirigami.Page {
                     radius: width / 2
                     color: "transparent"
                     border.width: 2
-                    border.color: Style.accent
+                    border.color: Style.accentText
                     visible: Teleling.activeThread === railItem.threadId
                 }
                 ThreadAvatar {
@@ -537,6 +517,7 @@ Kirigami.Page {
                     width: Math.round(Kirigami.Units.gridUnit * 2.5)
                     height: width
                     key: railItem.threadId
+                    kind: railItem.kind
                     path: railItem.avatar
                     name: railItem.title
                 }

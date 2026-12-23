@@ -8,8 +8,8 @@ import org.kde.kirigamiaddons.formcard as FormCard
 import org.teleling.models
 import org.teleling.ui
 
-// Settings, grouped: profile, sync, connection, notifications, privacy, contacts, media and storage, appearance,
-// account, diagnostics, about. Values of the platform settings object (Teleling.settings) that the platform does not
+// Settings, grouped: profile, connection, notifications, contacts, media and storage, appearance, account, diagnostics,
+// about. Values of the platform settings object (Teleling.settings) that the platform does not
 // offer are not shown.
 FormCard.FormCardPage {
     id: page
@@ -30,7 +30,7 @@ FormCard.FormCardPage {
                 ThreadAvatar {
                     Layout.preferredWidth: Kirigami.Units.gridUnit * 3
                     Layout.preferredHeight: Layout.preferredWidth
-                    key: "c:" + Teleling.aci
+                    key: Teleling.user
                     path: Teleling.profile.avatar || ""
                     name: Teleling.profile.name || ""
                 }
@@ -54,38 +54,6 @@ FormCard.FormCardPage {
                     direction: Qt.RightArrow
                 }
             }
-        }
-    }
-
-    // ---- data from the phone (linked devices)
-    FormCard.FormHeader {
-        visible: !Teleling.primaryDevice
-        title: i18nc("@title:group", "Data from your phone")
-    }
-    FormCard.FormCard {
-        visible: !Teleling.primaryDevice
-        Repeater {
-            model: [
-                { what: "contacts", text: i18nc("@label synced data", "Contacts") },
-                { what: "groups", text: i18nc("@label synced data", "Groups") },
-                { what: "blocked", text: i18nc("@label synced data", "Blocked people") },
-                { what: "config", text: i18nc("@label synced data", "Settings") }
-            ]
-            delegate: FormCard.FormButtonDelegate {
-                required property var modelData
-                readonly property var entry: Teleling.initialSync[modelData.what] || ({})
-                readonly property bool running: entry.state === "requested" || entry.state === "running"
-                icon.name: entry.state === "failed" ? "dialog-warning" : entry.state === "done" ? "checkmark" : "view-refresh"
-                text: modelData.text
-                description: SyncText.describe(entry)
-                enabled: !running
-                onClicked: Teleling.requestSync(modelData.what)
-            }
-        }
-        FormCard.FormTextDelegate {
-            icon.name: "documentinfo"
-            text: i18nc("@label", "Message history")
-            description: i18n("Messages from before linking stay on your phone. Signal does not transfer them to linked devices.")
         }
     }
 
@@ -167,55 +135,6 @@ FormCard.FormCardPage {
             enabled: notifySwitch.checked
             text: i18nc("@option:check", "Reply from notifications")
         }
-        FormCard.FormDelegateSeparator { visible: callsWhenMuted.visible }
-        // The account's setting in the storage service, shared with the other devices.
-        FormCard.FormSwitchDelegate {
-            id: callsWhenMuted
-            objectName: "callsWhenMutedSwitch"
-            visible: Teleling.call.available
-            text: i18nc("@option:check", "Calls in muted chats")
-            description: i18n("Calls ring even in chats you muted.")
-            checked: !!Teleling.options.calls_when_muted
-            onToggled: Teleling.setOptions({ calls_when_muted: checked })
-        }
-    }
-
-    // ---- privacy (account options of the core; synced with the other devices, call relay excepted)
-    FormCard.FormHeader {
-        title: i18nc("@title:group", "Privacy")
-    }
-    FormCard.FormCard {
-        FormCard.FormSwitchDelegate {
-            text: i18nc("@option:check", "Read receipts")
-            description: i18n("If turned off, you will not see read receipts from others either.")
-            checked: Teleling.options.read_receipts !== undefined ? Teleling.options.read_receipts : true
-            onToggled: Teleling.setOptions({ read_receipts: checked })
-        }
-        FormCard.FormDelegateSeparator {}
-        FormCard.FormSwitchDelegate {
-            text: i18nc("@option:check", "Typing indicators")
-            description: i18n("If turned off, you will not see when others are typing either.")
-            checked: Teleling.options.typing_indicators !== undefined ? Teleling.options.typing_indicators : true
-            onToggled: Teleling.setOptions({ typing_indicators: checked })
-        }
-        FormCard.FormDelegateSeparator {}
-        FormCard.FormSwitchDelegate {
-            text: i18nc("@option:check", "Generate link previews")
-            description: i18n("Load previews for links you send.")
-            checked: Teleling.options.link_previews !== undefined ? Teleling.options.link_previews : false
-            onToggled: Teleling.setOptions({ link_previews: checked })
-        }
-        FormCard.FormDelegateSeparator { visible: callsRelay.visible }
-        // Only on this device, like in Signal.
-        FormCard.FormSwitchDelegate {
-            id: callsRelay
-            objectName: "callsRelaySwitch"
-            visible: Teleling.call.available
-            text: i18nc("@option:check", "Calls through Signal servers")
-            description: i18n("Hides your IP address from the other side (it tells roughly where you are and your provider). The quality may be a little lower.")
-            checked: !!Teleling.options.calls_relay
-            onToggled: Teleling.setOptions({ calls_relay: checked })
-        }
     }
 
     // ---- contacts
@@ -227,7 +146,7 @@ FormCard.FormCardPage {
             setting: "addressBookEnabled"
             enabled: !!page.s && !!page.s.addressBookAvailable
             text: i18nc("@option:check", "Use phone book")
-            description: enabled ? i18n("Find which of your contacts use Signal. Phone numbers are checked through Signal's private contact discovery.")
+            description: enabled ? i18n("Shows the names and pictures of your phone book. The phone book is not uploaded; a number is only looked up on Telegram when you tap it.")
                                  : i18n("No address book is available on this system.")
         }
     }
@@ -265,9 +184,8 @@ FormCard.FormCardPage {
             visible: page.storage.db_bytes !== undefined
             icon.name: "drive-harddisk"
             text: i18nc("@label", "Storage used")
-            description: i18n("Messages %1 · attachments %2 · pictures of people %3",
-                              Teleling.formatSize(page.storage.db_bytes || 0), Teleling.formatSize(page.storage.attachments_bytes || 0),
-                              Teleling.formatSize(page.storage.avatars_bytes || 0))
+            description: i18n("Messages %1 · pictures and files %2", Teleling.formatSize(page.storage.db_bytes || 0),
+                              Teleling.formatSize(page.storage.files_bytes || 0))
         }
     }
 
@@ -302,25 +220,9 @@ FormCard.FormCardPage {
     }
     FormCard.FormCard {
         FormCard.FormButtonDelegate {
-            icon.name: "computer-laptop"
-            text: i18nc("@action", "Linked devices")
-            description: Teleling.primaryDevice ? "" : i18n("This device is linked to your phone.")
-            onClicked: applicationWindow().openLayer("pages/LinkedDevicesPage.qml")
-        }
-        FormCard.FormDelegateSeparator {}
-        // Only a note: the PIN belongs to the primary device, and Teleling as primary device cannot set one yet.
-        FormCard.FormTextDelegate {
-            icon.name: "lock"
-            text: i18nc("@label", "Signal PIN and registration lock")
-            description: Teleling.primaryDevice
-                         ? i18n("Teleling cannot set a Signal PIN yet, so registration lock is off for this account.")
-                         : i18n("Managed by Signal on your phone (Settings, Account).")
-        }
-        FormCard.FormDelegateSeparator {}
-        FormCard.FormButtonDelegate {
             icon.name: "system-log-out"
             icon.color: Kirigami.Theme.negativeTextColor
-            text: Teleling.primaryDevice ? i18nc("@action", "Log out") : i18nc("@action", "Unlink this device")
+            text: i18nc("@action", "Log out")
             enabled: !logoutCommand.busy
             onClicked: logoutDialog.open()
         }
@@ -368,12 +270,12 @@ FormCard.FormCardPage {
     FormCard.FormCard {
         FormCard.FormTextDelegate {
             text: i18nc("@title", "Teleling") + " " + Qt.application.version
-            description: i18n("Messenger for Signal on Linux phones. Free software under the GNU AGPL 3.0 or later.")
+            description: i18n("Messenger for Telegram on Linux phones. Free software under the GNU AGPL 3.0 or later.")
         }
         FormCard.FormDelegateSeparator {}
         FormCard.FormTextDelegate {
-            text: i18n("Not an official Signal app")
-            description: i18n("Teleling is not affiliated with Signal Messenger LLC. \"Signal\" is a trademark of Signal Messenger LLC.")
+            text: i18n("Not an official Telegram app")
+            description: i18n("Teleling uses the Telegram API and is not affiliated with Telegram.")
         }
     }
     Item { implicitHeight: Kirigami.Units.gridUnit }
@@ -391,12 +293,12 @@ FormCard.FormCardPage {
 
     Kirigami.PromptDialog {
         id: logoutDialog
-        title: Teleling.primaryDevice ? i18nc("@title:dialog", "Log out?") : i18nc("@title:dialog", "Unlink this device?")
-        subtitle: i18n("Messages and keys are removed from this device. Your chats stay on your other devices.")
+        title: i18nc("@title:dialog", "Log out?")
+        subtitle: i18n("The messages are removed from this device. Your chats stay on the servers of Telegram and on your other devices.")
         standardButtons: Kirigami.Dialog.Cancel
         customFooterActions: [
             Kirigami.Action {
-                text: Teleling.primaryDevice ? i18nc("@action:button", "Log out") : i18nc("@action:button", "Unlink")
+                text: i18nc("@action:button", "Log out")
                 icon.name: "system-log-out"
                 onTriggered: {
                     logoutDialog.close();

@@ -13,27 +13,28 @@ Kirigami.Page {
     property string threadId
     property var thread: ({})
     readonly property var win: applicationWindow()
-    readonly property bool isGroup: threadId.startsWith("g:")
+    readonly property bool isGroup: thread.kind === "group"
+    readonly property bool isChannel: thread.kind === "channel"
     readonly property bool isSelf: thread.kind === "self"
     readonly property string displayTitle: thread.title || ""
-    // Nothing can be sent from an unlinked device (its chats stay readable), a blocked chat or a group we left.
-    readonly property bool canWrite: Teleling.registered && !thread.blocked && !thread.left
-    // Calls with someone else or in a group (joins the group's call, or starts one that rings).
-    readonly property bool canCall: canWrite && (threadId.startsWith("c:") || isGroup) && Teleling.call.available
-    // The group's running call (thread.group_call), null when none runs or this is no group.
-    readonly property var groupCall: isGroup && thread.group_call ? thread.group_call : null
+    readonly property bool isMember: thread.joined !== false
+    // Where nothing can be sent (channels, restricted groups, blocked people) there is no message field.
+    readonly property bool canWrite: Teleling.registered && isMember && thread.can_send !== false && !thread.blocked
+    // Channels and groups can forbid to copy, save and forward.
+    readonly property bool canSave: thread.can_save !== false
     // Message the menu is open for (model row data).
     property var menuMessage: null
+    // What may be done with it (Teleling.requestProperties).
+    property var menuProperties: ({})
     // Selected messages (model row data, in the order they were selected); selecting while there is one.
     property var selection: []
     readonly property bool selecting: selection.length > 0
-    // View-once media opened in another application: seen once the chat is left.
-    property var viewOnceOpened: []
-    // Search in the chat: hits [{id, author, ts}] newest first, current hit index.
+    // Search in the chat: ids of the hits newest first, current hit index; searchNext continues.
     property bool searching: false
     property string searchQuery: ""
     property var searchHits: []
     property int searchIndex: -1
+    property string searchNext: ""
 
     function openSearch() {
         searching = true;
@@ -44,24 +45,18 @@ Kirigami.Page {
         searchQuery = "";
         searchHits = [];
         searchIndex = -1;
+        searchNext = "";
+        searchCommand.commandId = -1;
         if (typeof searchField !== "undefined" && searchField)
             searchField.text = "";
     }
 
-    // Preview tool: mention suggestions, sticker picker, poll dialog.
+    // Preview tool: mention suggestions, voice recording.
     function previewComposer(what) {
         if (what === "mention")
             composer.previewType("@Be");
-        else if (what === "stickers")
-            composer.openStickers();
-        else if (what === "schedule")
-            composer.openSchedule();
-        else if (what === "scheduled")
-            scheduledBar.clicked();
-        else if (what === "voice")
-            composer.recordVoice();
         else
-            composer.openPoll();
+            composer.recordVoice();
         return true;
     }
 
@@ -74,29 +69,48 @@ Kirigami.Page {
     }
     function runSearch(text) {
         searchQuery = text.trim();
-        searchHits = searchQuery.length > 0 ? messages.search(searchQuery) : [];
-        searchIndex = searchHits.length > 0 ? 0 : -1;
-        showHit();
+        searchHits = [];
+        searchIndex = -1;
+        searchNext = "";
+        searchCommand.commandId = -1;
+        if (searchQuery.length > 0)
+            searchCommand.run(Teleling.search(searchQuery, threadId));
+    }
+    PendingCommand {
+        id: searchCommand
+        onSucceeded: data => {
+            const first = page.searchHits.length === 0;
+            page.searchHits = page.searchHits.concat((data.messages || []).map(m => m.id));
+            page.searchNext = data.next || "";
+            if (first)
+                page.searchIndex = page.searchHits.length > 0 ? 0 : -1;
+            else if (page.searchIndex < page.searchHits.length - 1)
+                ++page.searchIndex;
+            page.showHit();
+        }
     }
     function showHit() {
-        if (searchIndex < 0 || searchIndex >= searchHits.length)
-            return;
-        const h = searchHits[searchIndex];
-        showMessage(h.author, h.ts);
+        if (searchIndex >= 0 && searchIndex < searchHits.length)
+            showMessage(searchHits[searchIndex]);
     }
     // Scrolls to a message and flashes it (search hits).
-    function showMessage(author, ts) {
+    function showMessage(id) {
         settleTimer.stop();
         // after pending layout work (a freshly opened chat scrolls to the newest message first)
         Qt.callLater(() => {
             settleTimer.stop();
-            page.jumpTo(author, ts, true);
+            page.jumpTo(id);
         });
     }
     // older = up in the chat
     function nextHit(older) {
         if (searchHits.length === 0)
             return;
+        if (older && searchIndex === searchHits.length - 1) {
+            if (searchNext.length > 0 && !searchCommand.busy)
+                searchCommand.run(Teleling.search(searchQuery, threadId, searchNext));
+            return;
+        }
         searchIndex = older ? Math.min(searchHits.length - 1, searchIndex + 1) : Math.max(0, searchIndex - 1);
         showHit();
     }
@@ -132,15 +146,55 @@ Kirigami.Page {
         selection = [];
     }
     function copySelection() {
-        const texts = selection.slice().sort((a, b) => a.ts - b.ts).filter(m => !m.deleted && (m.body || "").length > 0).map(m => m.body);
+        const texts = selection.slice().sort((a, b) => a.id - b.id).filter(m => (m.body || "").length > 0).map(m => m.body);
         Teleling.copyToClipboard(texts.join("\n"));
         win.showConfirmation(i18n("Copied"));
         clearSelection();
     }
-    // Asks how to delete messages (model row data): for me always, for everyone where all of them allow it.
+    // The ids of messages (model row data), the parts of albums included.
+    function idsOf(list) {
+        return list.reduce((ids, m) => ids.concat(m.ids || [m.id]), []).sort((a, b) => a - b);
+    }
+    function forward(list) {
+        const layer = win.openLayer("pages/ForwardPage.qml", { fromThread: threadId, ids: idsOf(list) });
+        if (layer)
+            layer.forwarded.connect(clearSelection);
+        return layer;
+    }
+
+    // Asks how to delete messages (model row data). For whom that is possible differs per message and chat: the core
+    // is asked first.
+    property var deleteTargets: []
+    property var deleteChecks: ({})
     function askDelete(list) {
-        deleteDialog.load().targets = list;
-        deleteDialog.open();
+        deleteTargets = list;
+        const checks = {};
+        for (const m of list) {
+            const id = Teleling.requestProperties(threadId, m.id);
+            Teleling.claim(id);
+            checks[id] = null;
+        }
+        deleteChecks = checks;
+    }
+    Connections {
+        target: Teleling
+        enabled: page.deleteTargets.length > 0
+        function onCommandFinished(id, ok, error, data) {
+            if (page.deleteChecks[id] === undefined)
+                return;
+            // Without an answer only the own copy is offered.
+            page.deleteChecks[id] = ok ? data : { can_delete_me: true, can_delete_all: false };
+            const answers = Object.values(page.deleteChecks);
+            if (answers.some(a => a === null))
+                return;
+            const dialog = deleteDialog.load();
+            dialog.targets = page.deleteTargets;
+            dialog.forMe = answers.every(a => a.can_delete_me);
+            dialog.forEveryone = answers.every(a => a.can_delete_all);
+            page.deleteTargets = [];
+            page.deleteChecks = {};
+            deleteDialog.open();
+        }
     }
 
     Shortcut {
@@ -149,30 +203,12 @@ Kirigami.Page {
         onActivated: page.openSearch()
     }
 
-    // Above the messages: the running call (one column, or two with the list folded to a rail or hidden; a full list
-    // shows it itself), a call in the group that this device is not in, the search.
-    // (Their own conditions: an item in a hidden parent reads as invisible, the header would stay hidden.)
-    readonly property bool showCallBar: Teleling.call.active && (!win.twoColumns || win.listMode !== "full") && !win.callPageShown
+    // Above the messages: the search. (Its own condition: an item in a hidden parent reads as invisible, the header
+    // would stay hidden.)
     header: ColumnLayout {
         spacing: 0
-        visible: page.showCallBar || groupCallBar.wanted || page.searching
+        visible: page.searching
         height: visible ? implicitHeight : 0
-
-        CallBar {
-            id: callBar
-            Layout.fillWidth: true
-            visible: page.showCallBar
-            onClicked: page.win.showCall()
-        }
-
-        GroupCallBar {
-            id: groupCallBar
-            objectName: "groupCallBar"
-            Layout.fillWidth: true
-            groupCall: page.groupCall
-            canJoin: page.canCall
-            onJoin: Teleling.call.start(page.threadId, false)
-        }
 
         QQC2.ToolBar {
             id: searchBar
@@ -194,8 +230,9 @@ Kirigami.Page {
                     visible: page.searchQuery.length > 0
                     font.pointSize: Style.smallPt
                     color: Kirigami.Theme.disabledTextColor
-                    text: page.searchHits.length === 0 ? i18nc("search in chat", "No results")
-                                                       : i18nc("search hit %1 of %2", "%1/%2", page.searchIndex + 1, page.searchHits.length)
+                    text: page.searchHits.length === 0 ? (searchCommand.busy ? i18nc("search in chat", "Searching…") : i18nc("search in chat", "No results"))
+                                                       : i18nc("search hit %1 of %2", "%1/%2", page.searchIndex + 1,
+                                                               page.searchHits.length + (page.searchNext.length > 0 ? "+" : ""))
                 }
                 QQC2.ToolButton {
                     implicitWidth: Style.touchTarget
@@ -203,7 +240,7 @@ Kirigami.Page {
                     icon.name: "go-up"
                     display: QQC2.AbstractButton.IconOnly
                     text: i18nc("@action:button", "Older result")
-                    enabled: page.searchIndex >= 0 && page.searchIndex < page.searchHits.length - 1
+                    enabled: page.searchIndex >= 0 && (page.searchIndex < page.searchHits.length - 1 || page.searchNext.length > 0)
                     onClicked: page.nextHit(true)
                 }
                 QQC2.ToolButton {
@@ -236,32 +273,23 @@ Kirigami.Page {
     function reloadThread() {
         thread = Teleling.thread(threadId);
     }
-    // Opening a group asks whether a call runs in it (thread.group_call follows); other chats are left alone.
-    function peekGroupCall() {
-        Teleling.call.peek(threadId);
-    }
-
     onThreadIdChanged: {
         if (composer.threadId === threadId)
             return;
         closeSearch();
         clearSelection();
-        finishViewOnce();
         composer.storeDraft();
         reloadThread();
-        peekGroupCall();
         composer.load(threadId, thread.draft || "");
         markReadTimer.restart();
     }
     Component.onCompleted: {
         settleTimer.restart();
         reloadThread();
-        peekGroupCall();
         composer.load(threadId, thread.draft || "");
     }
     Component.onDestruction: {
         composer.storeDraft();
-        finishViewOnce();
     }
 
     // The window keeps this page, hidden, after the chat was left (leave) and shows the next chat in it (enter).
@@ -272,7 +300,6 @@ Kirigami.Page {
         composer.storeDraft();
         // Ends typing, a reply or edit and a running voice recording; the draft stays.
         composer.load(threadId, composer.editing ? "" : composer.text);
-        finishViewOnce();
     }
     function enter(thread) {
         if (thread !== threadId) {
@@ -280,52 +307,20 @@ Kirigami.Page {
             return;
         }
         reloadThread();
-        peekGroupCall();
         list.positionViewAtBeginning();
         settleTimer.restart();
         markReadTimer.restart();
     }
 
-    function finishViewOnce() {
-        for (const id of viewOnceOpened)
-            Teleling.openViewOnce(id);
-        viewOnceOpened = [];
-    }
-    // Shows view-once media (a picture here, anything else in its application); afterwards it is gone.
-    function openViewOnce(row) {
-        const m = messages.get(row);
-        const a = (m.attachments || [])[0];
-        if (!a)
-            return;
-        if (a.state !== "ready" || !a.file) {
-            if (a.state !== "loading")
-                Teleling.downloadAttachment(m.id, a.index);
-            win.showConfirmation(i18nc("view-once media is downloading", "Loading…"));
-            return;
-        }
-        if ((a.mime || "").startsWith("image/")) {
-            const viewer = win.openLayer("pages/ImageViewerPage.qml", { source: a.file, viewOnce: true });
-            if (viewer)
-                viewer.closed.connect(() => Teleling.openViewOnce(m.id));
-        } else {
-            Qt.openUrlExternally(Teleling.fileUrl(a.file));
-            viewOnceOpened = viewOnceOpened.concat([m.id]);
-        }
-    }
-
     Connections {
         target: Teleling
         function onCoreEvent(type, payload) {
-            if ((type === "thread_updated" || type === "group_updated") && payload.thread
-                    && (payload.thread.id === page.threadId || payload.thread === page.threadId))
+            if (type === "thread_updated" && payload.thread && payload.thread.id === page.threadId)
                 page.reloadThread();
-            // A chat started on a phone number moved to the account once the other side answered.
-            if (type === "thread_removed" && payload.merged_into && payload.thread === page.threadId && page.visible) {
-                const typed = composer.text;
-                page.win.openThread(payload.merged_into);
-                if (typed && !composer.text)
-                    composer.load(page.threadId, typed);
-            }
+        }
+        // Names from the phone book
+        function onContactsChanged() {
+            page.reloadThread();
         }
         function onWindowActiveChanged() {
             markReadTimer.restart();
@@ -350,7 +345,7 @@ Kirigami.Page {
         Layout.fillWidth: true
         spacing: Kirigami.Units.smallSpacing
 
-        // ---- while selecting: end the selection, how many, copy, delete
+        // ---- while selecting: end the selection, how many, copy, forward, delete
         QQC2.ToolButton {
             objectName: "endSelectionButton"
             visible: page.selecting
@@ -372,7 +367,7 @@ Kirigami.Page {
             elide: Text.ElideRight
         }
         QQC2.ToolButton {
-            visible: page.selecting && page.selection.some(m => !m.deleted && (m.body || "").length > 0)
+            visible: page.selecting && page.canSave && page.selection.some(m => (m.body || "").length > 0 && m.can_save !== false)
             implicitWidth: Style.touchTarget
             implicitHeight: Style.touchTarget
             icon.name: "edit-copy"
@@ -381,6 +376,18 @@ Kirigami.Page {
             QQC2.ToolTip.text: text
             QQC2.ToolTip.visible: hovered
             onClicked: page.copySelection()
+        }
+        QQC2.ToolButton {
+            objectName: "forwardSelectionButton"
+            visible: page.selecting && page.canSave
+            implicitWidth: Style.touchTarget
+            implicitHeight: Style.touchTarget
+            icon.name: "mail-forward"
+            display: QQC2.AbstractButton.IconOnly
+            text: i18nc("@action:button", "Forward")
+            QQC2.ToolTip.text: text
+            QQC2.ToolTip.visible: hovered
+            onClicked: page.forward(page.selection)
         }
         QQC2.ToolButton {
             objectName: "deleteSelectionButton"
@@ -395,7 +402,7 @@ Kirigami.Page {
             onClicked: page.askDelete(page.selection)
         }
 
-        // ---- otherwise: chat list, title, calls, search
+        // ---- otherwise: chat list, title, search
         QQC2.ToolButton {
             implicitWidth: Style.touchTarget
             implicitHeight: Style.touchTarget
@@ -420,18 +427,37 @@ Kirigami.Page {
                     Layout.preferredWidth: Math.round(Kirigami.Units.gridUnit * 2)
                     Layout.preferredHeight: Layout.preferredWidth
                     key: page.threadId
+                    kind: page.thread.kind || "contact"
                     path: page.thread.avatar || ""
                     name: page.displayTitle
                 }
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 0
-                    QQC2.Label {
+                    RowLayout {
                         Layout.fillWidth: true
-                        text: page.displayTitle
-                        font.weight: Font.DemiBold
-                        elide: Text.ElideRight
-                        maximumLineCount: 1
+                        spacing: Kirigami.Units.smallSpacing
+                        QQC2.Label {
+                            Layout.fillWidth: true
+                            Layout.maximumWidth: Math.ceil(implicitWidth)
+                            text: page.displayTitle
+                            font.weight: Font.DemiBold
+                            elide: Text.ElideRight
+                            maximumLineCount: 1
+                        }
+                        VerifiedBadge {
+                            visible: !!page.thread.verified
+                        }
+                        Kirigami.Icon {
+                            visible: !!page.thread.muted
+                            source: "notifications-disabled"
+                            implicitWidth: Kirigami.Units.iconSizes.small
+                            implicitHeight: implicitWidth
+                            color: Kirigami.Theme.disabledTextColor
+                        }
+                        Item {
+                            Layout.fillWidth: true
+                        }
                     }
                     QQC2.Label {
                         Layout.fillWidth: true
@@ -439,44 +465,26 @@ Kirigami.Page {
                         elide: Text.ElideRight
                         maximumLineCount: 1
                         font.pointSize: Style.smallPt
-                        color: messages.typingNames.length > 0 ? Style.accent : Kirigami.Theme.disabledTextColor
+                        color: messages.typingNames.length > 0 || page.thread.online ? Style.accentText : Kirigami.Theme.disabledTextColor
                         text: {
                             const t = messages.typingNames;
                             if (t.length === 1)
                                 return page.isGroup ? i18nc("%1 is a name", "%1 is typing…", t[0]) : i18n("typing…");
                             if (t.length > 1)
                                 return i18n("%1 people are typing…", t.length);
-                            const parts = [];
+                            const t0 = page.thread;
                             if (page.isGroup)
-                                parts.push(i18np("%1 member", "%1 members", page.thread.member_count || 0));
-                            else
-                                parts.push(Teleling.formatMuteUntil(page.thread.muted_until || 0));
-                            if ((page.thread.expire_timer || 0) > 0)
-                                parts.push("⏱ " + Teleling.formatExpiry(page.thread.expire_timer));
-                            return parts.filter(p => p.length > 0).join(" · ");
+                                return t0.member_count > 0 ? i18np("%1 member", "%1 members", t0.member_count) : "";
+                            if (page.isChannel)
+                                return t0.member_count > 0 ? i18np("%1 subscriber", "%1 subscribers", t0.member_count) : i18nc("kind of chat", "Channel");
+                            if (t0.kind === "bot")
+                                return i18nc("kind of chat", "Bot");
+                            if (page.isSelf)
+                                return "";
+                            return Teleling.formatLastSeen(t0);
                         }
                     }
                 }
-            }
-        }
-
-        // Calls with the person of a one-to-one chat, or in the group (joining its running call); during a call they
-        // lead back to it.
-        Repeater {
-            model: page.canCall && !page.selecting ? [false, true] : []
-            delegate: QQC2.ToolButton {
-                required property bool modelData
-                objectName: modelData ? "videoCallButton" : "callButton"
-                implicitWidth: Style.touchTarget
-                implicitHeight: Style.touchTarget
-                icon.name: modelData ? "camera-video" : "call-start"
-                display: QQC2.AbstractButton.IconOnly
-                text: page.groupCall ? (modelData ? i18nc("@action:button", "Join the call with video") : i18nc("@action:button", "Join the call"))
-                    : page.isGroup ? (modelData ? i18nc("@action:button", "Group video call") : i18nc("@action:button", "Group call"))
-                    : (modelData ? i18nc("@action:button", "Video call") : i18nc("@action:button", "Call"))
-                QQC2.ToolTip.text: text
-                QQC2.ToolTip.visible: hovered
-                onClicked: Teleling.call.active ? page.win.showCall() : Teleling.call.start(page.threadId, modelData)
             }
         }
 
@@ -500,8 +508,7 @@ Kirigami.Page {
             Qt.callLater(() => list.positionViewAtBeginning());
             settleTimer.restart();
         }
-        // The one place that follows new messages: our own (whatever was sent: text, poll, sticker, voice note,
-        // a scheduled one sent now, a reply) always brings the list to it, also when scrolled up or opened at an
+        // The one place that follows new messages: our own (whatever was sent: text, voice note, a reply) always brings the list to it, also when scrolled up or opened at an
         // old message; others' only while the newest is on screen. It stays there while the new row settles.
         onMessageAdded: outgoing => {
             if (outgoing || list.atNewest) {
@@ -510,7 +517,16 @@ Kirigami.Page {
             }
             markReadTimer.restart();
         }
+        onLoadingChanged: Qt.callLater(list.fillUp)
+        onLocated: (id, row) => {
+            if (id !== page.jumpTarget)
+                return;
+            page.jumpTarget = 0;
+            page.showRow(row);
+        }
     }
+    // The message being looked for in the older ones, 0 for none.
+    property real jumpTarget: 0
 
     // Images load asynchronously and change heights; stay at the newest message meanwhile.
     Timer {
@@ -527,6 +543,8 @@ Kirigami.Page {
     }
 
     // ---- messages
+    Watermark {}
+
     ListView {
         id: list
         objectName: "messageList"
@@ -545,7 +563,11 @@ Kirigami.Page {
             const it = itemAtIndex(0);
             atNewest = count === 0 || (it !== null && it.y + it.height <= contentY + height + Kirigami.Units.gridUnit * 2);
         }
-        onContentYChanged: updateAtNewest()
+        onContentYChanged: {
+            updateAtNewest();
+            if (nearTop())
+                Qt.callLater(fillUp);
+        }
         onCountChanged: Qt.callLater(updateAtNewest)
         // Whether the list stays with the newest message when its size changes: set when the newest is reached,
         // cleared when the user scrolls away or a search hit is shown. A smaller view (the keyboard opens, e.g. when
@@ -563,17 +585,21 @@ Kirigami.Page {
                 markReadTimer.restart();
             }
         }
-        // Older messages are loaded when the top is reached.
-        onAtYBeginningChanged: if (atYBeginning && messages.hasOlder && count > 0) Qt.callLater(messages.loadOlder)
+        // Older messages are loaded before the top is reached.
+        function nearTop() {
+            return contentY - originY < height * 1.5;
+        }
+        function fillUp() {
+            if (messages.hasOlder && !messages.loading && messages.count > 0 && nearTop())
+                messages.loadOlder();
+        }
 
         readonly property real bubbleMax: Math.min(width * (page.win.wide ? 0.66 : 0.8), Kirigami.Units.gridUnit * 30)
 
         delegate: MessageDelegate {
             isGroup: page.isGroup
-            canCall: page.canCall
-            runningCallId: page.groupCall && !page.groupCall.joined ? page.groupCall.call_id : ""
             maxBubbleWidth: list.bubbleMax
-            selected: page.searchIndex >= 0 && page.searchIndex < page.searchHits.length && page.searchHits[page.searchIndex].id === messageId
+            selected: page.searchIndex >= 0 && page.searchIndex < page.searchHits.length && page.searchHits[page.searchIndex] === messageId
             selecting: page.selecting
             checked: page.selecting && page.selection.some(m => m.id === messageId)
             highlightText: page.searchQuery
@@ -582,24 +608,16 @@ Kirigami.Page {
             onReactionsTapped: page.openMenu(index, true)
             onReply: if (page.canWrite) composer.startReply(messages.get(index))
             onAuthorClicked: page.win.openPerson(author, page.threadId)
-            onQuoteClicked: (author, ts) => page.jumpTo(author, ts)
-            onImageClicked: path => page.win.openLayer("pages/ImageViewerPage.qml", { source: path })
-            onAttachmentClicked: i => {
-                const m = messages.get(index);
-                const a = m.attachments[i];
-                if (a.state === "ready" && a.file)
-                    Qt.openUrlExternally(Teleling.fileUrl(a.file));
-                else if (a.state !== "loading")
-                    Teleling.downloadAttachment(m.id, i);
-            }
-            onMentionClicked: aci => page.win.openPerson(aci, page.isGroup ? page.threadId : "")
-            onViewOnceClicked: page.openViewOnce(index)
-            onPollVote: options => {
-                const m = messages.get(index);
-                Teleling.votePoll(page.threadId, m.author, m.ts, options);
-            }
-            onPollEnd: Teleling.endPoll(page.threadId, messages.get(index).ts)
-            onCallBack: video => Teleling.call.start(page.threadId, video)
+            onReplyClicked: page.openReplied(replyTo)
+            onMediaClicked: attachment => page.openMedia(attachment, canSave)
+            onDownloadRequested: attachment => Teleling.downloadAttachment(page.threadId, attachment.message_id, attachment.index)
+            onCancelRequested: attachment => Teleling.cancelDownload(page.threadId, attachment.message_id, attachment.index)
+            onPlayed: Teleling.markOpened(page.threadId, messageId)
+            onMentionClicked: user => page.win.openPerson(user, page.isGroup ? page.threadId : "")
+            onUsernameClicked: name => page.win.openTelegramLink("https://t.me/" + name)
+            onContactClicked: user => page.win.openPerson(user)
+            onPollVote: options => Teleling.votePoll(page.threadId, messageId, options)
+            onResend: page.resend(index)
         }
 
         // Typing bubble sits below the newest message.
@@ -624,13 +642,51 @@ Kirigami.Page {
             }
         }
 
+        // Above the oldest message (the list is upside down): older ones are on their way, or could not be loaded.
+        footer: Item {
+            width: ListView.view.width
+            height: messages.hasOlder && list.count > 0 ? Kirigami.Units.gridUnit * 3 : 0
+            visible: height > 0
+            QQC2.BusyIndicator {
+                anchors.centerIn: parent
+                running: visible && messages.loading
+                visible: messages.loadError.length === 0
+            }
+            QQC2.Button {
+                anchors.centerIn: parent
+                width: Math.min(implicitWidth, parent.width - Kirigami.Units.largeSpacing * 2)
+                visible: messages.loadError.length > 0
+                icon.name: "view-refresh"
+                text: i18nc("@action:button %1 the reason", "Older messages could not be loaded (%1). Try again", messages.loadError)
+                onClicked: messages.retry()
+            }
+        }
+
+        QQC2.BusyIndicator {
+            anchors.centerIn: parent
+            visible: running
+            running: (list.count === 0 || page.jumpTarget !== 0) && messages.loading
+        }
         Kirigami.PlaceholderMessage {
             anchors.centerIn: parent
             width: parent.width - Kirigami.Units.gridUnit * 4
-            visible: list.count === 0
-            icon.name: page.isSelf ? "document-edit" : "dialog-messages"
-            text: page.isSelf ? i18n("Notes to yourself") : i18n("No messages yet")
-            explanation: page.isSelf ? i18n("Messages here are synced to your linked devices.") : i18n("Say hello!")
+            visible: list.count === 0 && messages.loadError.length > 0
+            icon.name: "network-disconnect"
+            text: i18n("Messages could not be loaded")
+            explanation: messages.loadError
+            helpfulAction: Kirigami.Action {
+                icon.name: "view-refresh"
+                text: i18nc("@action:button", "Try Again")
+                onTriggered: messages.retry()
+            }
+        }
+        Kirigami.PlaceholderMessage {
+            anchors.centerIn: parent
+            width: parent.width - Kirigami.Units.gridUnit * 4
+            visible: list.count === 0 && !messages.loading && messages.loadError.length === 0
+            icon.name: page.isSelf ? "bookmarks" : "dialog-messages"
+            text: page.isSelf ? i18n("Saved messages") : i18n("No messages yet")
+            explanation: page.isSelf ? i18n("What you write here appears on all your devices.") : page.canWrite ? i18n("Say hello!") : ""
         }
     }
 
@@ -676,14 +732,10 @@ Kirigami.Page {
 
     footer: ColumnLayout {
         spacing: 0
-        ScheduledBar {
-            id: scheduledBar
-            Layout.fillWidth: true
-            threadId: page.threadId
-        }
         Composer {
             id: composer
             Layout.fillWidth: true
+            isGroup: page.isGroup
             visible: page.canWrite
         }
         QQC2.ToolBar {
@@ -694,90 +746,160 @@ Kirigami.Page {
                 QQC2.Label {
                     Layout.fillWidth: true
                     Layout.margins: Kirigami.Units.largeSpacing
+                    visible: text.length > 0
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.Wrap
-                    text: !Teleling.registered ? i18n("This device is no longer linked to your Signal account. You can read this chat, but not send messages.")
-                          : page.thread.requested ? i18n("You asked to join this group. You can read and write here once an admin approves your request.")
-                          : page.thread.left ? i18n("You are no longer a member of this group.")
-                          : i18n("You blocked this chat. You will not receive messages until you unblock it.")
+                    text: page.thread.blocked ? i18n("You blocked this person. You will not receive messages from them until you unblock them.")
+                        : page.isChannel ? ""
+                        : page.isMember ? i18n("You cannot write in this chat.")
+                        : i18n("You are not a member of this group.")
                 }
                 QQC2.Button {
-                    visible: !Teleling.registered
-                    Layout.alignment: Qt.AlignHCenter
-                    Layout.bottomMargin: Kirigami.Units.largeSpacing
-                    icon.name: Teleling.primaryDevice ? "contact-new" : "phone"
-                    text: Teleling.primaryDevice ? i18nc("@action:button", "Register again") : i18nc("@action:button", "Link again")
-                    onClicked: page.win.setUpAgain(Teleling.primaryDevice ? "register" : "link")
-                }
-                QQC2.Button {
-                    visible: Teleling.registered && !!page.thread.requested
-                    Layout.alignment: Qt.AlignHCenter
-                    Layout.bottomMargin: Kirigami.Units.largeSpacing
-                    enabled: !cancelRequest.busy
-                    text: i18nc("@action:button", "Withdraw request")
-                    onClicked: cancelRequest.run(Teleling.cancelJoinRequest(page.threadId))
-                    PendingCommand {
-                        id: cancelRequest
-                        onSucceeded: data => {
-                            if (data.state === "cancelled")
-                                page.win.closeThread();
-                        }
-                    }
-                }
-                QQC2.Button {
-                    visible: Teleling.registered && !!page.thread.blocked
+                    objectName: "unblockButton"
+                    visible: !!page.thread.blocked && !!page.thread.user
                     Layout.alignment: Qt.AlignHCenter
                     Layout.bottomMargin: Kirigami.Units.largeSpacing
                     text: i18nc("@action:button", "Unblock")
-                    onClicked: Teleling.setBlocked(page.threadId, false)
+                    onClicked: Teleling.setBlocked(page.thread.user, false)
+                }
+                QQC2.Button {
+                    objectName: "joinButton"
+                    visible: !page.isMember
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.margins: Kirigami.Units.smallSpacing
+                    implicitHeight: Style.touchTarget
+                    enabled: !joinCommand.busy
+                    icon.name: "list-add-user"
+                    text: page.isChannel ? i18nc("@action:button", "Join channel") : i18nc("@action:button", "Join group")
+                    onClicked: joinCommand.run(Teleling.joinThread(page.threadId))
+                    PendingCommand {
+                        id: joinCommand
+                    }
+                }
+                QQC2.Button {
+                    objectName: "channelMuteButton"
+                    visible: page.isChannel && page.isMember
+                    Layout.alignment: Qt.AlignHCenter
+                    implicitHeight: Style.touchTarget
+                    flat: true
+                    icon.name: page.thread.muted ? "notifications" : "notifications-disabled"
+                    text: page.thread.muted ? i18nc("@action:button", "Unmute") : i18nc("@action:button", "Mute")
+                    onClicked: Teleling.muteThread(page.threadId, page.thread.muted ? 0 : -1)
                 }
             }
         }
     }
 
     // ---- message menu
-    // Over the message; onReactions: opened on its reactions, showing who reacted.
+    // Over the message; onReactions: opened on its reactions, showing who reacted. The menu waits a moment for what may be
+    // done with the message, so that its entries do not jump under the finger.
+    property int menuRow: -1
+    property bool menuOnReactions: false
     function openMenu(row, onReactions) {
-        const item = list.itemAtIndex(row);
-        if (!item)
+        const m = messages.get(row);
+        if (!m || !m.id)
             return;
-        menuMessage = messages.get(row);
-        messageMenu.load().openFor(item, menuMessage, !!onReactions);
+        menuMessage = m;
+        menuRow = row;
+        menuOnReactions = !!onReactions;
+        menuProperties = {};
+        propertiesCommand.run(Teleling.requestProperties(threadId, m.id));
+        menuWait.restart();
+    }
+    PendingCommand {
+        id: propertiesCommand
+        handlesErrors: true
+        onSucceeded: data => {
+            page.menuProperties = data;
+            page.showMenu();
+        }
+        onFailed: page.showMenu()
+    }
+    Timer {
+        id: menuWait
+        interval: 400
+        onTriggered: page.showMenu()
+    }
+    function showMenu() {
+        const row = menuRow;
+        menuWait.stop();
+        menuRow = -1;
+        // Rows may have moved meanwhile.
+        const now = menuMessage ? messages.indexOfId(menuMessage.id) : -1;
+        const item = row >= 0 && now >= 0 ? list.itemAtIndex(now) : null;
+        if (item)
+            messageMenu.load().openFor(item, menuMessage, menuOnReactions);
     }
 
-    function jumpTo(author, ts, silent) {
-        const row = messages.findMessage(author, ts);
+    // Shows a message of this chat, loading older ones if needed.
+    function jumpTo(id) {
+        const row = messages.locate(id);
+        if (row >= 0) {
+            jumpTarget = 0;
+            showRow(row);
+        } else {
+            jumpTarget = id;
+        }
+    }
+    function showRow(row) {
         if (row < 0) {
-            if (!silent)
-                win.showPassiveNotification(i18n("The original message is no longer available."));
+            win.showPassiveNotification(i18n("This message cannot be found. It may be deleted or too far back."));
             return;
         }
+        settleTimer.stop();
         list.followNewest = false;
         list.positionViewAtIndex(row, ListView.Center);
         const item = list.itemAtIndex(row);
         if (item)
             item.flash();
     }
+    function openReplied(reply) {
+        if (!reply || !reply.id)
+            return;
+        if (reply.thread && reply.thread !== threadId)
+            win.openMessage(reply.thread, reply.id);
+        else
+            jumpTo(reply.id);
+    }
+
+    // Shows a picture or video that is on the device; other files open in their application, unless the chat forbids
+    // to pass them on.
+    function openMedia(a, canSave) {
+        if (["image", "video", "animation"].includes(a.kind))
+            win.openLayer("pages/ImageViewerPage.qml", { source: a.file, kind: a.kind, canSave: canSave });
+        else if (canSave)
+            Qt.openUrlExternally(Teleling.fileUrl(a.file));
+        else
+            win.showConfirmation(i18n("This chat does not allow to open files elsewhere."));
+    }
+
+    // Tries all failed parts of a message again.
+    function resend(row) {
+        const m = messages.get(row);
+        for (const id of (m.ids || []))
+            Teleling.resendMessage(threadId, id);
+    }
 
     function reactWith(emoji) {
         const m = menuMessage;
         if (!m)
             return;
-        const mine = (m.reactions || []).find(r => r.mine);
-        Teleling.react(threadId, m.author, m.ts, emoji, mine !== undefined && mine.emoji === emoji);
-        win.addRecentEmoji(emoji);
+        const mine = (m.reactions || []).some(r => r.mine && r.emoji === emoji);
+        Teleling.react(threadId, m.id, emoji, mine);
     }
 
     function closePopups() {
         previewTimer.stop();
+        menuWait.stop();
+        menuRow = -1;
         messageMenu.close();
-        emojiPicker.close();
+        reactionPicker.close();
         infoDialog.close();
         deleteDialog.close();
     }
 
-    // Preview tool: the menu on the newest message with text that is not outgoing; withPicker: the emoji picker
-    // instead. which: "newest", "oldest" (the topmost on screen) or "middle" of the messages on screen with a menu.
+    // Preview tool: the menu on the newest message with text that is not outgoing; withPicker: the picker
+    // of all reactions instead. which: "newest", "oldest" (the topmost on screen) or "middle" of the messages on screen with a menu.
     function previewMenu(withPicker, which) {
         return previewLater(() => showPreviewMenu(withPicker, which));
     }
@@ -813,15 +935,16 @@ Kirigami.Page {
         else if (!which) {
             const textRow = rows.find(i => {
                 const m = messages.get(i);
-                return !m.outgoing && m.body && m.kind === "text" && !m.deleted;
+                return !m.outgoing && m.body && m.kind === "text";
             });
             row = textRow !== undefined ? textRow : row;
         }
         openMenu(row);
-        if (withPicker) {
-            messageMenu.close();
-            emojiPicker.open();
-        }
+        if (withPicker)
+            previewLater(() => {
+                messageMenu.close();
+                reactionPicker.open();
+            });
         return true;
     }
 
@@ -854,49 +977,56 @@ Kirigami.Page {
         return selection.length > 0;
     }
 
+    // Preview tool: choosing a chat for the newest message.
+    function previewForward() {
+        return previewLater(() => forward([messages.get(0)]));
+    }
+
     LazyPopup {
         id: messageMenu
         objectName: "messageMenu"
         readonly property var m: page.menuMessage || ({})
+        readonly property bool failed: m.status === "failed"
         sourceComponent: MessageFocus {
-            canReact: page.canWrite && messageMenu.m.kind !== "story" && !messageMenu.m.deleted
+            allowed: page.menuProperties.reactions || []
+            canReact: Teleling.registered && page.thread.can_react !== false && allowed.length > 0 && messageMenu.m.status !== "pending"
+                      && messageMenu.m.status !== "failed"
             onReact: emoji => page.reactWith(emoji)
-            onMoreReactions: emojiPicker.open()
-            onPersonClicked: aci => page.win.openPerson(aci, page.isGroup ? page.threadId : "")
+            onMoreReactions: reactionPicker.open()
+            onPersonClicked: user => page.win.openPerson(user, page.isGroup ? page.threadId : "")
             actions: [
+                Kirigami.Action {
+                    icon.name: "view-refresh"
+                    text: i18nc("@action", "Send again")
+                    visible: messageMenu.failed
+                    onTriggered: page.resend(messages.indexOfId(page.menuMessage.id))
+                },
                 Kirigami.Action {
                     icon.name: "mail-reply-sender"
                     text: i18nc("@action", "Reply")
-                    visible: page.canWrite && messageMenu.m.kind !== "story" && !messageMenu.m.deleted
+                    visible: page.canWrite && page.menuProperties.can_reply !== false && !messageMenu.failed
                     onTriggered: composer.startReply(page.menuMessage)
                 },
                 Kirigami.Action {
                     icon.name: "document-edit"
                     text: i18nc("@action", "Edit")
-                    visible: {
-                        const m = messageMenu.m;
-                        return page.canWrite && !!m.outgoing && !m.deleted && m.kind === "text" && Teleling.now() - (m.ts || 0) < Style.changeWindowMs
-                               && (m.body || "").length > 0 && !m.poll && !m.view_once;
-                    }
+                    visible: page.canWrite && !!page.menuProperties.can_edit
                     onTriggered: composer.startEdit(page.menuMessage)
                 },
                 Kirigami.Action {
                     icon.name: "edit-copy"
                     text: i18nc("@action", "Copy text")
-                    visible: (messageMenu.m.body || "").length > 0 && !messageMenu.m.deleted
+                    visible: (messageMenu.m.body || "").length > 0 && page.canSave && page.menuProperties.can_save !== false
                     onTriggered: {
                         Teleling.copyToClipboard(page.menuMessage.body);
                         page.win.showConfirmation(i18n("Copied"));
                     }
                 },
                 Kirigami.Action {
-                    icon.name: "list-add"
-                    text: i18nc("@action", "Add sticker pack")
-                    visible: Teleling.registered && !messageMenu.m.outgoing && (messageMenu.m.attachments || []).some(a => a.sticker && a.pack_id)
-                    onTriggered: {
-                        const a = page.menuMessage.attachments.find(x => x.sticker && x.pack_id);
-                        stickerInstall.run(Teleling.installStickerPack(page.menuMessage.id, a.index));
-                    }
+                    icon.name: "mail-forward"
+                    text: i18nc("@action", "Forward")
+                    visible: !!page.menuProperties.can_forward
+                    onTriggered: page.forward([page.menuMessage])
                 },
                 Kirigami.Action {
                     icon.name: "documentinfo"
@@ -913,35 +1043,29 @@ Kirigami.Page {
         }
     }
 
-    PendingCommand {
-        id: stickerInstall
-        onSucceeded: data => page.win.showPassiveNotification(data.already ? i18n("You already have this sticker pack.")
-                                                                           : i18n("Sticker pack added."))
-    }
-
     LazyPopup {
-        id: emojiPicker
-        sourceComponent: EmojiPicker {
-                recent: page.win.uiSettings.recentEmojis || []
-                onPicked: emoji => page.reactWith(emoji)
+        id: reactionPicker
+        sourceComponent: ReactionPicker {
+            emojis: page.menuProperties.reactions || []
+            onPicked: emoji => page.reactWith(emoji)
         }
     }
 
-    // Deleting one or more messages: for me always; for everyone only where all are our own and recent enough.
+    // Deleting one or more messages, for me or for everyone, as far as the chat allows it for all of them.
     LazyPopup {
         id: deleteDialog
         objectName: "deleteDialog"
         sourceComponent: Kirigami.PromptDialog {
             property var targets: []
-            readonly property bool forEveryone: Teleling.registered && targets.length > 0
-                && targets.every(m => m.outgoing && !m.deleted && Teleling.now() - (m.ts || 0) < Style.changeWindowMs)
+            property bool forMe: true
+            property bool forEveryone: false
             title: i18ncp("@title:dialog", "Delete message?", "Delete %1 messages?", targets.length)
-            subtitle: forEveryone ? i18n("Deleting for everyone removes it for all recipients who use an up-to-date Signal app.")
-                                  : i18n("Only your own messages of the last 24 hours can be deleted for everyone.")
+            subtitle: forMe && !forEveryone ? i18n("The others in this chat keep it.")
+                    : forEveryone && !forMe ? i18n("It is removed for everyone in this chat.")
+                    : forEveryone ? "" : i18n("This is not allowed in this chat.")
             standardButtons: Kirigami.Dialog.Cancel
             function remove(everyone) {
-                for (const m of targets)
-                    Teleling.deleteMessage(page.threadId, m.author, m.ts, everyone);
+                Teleling.deleteMessages(page.threadId, page.idsOf(targets), everyone);
                 page.clearSelection();
                 close();
             }
@@ -955,6 +1079,7 @@ Kirigami.Page {
                 },
                 Kirigami.Action {
                     objectName: "deleteForMe"
+                    visible: deleteDialog.item ? deleteDialog.item.forMe : false
                     text: i18nc("@action", "Delete for me")
                     icon.name: "edit-delete"
                     onTriggered: deleteDialog.item.remove(false)
@@ -982,15 +1107,26 @@ Kirigami.Page {
                     text: Teleling.formatDateTime(infoDialog.m.ts || 0)
                 }
                 QQC2.Label {
-                    visible: !infoDialog.m.outgoing && (infoDialog.m.ts_server || 0) > 0
-                    Kirigami.FormData.label: i18n("Received:")
-                    text: Teleling.formatDateTime(infoDialog.m.ts_server || 0)
-                }
-                QQC2.Label {
                     visible: !!infoDialog.m.outgoing
                     Kirigami.FormData.label: i18n("Status:")
-                    text: ({ pending: i18n("Sending"), sent: i18n("Sent"), delivered: i18n("Delivered"), read: i18n("Read"),
+                    text: ({ pending: i18n("Sending"), sent: i18n("Sent"), read: i18n("Read"),
                              failed: i18n("Not sent") })[infoDialog.m.status] || ""
+                }
+                QQC2.Label {
+                    visible: !!infoDialog.m.error
+                    Kirigami.FormData.label: i18n("Reason:")
+                    text: Teleling.errorText("", infoDialog.m.error || "")
+                    wrapMode: Text.Wrap
+                }
+                QQC2.Label {
+                    visible: (infoDialog.m.views || 0) > 0
+                    Kirigami.FormData.label: i18n("Views:")
+                    text: Teleling.formatCount(infoDialog.m.views || 0)
+                }
+                QQC2.Label {
+                    visible: !!infoDialog.m.via_bot
+                    Kirigami.FormData.label: i18n("Bot:")
+                    text: infoDialog.m.via_bot || ""
                 }
                 QQC2.Label {
                     visible: !!infoDialog.m.edited

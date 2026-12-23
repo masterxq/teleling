@@ -6,7 +6,7 @@ import org.kde.kirigami as Kirigami
 import org.teleling.models
 import org.teleling.ui
 
-// One row of the chat list: picture, name, time, last message (or typing/draft), unread count, mute state.
+// One row of the chat list: picture, name, time, last message (or typing/draft), unread count, pinned, muted.
 QQC2.ItemDelegate {
     id: root
 
@@ -23,11 +23,14 @@ QQC2.ItemDelegate {
     required property string draft
     required property var typing
     required property bool blocked
-    required property bool hasLeft
+    required property bool pinned
+    required property bool verified
+    required property bool online
+    required property int unreadMentions
+    // Marked as unread without new messages.
+    required property bool markedUnread
     // Delivery state of our own last message (empty for others' messages).
     required property string lastStatus
-    // The call when the last entry is one (message.call), else null.
-    required property var lastCall
 
     property bool current: false
     // Search text to mark in the snippet (a message hit in the search).
@@ -62,10 +65,23 @@ QQC2.ItemDelegate {
 
         ThreadAvatar {
             key: root.threadId
+            kind: root.kind
             path: root.avatar
             name: root.title
             Layout.preferredWidth: Math.round(Kirigami.Units.gridUnit * 2.8)
             Layout.preferredHeight: Layout.preferredWidth
+            Rectangle {
+                visible: root.online && root.kind === "contact"
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                width: Math.round(parent.width * 0.28)
+                height: width
+                radius: width / 2
+                color: Kirigami.Theme.positiveTextColor
+                border.width: 2
+                border.color: Kirigami.Theme.backgroundColor
+                Accessible.name: i18nc("person", "online")
+            }
         }
 
         ColumnLayout {
@@ -77,10 +93,17 @@ QQC2.ItemDelegate {
                 spacing: Kirigami.Units.smallSpacing
                 QQC2.Label {
                     Layout.fillWidth: true
+                    Layout.maximumWidth: Math.ceil(implicitWidth)
                     text: root.title
                     font.weight: root.unread > 0 ? Font.Bold : Font.DemiBold
                     elide: Text.ElideRight
                     maximumLineCount: 1
+                }
+                VerifiedBadge {
+                    visible: root.verified
+                }
+                Item {
+                    Layout.fillWidth: true
                 }
                 Kirigami.Icon {
                     visible: root.muted
@@ -92,7 +115,7 @@ QQC2.ItemDelegate {
                 QQC2.Label {
                     text: root.timeText
                     font.pointSize: Style.smallPt
-                    color: root.unread > 0 && !root.muted ? Style.accent : Kirigami.Theme.disabledTextColor
+                    color: root.unread > 0 && !root.muted ? Style.accentText : Kirigami.Theme.disabledTextColor
                     font.weight: root.unread > 0 ? Font.DemiBold : Font.Normal
                 }
             }
@@ -113,7 +136,7 @@ QQC2.ItemDelegate {
                 StatusTicks {
                     visible: parent.showStatus && root.lastStatus.length > 0 && root.lastStatus !== "failed"
                     status: root.lastStatus
-                    color: root.lastStatus === "read" ? Style.accent : Kirigami.Theme.disabledTextColor
+                    color: root.lastStatus === "read" ? Style.accentText : Kirigami.Theme.disabledTextColor
                 }
                 QQC2.Label {
                     id: snippet
@@ -122,7 +145,7 @@ QQC2.ItemDelegate {
                     elide: Text.ElideRight
                     maximumLineCount: 1
                     font.pointSize: Kirigami.Theme.defaultFont.pointSize * 0.95
-                    color: root.typing.length > 0 ? Style.accent : Kirigami.Theme.disabledTextColor
+                    color: root.typing.length > 0 ? Style.accentText : Kirigami.Theme.disabledTextColor
                     font.italic: root.typing.length > 0
                     text: {
                         if (root.typing.length > 0)
@@ -132,11 +155,6 @@ QQC2.ItemDelegate {
                         if (root.draft.length > 0)
                             return "<font color=\"" + Kirigami.Theme.negativeTextColor + "\">" + i18nc("chat list, unsent text", "Draft:") + "</font> "
                                    + Style.linkify(root.draft).replace(/<[^>]*>/g, " ");
-                        if (root.lastCall) {
-                            const text = Style.callText(root.lastCall).replace(/&/g, "&amp;").replace(/</g, "&lt;");
-                            const missed = root.lastCall.direction === "incoming" && (root.lastCall.outcome === "missed" || root.lastCall.outcome === "busy");
-                            return missed ? "<font color=\"" + Kirigami.Theme.negativeTextColor + "\">" + text + "</font>" : text;
-                        }
                         const failed = root.lastStatus === "failed"
                             ? "<font color=\"" + Kirigami.Theme.negativeTextColor + "\">" + i18nc("chat list, the last message", "Not sent:") + "</font> " : "";
                         const body = failed + (root.highlight.length > 0 ? Style.highlight(root.lastSnippet.replace(/\n/g, " "), root.highlight, Kirigami.Theme.textColor)
@@ -146,9 +164,24 @@ QQC2.ItemDelegate {
                         return body;
                     }
                 }
+                // Someone wrote to us in particular: also in a muted chat.
+                UnreadBadge {
+                    visible: root.unreadMentions > 0
+                    symbol: "@"
+                    Accessible.name: i18np("%1 unread mention", "%1 unread mentions", root.unreadMentions)
+                }
                 UnreadBadge {
                     count: root.unread
+                    dot: root.markedUnread
                     muted: root.muted
+                }
+                Kirigami.Icon {
+                    visible: root.pinned && root.unread === 0 && !root.markedUnread
+                    source: "pin"
+                    implicitWidth: Kirigami.Units.iconSizes.small
+                    implicitHeight: implicitWidth
+                    color: Kirigami.Theme.disabledTextColor
+                    Accessible.name: i18nc("chat list", "Pinned")
                 }
             }
         }

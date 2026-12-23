@@ -6,8 +6,8 @@ import org.kde.kirigami as Kirigami
 import org.teleling.models
 import org.teleling.ui
 
-// First start: link to an existing phone (recommended) or register this number as the main device.
-Kirigami.Page {
+// Not logged in: what this is, and the ways to log in.
+Kirigami.ScrollablePage {
     id: page
 
     title: i18nc("@title", "Welcome")
@@ -16,22 +16,16 @@ Kirigami.Page {
     function previewStep(state, arg) {
         if (state === "welcome")
             return true;
-        if (state === "link") {
-            const p = applicationWindow().pushPage("pages/LinkDevicePage.qml");
-            p.start();
-            return true;
-        }
-        const p = applicationWindow().pushPage("pages/RegisterPage.qml");
+        const p = applicationWindow().pushPage("pages/LoginPage.qml");
         return p.previewStep(arg);
     }
 
     ColumnLayout {
-        anchors.centerIn: parent
-        width: Math.min(parent.width - Kirigami.Units.gridUnit * 2, Kirigami.Units.gridUnit * 22)
         spacing: Kirigami.Units.largeSpacing
 
         Image {
             Layout.alignment: Qt.AlignHCenter
+            Layout.topMargin: Kirigami.Units.gridUnit * 3
             source: "qrc:/qt/qml/org/teleling/ui/images/teleling.svg"
             sourceSize.width: Kirigami.Units.gridUnit * 6
             sourceSize.height: Kirigami.Units.gridUnit * 6
@@ -47,55 +41,51 @@ Kirigami.Page {
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
-            text: i18n("Private messaging with Signal, made for Linux phones.")
+            text: i18n("Your Telegram chats, made for Linux phones.")
+        }
+        Kirigami.InlineMessage {
+            objectName: "sessionEnded"
+            Layout.fillWidth: true
+            Layout.maximumWidth: Kirigami.Units.gridUnit * 22
+            Layout.alignment: Qt.AlignHCenter
+            visible: Teleling.accountReason === "session_ended"
+            type: Kirigami.MessageType.Warning
+            text: i18n("This device was logged out from another one, or Telegram ended the session. Your chats are still on Telegram's servers; log in to see them again.")
         }
 
-        Item { implicitHeight: Kirigami.Units.gridUnit }
-
         QQC2.Button {
+            objectName: "loginPhone"
             Layout.fillWidth: true
+            Layout.maximumWidth: Kirigami.Units.gridUnit * 22
+            Layout.alignment: Qt.AlignHCenter
+            Layout.topMargin: Kirigami.Units.gridUnit
             implicitHeight: Style.touchTarget
             icon.name: "phone"
-            text: i18nc("@action:button", "Link to my phone")
+            text: i18nc("@action:button", "Log in with a phone number")
             highlighted: true
-            onClicked: applicationWindow().pushPage("pages/LinkDevicePage.qml")
+            onClicked: applicationWindow().pushPage("pages/LoginPage.qml")
         }
-        QQC2.Label {
-            Layout.fillWidth: true
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.Wrap
-            font.pointSize: Style.smallPt
-            color: Kirigami.Theme.disabledTextColor
-            text: i18n("Recommended if you already use Signal on another phone. Teleling becomes a linked device.")
-        }
-
-        Item { implicitHeight: Kirigami.Units.smallSpacing }
-
         QQC2.Button {
+            objectName: "loginQr"
             Layout.fillWidth: true
+            Layout.maximumWidth: Kirigami.Units.gridUnit * 22
+            Layout.alignment: Qt.AlignHCenter
             implicitHeight: Style.touchTarget
-            icon.name: "contact-new"
-            text: i18nc("@action:button", "Register a phone number")
-            onClicked: applicationWindow().pushPage("pages/RegisterPage.qml")
+            icon.name: "view-barcode-qr"
+            text: i18nc("@action:button", "Log in with a QR code")
+            onClicked: applicationWindow().pushPage("pages/LoginPage.qml", { qr: true })
         }
+
         QQC2.Label {
             Layout.fillWidth: true
+            Layout.maximumWidth: Kirigami.Units.gridUnit * 22
+            Layout.alignment: Qt.AlignHCenter
+            Layout.topMargin: Kirigami.Units.gridUnit
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
             font.pointSize: Style.smallPt
             color: Kirigami.Theme.disabledTextColor
-            text: i18n("Use Teleling as your main Signal device. A Signal app registered with this number elsewhere will be signed out.")
-        }
-
-        Item { implicitHeight: Kirigami.Units.gridUnit }
-
-        QQC2.Label {
-            Layout.fillWidth: true
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.Wrap
-            font.pointSize: Style.smallPt
-            color: Kirigami.Theme.disabledTextColor
-            text: i18n("Teleling is an independent app and not affiliated with Signal Messenger LLC.")
+            text: i18n("Teleling is an unofficial app. It uses the Telegram API and is not affiliated with Telegram.")
         }
     }
 }

@@ -17,17 +17,24 @@ QQC2.Popup {
     property Item source: null
     property var message: ({})
     property bool canReact: false
+    // The reactions this message allows.
+    property var allowed: []
+    // The usual ones of them, else the first ones.
+    readonly property var quickChoices: {
+        const usual = Style.quickReactions.filter(e => allowed.includes(e));
+        return usual.concat(allowed.filter(e => !usual.includes(e))).slice(0, 6);
+    }
     property list<Kirigami.Action> actions
     // The card shows the reactions instead of the actions; reactionsFirst: it was opened on them (no way back).
     property bool showingReactions: false
     property bool reactionsFirst: false
-    // Emoji whose reactions are listed, "" for all.
+    // Emoji whose reactions are listed (as from label()), "" for all.
     property string reactionFilter: ""
 
     // Sets or (for the own one) removes a reaction.
     signal react(string emoji)
     signal moreReactions()
-    signal personClicked(string aci)
+    signal personClicked(string user)
 
     // Where the message is in the window when the menu opens: x, y, w, h, and the top and bottom of its list.
     property var src: ({ x: 0, y: 0, w: 0, h: 0, sx: 0, viewTop: 0, viewBottom: 0 })
@@ -210,7 +217,7 @@ QQC2.Popup {
                 id: barRow
                 anchors.centerIn: parent
                 Repeater {
-                    model: Style.quickReactions
+                    model: root.quickChoices
                     delegate: QQC2.AbstractButton {
                         id: quick
                         required property string modelData
@@ -240,6 +247,8 @@ QQC2.Popup {
                     }
                 }
                 QQC2.ToolButton {
+                    objectName: "moreReactions"
+                    visible: root.allowed.length > root.quickChoices.length
                     implicitWidth: Math.round(Kirigami.Units.gridUnit * 2.5)
                     implicitHeight: implicitWidth
                     icon.name: "list-add"
@@ -300,7 +309,7 @@ QQC2.Popup {
                         contentItem: RowLayout {
                             spacing: Kirigami.Units.largeSpacing
                             QQC2.Label {
-                                text: root.reactions.map(r => r.emoji).join("")
+                                text: root.reactions.slice(0, 6).map(r => root.label(r)).join("")
                             }
                             QQC2.Label {
                                 Layout.fillWidth: true
@@ -308,8 +317,11 @@ QQC2.Popup {
                                 color: Style.subtle(Kirigami.Theme)
                                 text: {
                                     const people = root.reactors("");
-                                    const names = people.slice(0, 3).map(p => Teleling.displayName(p.aci));
-                                    return people.length > 3 ? i18nc("names, then how many more", "%1 +%2", names.join(", "), people.length - 3)
+                                    const names = people.slice(0, 3).map(p => Teleling.displayName(p.user));
+                                    const all = root.total("");
+                                    if (names.length === 0)
+                                        return i18np("%1 reaction", "%1 reactions", all);
+                                    return all > names.length ? i18nc("names, then how many more", "%1 +%2", names.join(", "), all - names.length)
                                                              : names.join(", ");
                                 }
                             }
@@ -372,7 +384,7 @@ QQC2.Popup {
                             id: tabs
                             spacing: Kirigami.Units.smallSpacing
                             Repeater {
-                                model: [""].concat(root.reactions.map(r => r.emoji))
+                                model: [""].concat(root.reactions.map(r => root.label(r)))
                                 delegate: QQC2.AbstractButton {
                                     id: tab
                                     required property string modelData
@@ -393,8 +405,8 @@ QQC2.Popup {
                                         horizontalAlignment: Text.AlignHCenter
                                         verticalAlignment: Text.AlignVCenter
                                         text: tab.modelData === ""
-                                              ? i18nc("all reactions, %1 how many", "All %1", root.reactors("").length)
-                                              : i18nc("%1 emoji, %2 how many", "%1 %2", tab.modelData, root.reactors(tab.modelData).length)
+                                              ? i18nc("all reactions, %1 how many", "All %1", root.total(""))
+                                              : i18nc("%1 emoji, %2 how many", "%1 %2", tab.modelData, root.total(tab.modelData))
                                     }
                                 }
                             }
@@ -412,33 +424,43 @@ QQC2.Popup {
                     Layout.fillHeight: true
                     // From the rows' count: the list builds rows only once it has a height.
                     readonly property real rowHeight: Math.round(Kirigami.Units.gridUnit * 2.8)
-                    implicitHeight: count * rowHeight
+                    implicitHeight: Math.max(count * rowHeight, hint.visible ? hint.implicitHeight : 0)
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
                     interactive: contentHeight > height
                     model: root.showingReactions ? root.reactors(root.reactionFilter) : []
                     QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
+                    QQC2.Label {
+                        id: hint
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        padding: Kirigami.Units.largeSpacing
+                        visible: root.showingReactions && root.reactors("").length === 0
+                        wrapMode: Text.Wrap
+                        color: Style.subtle(Kirigami.Theme)
+                        text: i18n("Who reacted is not visible in this chat.")
+                    }
                     delegate: QQC2.ItemDelegate {
                         id: reactor
                         required property var modelData
-                        readonly property bool own: reactor.modelData.aci === Teleling.aci
+                        readonly property bool own: reactor.modelData.user === Teleling.user
                         width: ListView.view.width
                         height: reactorList.rowHeight
                         onClicked: {
                             root.close();
-                            if (own)
+                            if (!own)
+                                root.personClicked(modelData.user);
+                            else if (modelData.emoji)
                                 root.react(modelData.emoji);
-                            else
-                                root.personClicked(modelData.aci);
                         }
                         contentItem: RowLayout {
                             spacing: Kirigami.Units.largeSpacing
                             ThreadAvatar {
                                 Layout.preferredWidth: Math.round(Kirigami.Units.gridUnit * 1.8)
                                 Layout.preferredHeight: Layout.preferredWidth
-                                key: "c:" + reactor.modelData.aci
-                                path: Teleling.contactAvatar(reactor.modelData.aci, "")
-                                name: Teleling.contactName(reactor.modelData.aci)
+                                key: reactor.modelData.user
+                                path: Teleling.contactAvatar(reactor.modelData.user, "")
+                                name: Teleling.contactName(reactor.modelData.user)
                             }
                             ColumnLayout {
                                 Layout.fillWidth: true
@@ -446,11 +468,11 @@ QQC2.Popup {
                                 QQC2.Label {
                                     Layout.fillWidth: true
                                     elide: Text.ElideRight
-                                    text: Teleling.displayName(reactor.modelData.aci)
+                                    text: Teleling.displayName(reactor.modelData.user)
                                 }
                                 QQC2.Label {
                                     Layout.fillWidth: true
-                                    visible: reactor.own
+                                    visible: reactor.own && !!reactor.modelData.emoji
                                     elide: Text.ElideRight
                                     font.pointSize: Style.smallPt
                                     color: Style.subtle(Kirigami.Theme)
@@ -458,7 +480,7 @@ QQC2.Popup {
                                 }
                             }
                             QQC2.Label {
-                                text: reactor.modelData.emoji
+                                text: root.label(reactor.modelData)
                                 font.pointSize: Kirigami.Theme.defaultFont.pointSize * 1.3
                             }
                         }
@@ -468,15 +490,24 @@ QQC2.Popup {
         }
     }
 
-    // Who reacted with emoji ("" for any), own reaction first: [{aci, emoji}].
+    // Reactions with an emoji of its own cannot be drawn: a star stands for them.
+    function label(r) {
+        return r.emoji || "⭐";
+    }
+    // How many reacted with it ("" for any).
+    function total(emoji) {
+        return reactions.filter(r => emoji === "" || label(r) === emoji).reduce((n, r) => n + (r.count || 0), 0);
+    }
+    // Who reacted with it as far as known (in large groups only some are, in channels none), own reaction first:
+    // [{user, emoji}].
     function reactors(emoji) {
         const out = [];
         for (const r of reactions) {
-            if (emoji !== "" && r.emoji !== emoji)
+            if (emoji !== "" && label(r) !== emoji)
                 continue;
-            for (const aci of (r.authors || []))
-                out.push({ aci: aci, emoji: r.emoji });
+            for (const user of (r.authors || []))
+                out.push({ user: user, emoji: r.emoji });
         }
-        return out.filter(p => p.aci === Teleling.aci).concat(out.filter(p => p.aci !== Teleling.aci));
+        return out.filter(p => p.user === Teleling.user).concat(out.filter(p => p.user !== Teleling.user));
     }
 }

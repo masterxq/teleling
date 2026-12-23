@@ -5,18 +5,17 @@ import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.teleling.ui
 
-// One person in a list: picture, name (or the subtitle if there is no name), subtitle, and optionally a check
-// box (selection) or a busy indicator.
+// One person or chat in a list: picture, name (or the subtitle if there is no name), subtitle, and optionally a note
+// or a busy indicator.
 QQC2.ItemDelegate {
     id: root
 
-    // Avatar key: "c:<aci>" for Signal contacts, "p:<number>" for phone book entries.
+    // Id of the user or chat; "p:<number>" for phone book entries.
     property string avatarKey
+    property string avatarKind: "contact"
     property string avatarPath
     property string name
     property string subtitle
-    property bool selectable: false
-    property bool selected: false
     property bool busy: false
     // Short note at the end of the row, e.g. the role in a group.
     property string trailingText
@@ -24,8 +23,6 @@ QQC2.ItemDelegate {
     width: ListView.view ? ListView.view.width : implicitWidth
     implicitHeight: Kirigami.Units.gridUnit * 3.4
     Accessible.name: name || subtitle
-    Accessible.checkable: selectable
-    Accessible.checked: selected
 
     contentItem: RowLayout {
         spacing: Kirigami.Units.largeSpacing
@@ -33,7 +30,7 @@ QQC2.ItemDelegate {
             Layout.preferredWidth: Kirigami.Units.gridUnit * 2.4
             Layout.preferredHeight: Layout.preferredWidth
             key: root.avatarKey
-            kind: "contact"
+            kind: root.avatarKind
             path: root.avatarPath
             name: root.name
         }
@@ -65,17 +62,6 @@ QQC2.ItemDelegate {
             Layout.preferredHeight: Layout.preferredWidth
             visible: running
             running: root.busy
-        }
-        // Shows the state; a tap on it acts like a tap on the row. It stays checkable (Breeze hides the box of a
-        // check box that is not) and keeps its state itself: the selection decides.
-        QQC2.CheckBox {
-            objectName: "selectionBox"
-            visible: root.selectable
-            checked: root.selected
-            nextCheckState: () => checkState
-            focusPolicy: Qt.NoFocus
-            onClicked: root.clicked()
-            Accessible.ignored: true
         }
     }
 }

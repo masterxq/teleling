@@ -4,17 +4,20 @@ import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import org.teleling.models
 
-// Round picture of a contact, group or "note to self", with initials (or a symbol) on a stable color as
+// Round picture of a person, group, channel, bot or of the saved messages, with initials (or a symbol) on a stable color as
 // fallback. Self-made instead of Kirigami.Avatar to stay independent of its changing API.
 Item {
     id: root
 
-    // Thread id ("c:<aci>", "g:<hex>", "n:self") or "c:<aci>" for a person; selects the color.
+    // Thread, user or author id; selects the color.
     property string key
     // Local file path of the picture or an image:// URL (phone book photos), may be empty.
     property string path
     property string name
-    property string kind: key.startsWith("g:") ? "group" : key.startsWith("n:") ? "self" : "contact"
+    // Kind of the thread: "contact" (people), "group", "channel", "bot" or "self".
+    property string kind: "contact"
+    // Letters stand for people and bots, symbols for the other kinds.
+    readonly property bool person: kind === "contact" || kind === "bot" || kind === ""
 
     readonly property string initials: {
         // Words starting with a letter (letters have distinct upper and lower case, or are CJK etc. above U+3000).
@@ -23,7 +26,7 @@ Item {
         if (words.length === 0)
             return "";
         const first = String.fromCodePoint(words[0].codePointAt(0));
-        if (words.length === 1 || kind !== "contact")
+        if (words.length === 1 || !person)
             return first.toUpperCase();
         return (first + String.fromCodePoint(words[words.length - 1].codePointAt(0))).toUpperCase();
     }
@@ -44,7 +47,7 @@ Item {
 
         QQC2.Label {
             anchors.centerIn: parent
-            visible: root.kind === "contact" && root.initials.length > 0
+            visible: root.person && root.initials.length > 0
             text: root.initials
             color: "white"
             font.weight: Font.DemiBold
@@ -52,10 +55,10 @@ Item {
         }
         Kirigami.Icon {
             anchors.centerIn: parent
-            visible: root.kind !== "contact" || root.initials.length === 0
+            visible: !root.person || root.initials.length === 0
             width: Math.round(root.height * 0.5)
             height: width
-            source: root.kind === "group" ? "group" : root.kind === "self" ? "document-edit" : "user"
+            source: root.kind === "group" ? "group" : root.kind === "channel" ? "notifications" : root.kind === "self" ? "bookmarks" : "user"
             color: "white"
             isMask: true
         }

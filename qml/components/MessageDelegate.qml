@@ -6,8 +6,8 @@ import org.kde.kirigami as Kirigami
 import org.teleling.models
 import org.teleling.ui
 
-// One message in the chat: optional day separator, then a system line, a call line or a bubble with quote,
-// attachments, text, time/status and reactions. A tap opens the message's menu, a long press starts the selection,
+// One message in the chat: optional day separator, then a system line or a bubble with the message it
+// replies to, attachments, text, time/status and reactions. A tap opens the message's menu, a long press starts the selection,
 // swiping left replies. While selecting, a tap anywhere on the row selects or deselects it.
 Item {
     id: root
@@ -21,12 +21,11 @@ Item {
     required property string status
     required property string body
     required property bool edited
-    required property bool deleted
     required property string kind
-    required property var quote
+    required property var replyTo
+    required property string forwardedFrom
     required property var reactions
     required property var attachments
-    required property var expiresIn
     required property bool firstOfGroup
     required property bool lastOfGroup
     required property bool showDay
@@ -35,13 +34,16 @@ Item {
     required property color authorColor
     required property var mentions
     required property var styles
-    required property var viewOnce
     required property var poll
-    required property var story
-    required property var storyReply
-    required property var sharedContacts
-    // Kind "call": {call_id, direction, video, outcome, duration_ms, group, creator}
-    required property var call
+    required property var views
+    required property string signature
+    required property string error
+    required property bool unopened
+    required property var selfDestruct
+    required property var linkPreview
+    required property var place
+    required property var sharedContact
+    required property bool canSave
 
     property bool isGroup: false
     property real maxBubbleWidth: Kirigami.Units.gridUnit * 20
@@ -65,12 +67,8 @@ Item {
         const r = focusRect();
         return p.x >= r.x && p.x < r.x + r.width && p.y >= r.y && p.y < r.y + r.height;
     }
-    // Messages that can be selected and have a menu: not system or call lines.
-    readonly property bool actionable: !system && !isCall
-    // The chat can call: a call line offers to call back, or to join the group call that still runs.
-    property bool canCall: false
-    // call_id of the group's running call (thread.group_call) while this device is not in it, "" otherwise.
-    property string runningCallId: ""
+    // Messages that can be selected and have a menu: not system lines.
+    readonly property bool actionable: !system
     // Search text to mark in the body ("" for none).
     property string highlightText: ""
 
@@ -80,119 +78,84 @@ Item {
     signal reply()
     // The author's picture or name in a group was tapped.
     signal authorClicked()
-    signal quoteClicked(string author, var ts)
-    signal imageClicked(string path)
-    signal attachmentClicked(int index)
+    signal replyClicked()
+    // A picture, video or file on the device was tapped / one to load / one whose loading is to stop.
+    signal mediaClicked(var attachment)
+    signal downloadRequested(var attachment)
+    signal cancelRequested(var attachment)
+    // A voice message of someone else was played for the first time.
+    signal played()
     signal reactionsTapped()
-    signal mentionClicked(string aci)
-    // View-once media of someone else, not seen yet, was tapped.
-    signal viewOnceClicked()
+    signal mentionClicked(string user)
+    signal usernameClicked(string name)
+    signal contactClicked(string user)
     signal pollVote(var options)
-    signal pollEnd()
-    signal callBack(bool video)
+    signal resend()
 
     readonly property bool system: kind === "system"
-    readonly property bool isCall: kind === "call"
-    readonly property bool isStory: kind === "story"
-    // View-once media is never shown inline.
-    readonly property var media: viewOnce ? [] : (attachments || [])
-    readonly property var stickers: media.filter(a => !!a.sticker)
-    readonly property var images: media.filter(a => !a.sticker && (a.mime || "").startsWith("image/"))
-    readonly property var audios: media.filter(a => !a.sticker && (a.mime || "").startsWith("audio/"))
-    readonly property var files: media.filter(a => !a.sticker && !(a.mime || "").startsWith("image/") && !(a.mime || "").startsWith("audio/"))
+    // Messages that destroy themselves cannot be shown as the sender expects it; their content stays hidden.
+    readonly property var media: selfDestruct ? [] : (attachments || [])
+    readonly property var stickers: media.filter(a => a.kind === "sticker")
+    readonly property var visuals: media.filter(a => ["image", "video", "animation"].includes(a.kind))
+    readonly property var audios: media.filter(a => a.kind === "voice" || a.kind === "audio")
+    readonly property var files: media.filter(a => !["sticker", "image", "video", "animation", "voice", "audio"].includes(a.kind))
+    readonly property bool failed: status === "failed"
     // Covered text (spoiler) was tapped open.
     property bool spoilersRevealed: false
-    // A text story brings its own colors.
-    readonly property bool coloredStory: isStory && !!story && !!story.background && images.length === 0
-    readonly property bool imageOnly: !deleted && !isStory && !storyReply && images.length > 0 && body.length === 0 && !quote && files.length === 0 && audios.length === 0
+    readonly property bool plain: body.length === 0 && !replyTo && forwardedFrom.length === 0 && !failed
+    readonly property bool visualsOnly: plain && visuals.length > 0 && files.length === 0 && audios.length === 0
     // A sticker is shown on its own, without a bubble.
-    readonly property bool stickerOnly: !deleted && stickers.length > 0 && body.length === 0 && !quote
+    readonly property bool stickerOnly: plain && stickers.length > 0
     // No padding, footer as overlay.
-    readonly property bool bare: imageOnly || stickerOnly
-    readonly property bool showAvatar: isGroup && !outgoing && !system && !isCall
+    readonly property bool bare: visualsOnly || stickerOnly
+    readonly property bool showAvatar: isGroup && !outgoing && !system
     readonly property real avatarSize: Math.round(Kirigami.Units.gridUnit * 1.8)
     readonly property real sidePadding: Kirigami.Units.largeSpacing
 
     width: ListView.view ? ListView.view.width : implicitWidth
     implicitHeight: column.implicitHeight
 
-    // System messages carry a machine-readable body ("code" or "code:arg"); plain text is shown as is.
-    // Own changes get sentences of their own ("You changed …"), so languages can conjugate for "you".
-    function systemText(body, self, who) {
-        const m = /^([a-z_]+)(?::(.*))?$/.exec(body);
-        if (!m)
-            return body;
-        const code = m[1], arg = m[2] || "";
-        const actor = who || i18nc("someone changed something", "Someone");
-        switch (code) {
-        case "group_created":
-            return self ? i18n("You created the group.") : i18n("%1 created the group.", actor);
-        case "group_update":
-            return self ? i18n("You updated the group.") : i18n("%1 updated the group.", actor);
-        case "group_title":
-            if (self)
-                return arg ? i18n("You changed the group name to \"%1\".", arg) : i18n("You changed the group name.");
-            return arg ? i18n("%1 changed the group name to \"%2\".", actor, arg) : i18n("%1 changed the group name.", actor);
-        case "group_description":
-            return self ? i18n("You changed the group description.") : i18n("%1 changed the group description.", actor);
-        case "group_avatar":
-            return self ? i18n("You changed the group picture.") : i18n("%1 changed the group picture.", actor);
-        case "member_added":
-            return self ? i18n("You added %1.", arg) : i18n("%1 added %2.", actor, arg);
-        case "member_removed":
-            return self ? i18n("You removed %1.", arg) : i18n("%1 removed %2.", actor, arg);
-        case "member_joined":
-            return self && !arg ? i18n("You joined the group.") : i18n("%1 joined the group.", arg || actor);
-        case "member_left":
-            return self && !arg ? i18n("You left the group.") : i18n("%1 left the group.", arg || actor);
-        case "expire_timer": {
-            const secs = parseInt(arg) || 0;
-            if (secs === 0)
-                return self ? i18n("You turned off disappearing messages.") : i18n("%1 turned off disappearing messages.", actor);
-            const text = Teleling.formatExpiry(secs);
-            return self ? i18n("You set disappearing messages to %1.", text) : i18n("%1 set disappearing messages to %2.", actor, text);
-        }
-        case "join_requested":
-            return i18n("You asked to join the group. An admin has to approve your request.");
-        case "join_request_approved":
-            return self ? i18n("Your request to join was approved.") : i18n("%1 approved your request to join.", actor);
-        case "join_request_declined":
-            return self ? i18n("You withdrew your request to join.") : i18n("%1 declined your request to join.", actor);
-        case "identity_changed": return i18n("The safety number with %1 has changed.", arg || actor);
-        case "poll_ended":
-            return self ? i18n("You ended the poll \"%1\".", arg) : i18n("%1 ended the poll \"%2\".", actor, arg);
-        case "message_pinned":
-            return self ? i18n("You pinned a message. Teleling does not show pinned messages yet.")
-                        : i18n("%1 pinned a message. Teleling does not show pinned messages yet.", actor);
-        case "message_unpinned":
-            return self ? i18n("You unpinned a message.") : i18n("%1 unpinned a message.", actor);
-        case "group_call":
-            return self ? i18n("You started a group call.") : i18n("%1 started a group call.", actor);
-        case "payment":
-            return self ? i18n("You sent a payment. Teleling cannot show payments; see your phone.")
-                        : i18n("%1 sent a payment. Teleling cannot show payments; see your phone.", actor);
-        case "gift_badge":
-            return self ? i18n("You sent a badge as a gift. Teleling cannot show it; see your phone.")
-                        : i18n("%1 sent a badge as a gift. Teleling cannot show it; see your phone.", actor);
-        case "unsupported":
-            return self ? i18n("You sent a message that this version of Teleling cannot show. See your phone.")
-                        : i18n("%1 sent a message that this version of Teleling cannot show. See your phone.", actor);
-        case "profile_changed":
-            return self ? i18n("You changed your profile.") : i18n("%1 changed their profile.", actor);
-        case "send_failed":
-            if (arg === "not_linked")
-                return i18n("Message not sent: this device is not linked.");
-            if (arg === "too_late")
-                return i18n("Scheduled message not sent: too late for its time.");
-            return i18n("Message not sent.");
-        }
-        return i18n("Chat settings were changed.");
-    }
+    readonly property color fg: outgoing ? Style.outgoingText : Kirigami.Theme.textColor
+    readonly property color fgSubtle: outgoing ? Style.outgoingSubtle : Style.subtle(Kirigami.Theme)
+    readonly property color fgSymbol: outgoing ? "white" : Style.accentText
 
-    // "Missed video call", "Outgoing call · 3:24", "Mia started a group call", ...
-    function callText(c) {
-        const text = Style.callText(c);
-        return c.outcome === "accepted" && c.duration_ms > 0 ? i18nc("kind of call · duration", "%1 · %2", text, Style.formatDuration(c.duration_ms)) : text;
+    // A symbol with a title and a detail below it
+    component InfoRow: QQC2.AbstractButton {
+        id: infoRow
+        property string detail
+        implicitHeight: Math.max(Style.touchTarget, contentItem.implicitHeight)
+        onPressAndHold: root.held()
+        contentItem: RowLayout {
+            spacing: Kirigami.Units.largeSpacing
+            Kirigami.Icon {
+                implicitWidth: Kirigami.Units.iconSizes.medium
+                implicitHeight: implicitWidth
+                source: infoRow.icon.name
+                color: root.fgSymbol
+                isMask: true
+            }
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 0
+                QQC2.Label {
+                    Layout.fillWidth: true
+                    text: infoRow.text
+                    textFormat: Text.PlainText
+                    font.weight: Font.DemiBold
+                    elide: Text.ElideRight
+                    color: root.fg
+                }
+                QQC2.Label {
+                    Layout.fillWidth: true
+                    visible: text.length > 0
+                    text: infoRow.detail
+                    textFormat: Text.PlainText
+                    font.pointSize: Style.smallPt
+                    elide: Text.ElideRight
+                    color: root.fgSubtle
+                }
+            }
+        }
     }
 
     // A part with an action of its own (picture, name) took the tap; the message itself does not react to it.
@@ -264,77 +227,16 @@ Item {
             sourceComponent: QQC2.Label {
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
-                text: root.systemText(root.body, root.outgoing, root.authorName)
+                text: root.body
                 font.pointSize: Style.smallPt
                 color: Style.subtle(Kirigami.Theme)
-            }
-        }
-
-        // ---- call line: how a call went; one that did not come about offers to call again
-        Loader {
-            active: root.isCall
-            visible: active
-            Layout.fillWidth: true
-            sourceComponent: Item {
-                id: callLine
-                readonly property var c: root.call || ({})
-                readonly property bool incoming: c.direction === "incoming"
-                // Rang here and was not taken (a group call that only ran is no missed one).
-                readonly property bool missed: incoming && c.outcome !== "accepted" && c.outcome !== "started"
-                // The group call of this line still runs, without this device.
-                readonly property bool joinable: !!c.group && root.runningCallId.length > 0 && root.runningCallId === c.call_id
-                implicitHeight: callPill.implicitHeight + Kirigami.Units.smallSpacing
-                Rectangle {
-                    id: callPill
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: Math.min(implicitWidth, parent.width - Kirigami.Units.gridUnit * 2)
-                    implicitWidth: callRow.implicitWidth + Kirigami.Units.largeSpacing * 2
-                    implicitHeight: Math.max(callRow.implicitHeight + Kirigami.Units.largeSpacing, Style.touchTarget)
-                    radius: Style.bubbleRadius
-                    color: Style.incomingBubble(Kirigami.Theme)
-                    RowLayout {
-                        id: callRow
-                        anchors.fill: parent
-                        anchors.leftMargin: Kirigami.Units.largeSpacing
-                        anchors.rightMargin: callBackButton.visible ? 0 : Kirigami.Units.largeSpacing
-                        spacing: Kirigami.Units.smallSpacing
-                        Kirigami.Icon {
-                            source: callLine.c.video ? "camera-video"
-                                  : callLine.missed ? "call-missed"
-                                  : callLine.incoming ? "call-incoming" : "call-outgoing"
-                            color: callLine.missed ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
-                            implicitWidth: Kirigami.Units.iconSizes.small
-                            implicitHeight: implicitWidth
-                        }
-                        QQC2.Label {
-                            objectName: "callLineText"
-                            Layout.fillWidth: true
-                            text: root.callText(callLine.c)
-                            elide: Text.ElideRight
-                        }
-                        QQC2.Label {
-                            text: root.timeText
-                            font.pointSize: Style.smallPt
-                            color: Style.subtle(Kirigami.Theme)
-                        }
-                        QQC2.ToolButton {
-                            id: callBackButton
-                            objectName: callLine.joinable ? "joinCallButton" : "callBackButton"
-                            visible: root.canCall && (callLine.joinable || (!callLine.c.group && callLine.c.outcome !== "accepted"))
-                            implicitHeight: Style.touchTarget
-                            text: callLine.joinable ? i18nc("@action:button join the group call", "Join")
-                                : callLine.incoming ? i18nc("@action:button", "Call back") : i18nc("@action:button", "Call again")
-                            onClicked: root.callBack(!!callLine.c.video)
-                        }
-                    }
-                }
             }
         }
 
         // ---- normal message
         RowLayout {
             id: messageRow
-            visible: !root.system && !root.isCall
+            visible: !root.system
             Layout.fillWidth: true
             Layout.leftMargin: root.sidePadding + (root.selecting ? checkMark.width + Kirigami.Units.largeSpacing : 0)
             Layout.rightMargin: root.sidePadding
@@ -358,7 +260,7 @@ Item {
                             margin: Math.max(0, (Style.touchTarget - root.avatarSize) / 2)
                             onTapped: root.authorClicked()
                         }
-                        key: "c:" + root.author
+                        key: root.author
                         path: {
                             Teleling.phoneBookActive; // re-evaluate when the phone book changes
                             return Teleling.contactAvatar(root.author, "");
@@ -387,10 +289,7 @@ Item {
                         anchors.fill: parent
                         implicitWidth: Math.min(root.maxBubbleWidth, content.implicitWidth + pad * 2)
                         implicitHeight: content.implicitHeight + (root.bare ? 0 : Kirigami.Units.smallSpacing * 3)
-                        color: root.deleted || root.stickerOnly ? "transparent" : root.coloredStory ? root.story.background
-                             : root.outgoing ? Style.outgoingBubble : Style.incomingBubble(Kirigami.Theme)
-                        border.width: root.deleted ? 1 : 0
-                        border.color: Kirigami.ColorUtils.linearInterpolation(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, 0.2)
+                        color: root.bare ? "transparent" : root.outgoing ? Style.outgoingBubble : Style.incomingBubble(Kirigami.Theme)
                         corners.topLeftRadius: !root.outgoing && !root.firstOfGroup ? j : r
                         corners.bottomLeftRadius: !root.outgoing && !root.lastOfGroup ? j : r
                         corners.topRightRadius: root.outgoing && !root.firstOfGroup ? j : r
@@ -422,34 +321,20 @@ Item {
                                 }
                             }
 
-                            // story / reply to a story
-                            Loader {
-                                active: (root.isStory || !!root.storyReply) && !root.deleted
-                                visible: active
+                            // forwarded
+                            QQC2.Label {
+                                visible: root.forwardedFrom.length > 0
                                 Layout.fillWidth: true
-                                sourceComponent: QQC2.Label {
-                                    text: {
-                                        if (root.isStory)
-                                            return i18nc("message is a story", "📖 Story · visible for 24 hours");
-                                        const r = root.storyReply;
-                                        if (!r)
-                                            return "";
-                                        const theirs = r.author === Teleling.aci ? "" : r.author_name;
-                                        if (r.reaction)
-                                            return theirs ? i18nc("%1 emoji, %2 name", "Reacted %1 to %2's story", r.reaction, theirs)
-                                                          : i18nc("%1 emoji", "Reacted %1 to your story", r.reaction);
-                                        return theirs ? i18nc("%1 name", "Replied to %1's story", theirs) : i18n("Replied to your story");
-                                    }
-                                    wrapMode: Text.Wrap
-                                    font.pointSize: Style.smallPt
-                                    font.italic: true
-                                    color: root.coloredStory ? (root.story.foreground || "white") : root.outgoing ? Style.outgoingSubtle : Style.subtle(Kirigami.Theme)
-                                }
+                                text: i18nc("%1 person, group or channel", "Forwarded from %1", root.forwardedFrom)
+                                font.pointSize: Style.smallPt
+                                font.italic: true
+                                elide: Text.ElideRight
+                                color: root.fgSubtle
                             }
 
-                            // quote
+                            // the message this one replies to
                             Loader {
-                                active: !!root.quote && !root.deleted
+                                active: !!root.replyTo
                                 visible: active
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: Math.min(implicitWidth, root.maxBubbleWidth - bubble.pad * 2)
@@ -457,7 +342,7 @@ Item {
                                     id: quoteBox
                                     implicitWidth: quoteCol.implicitWidth + Kirigami.Units.largeSpacing * 2
                                     implicitHeight: quoteCol.implicitHeight + Kirigami.Units.smallSpacing * 2
-                                    onClicked: root.quoteClicked(root.quote.author, root.quote.ts)
+                                    onClicked: root.replyClicked()
                                     background: Rectangle {
                                         radius: Kirigami.Units.smallSpacing * 2
                                         color: root.outgoing ? Qt.rgba(1, 1, 1, 0.18) : Kirigami.ColorUtils.tintWithAlpha(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, 0.04)
@@ -468,7 +353,7 @@ Item {
                                             anchors.top: parent.top
                                             anchors.bottom: parent.bottom
                                             anchors.margins: 0
-                                            color: root.outgoing ? "white" : Teleling.avatarColor("c:" + (root.quote ? root.quote.author : ""))
+                                            color: root.outgoing ? "white" : Teleling.avatarColor(root.replyTo ? root.replyTo.author || "" : "")
                                         }
                                     }
                                     contentItem: ColumnLayout {
@@ -477,7 +362,7 @@ Item {
                                         QQC2.Label {
                                             Layout.fillWidth: true
                                             Layout.leftMargin: Kirigami.Units.smallSpacing
-                                            text: root.quote ? (root.quote.author === Teleling.aci ? i18nc("quote author", "You") : root.quote.author_name) : ""
+                                            text: root.replyTo ? (root.replyTo.author && root.replyTo.author === Teleling.user ? i18nc("quote author", "You") : root.replyTo.author_name || i18n("Reply")) : ""
                                             font.weight: Font.DemiBold
                                             font.pointSize: Style.smallPt
                                             color: root.outgoing ? Style.outgoingText : Kirigami.Theme.textColor
@@ -486,7 +371,7 @@ Item {
                                         QQC2.Label {
                                             Layout.fillWidth: true
                                             Layout.leftMargin: Kirigami.Units.smallSpacing
-                                            text: root.quote ? (root.quote.body || i18n("Attachment")) : ""
+                                            text: root.replyTo ? (Teleling.formatSnippet(root.replyTo.body || "", root.replyTo.kind || "") || i18n("Message not loaded")) : ""
                                             font.pointSize: Style.smallPt
                                             color: root.outgoing ? Style.outgoingSubtle : Style.subtle(Kirigami.Theme)
                                             elide: Text.ElideRight
@@ -497,114 +382,56 @@ Item {
                                 }
                             }
 
-                            // images
-                            Repeater {
-                                model: root.deleted ? [] : root.images
-                                delegate: Item {
-                                    id: imageItem
-                                    required property var modelData
-                                    // Height per width: of the loaded picture, else as sent, else 3:4.
-                                    readonly property real aspect: img.status === Image.Ready && img.implicitWidth > 0 ? img.implicitHeight / img.implicitWidth
-                                        : modelData.width > 0 && modelData.height > 0 ? modelData.height / modelData.width : 0.75
-                                    readonly property real maxW: Math.min(root.maxBubbleWidth - bubble.pad * 2, Kirigami.Units.gridUnit * 15)
-                                    readonly property real maxH: Kirigami.Units.gridUnit * 18
-                                    readonly property real minSide: Kirigami.Units.gridUnit * 6
-                                    // Fits into maxW x maxH with the picture's proportions; only very long strips are cropped
-                                    // (to minSide across).
-                                    implicitWidth: Math.max(Math.min(maxW, maxH / aspect), Math.min(maxW, minSide))
-                                    implicitHeight: Math.max(minSide, Math.min(maxH, implicitWidth * aspect))
-                                    Layout.preferredWidth: implicitWidth
-                                    Layout.preferredHeight: implicitHeight
-
-                                    // The full file once downloaded; until then the thumbnail (if any) and a download badge.
-                                    readonly property string state: modelData.state || "remote"
-                                    readonly property bool ready: state === "ready" && (modelData.file || "").length > 0
-
-                                    // Placeholder until the picture is there.
-                                    Kirigami.ShadowedRectangle {
-                                        id: imgFrame
-                                        anchors.fill: parent
-                                        radius: root.imageOnly ? Style.bubbleRadius : Kirigami.Units.smallSpacing * 2
-                                        corners.topLeftRadius: root.imageOnly ? bubble.corners.topLeftRadius : radius
-                                        corners.topRightRadius: root.imageOnly ? bubble.corners.topRightRadius : radius
-                                        corners.bottomLeftRadius: root.imageOnly ? bubble.corners.bottomLeftRadius : radius
-                                        corners.bottomRightRadius: root.imageOnly ? bubble.corners.bottomRightRadius : radius
-                                        color: Style.incomingBubble(Kirigami.Theme)
-                                    }
-                                    Image {
-                                        id: img
-                                        anchors.fill: parent
-                                        source: Teleling.fileUrl(imageItem.modelData.thumb || (imageItem.ready ? imageItem.modelData.file : ""))
-                                        fillMode: Image.PreserveAspectCrop
-                                        asynchronous: true
-                                        sourceSize.width: Math.round(imageItem.maxW * 2)
-                                        // Rounded corners through a layer, as Kirigami.Avatar does: the layer holds the cropped
-                                        // picture, while a ShadowedTexture fed with the Image would stretch its whole texture.
-                                        // The software renderer has no layers and shows square corners.
-                                        layer.enabled: GraphicsInfo.api !== GraphicsInfo.Software
-                                        layer.effect: Kirigami.ShadowedTexture {
-                                            radius: imgFrame.radius
-                                            corners.topLeftRadius: imgFrame.corners.topLeftRadius
-                                            corners.topRightRadius: imgFrame.corners.topRightRadius
-                                            corners.bottomLeftRadius: imgFrame.corners.bottomLeftRadius
-                                            corners.bottomRightRadius: imgFrame.corners.bottomRightRadius
-                                        }
-                                    }
-                                    // Download state: badge with size, spinner while loading, error with retry.
-                                    Rectangle {
-                                        anchors.centerIn: parent
-                                        visible: !imageItem.ready || img.status === Image.Loading
-                                        width: Math.max(Style.touchTarget, badgeColumn.implicitWidth + Kirigami.Units.largeSpacing * 2)
-                                        height: badgeColumn.implicitHeight + Kirigami.Units.largeSpacing * 2
-                                        radius: Kirigami.Units.largeSpacing
-                                        color: Qt.rgba(0, 0, 0, 0.55)
-                                        ColumnLayout {
-                                            id: badgeColumn
-                                            anchors.centerIn: parent
-                                            spacing: Kirigami.Units.smallSpacing
-                                            QQC2.BusyIndicator {
-                                                Layout.alignment: Qt.AlignHCenter
-                                                visible: running
-                                                running: imageItem.state === "loading" || img.status === Image.Loading
-                                                implicitWidth: Kirigami.Units.iconSizes.medium
-                                                implicitHeight: implicitWidth
-                                            }
-                                            Kirigami.Icon {
-                                                Layout.alignment: Qt.AlignHCenter
-                                                visible: !imageItem.ready && imageItem.state !== "loading"
-                                                source: imageItem.state === "failed" ? "dialog-warning" : "download"
-                                                implicitWidth: Kirigami.Units.iconSizes.medium
-                                                implicitHeight: implicitWidth
-                                                color: "white"
-                                                isMask: true
-                                            }
-                                            QQC2.Label {
-                                                Layout.alignment: Qt.AlignHCenter
-                                                visible: !imageItem.ready
-                                                text: imageItem.state === "failed" ? i18nc("image download", "Failed, tap to retry")
-                                                    : imageItem.state === "loading" ? i18nc("image download", "Loading…")
-                                                    : Teleling.formatSize(imageItem.modelData.size || 0)
-                                                font.pointSize: Style.smallPt
-                                                color: "white"
-                                            }
-                                        }
-                                    }
-                                    TapHandler {
-                                        enabled: !root.selecting
-                                        onTapped: {
-                                            root.claimTap();
-                                            if (imageItem.ready)
-                                                root.imageClicked(imageItem.modelData.file);
-                                            else if (imageItem.state !== "loading")
-                                                root.attachmentClicked(imageItem.modelData.index);
-                                        }
+                            // pictures and videos: one in its own proportions, several (an album) as tiles
+                            GridLayout {
+                                id: album
+                                readonly property int n: root.visuals.length
+                                readonly property real maxW: Math.min(root.maxBubbleWidth - bubble.pad * 2, Kirigami.Units.gridUnit * 15)
+                                readonly property real maxH: Kirigami.Units.gridUnit * 18
+                                readonly property real minSide: Kirigami.Units.gridUnit * 6
+                                visible: n > 0
+                                columns: n > 1 ? 2 : 1
+                                columnSpacing: 2
+                                rowSpacing: 2
+                                Repeater {
+                                    model: root.visuals
+                                    delegate: MediaAttachment {
+                                        id: tile
+                                        required property var modelData
+                                        required property int index
+                                        // An odd one out fills a row of its own.
+                                        readonly property bool wideTile: album.n > 1 && album.n % 2 === 1 && index === 0
+                                        readonly property bool single: album.n === 1
+                                        // Fits into maxW x maxH with the picture's proportions; only very long strips are
+                                        // cropped (to minSide across).
+                                        readonly property real w: single ? Math.max(Math.min(album.maxW, album.maxH / aspect), Math.min(album.maxW, album.minSide))
+                                                                : wideTile ? album.maxW : (album.maxW - album.columnSpacing) / 2
+                                        readonly property real h: !single ? (wideTile ? album.maxW * 0.6 : w)
+                                                                : attachment.round ? w : Math.max(album.minSide, Math.min(album.maxH, w * aspect))
+                                        objectName: "mediaTile"
+                                        attachment: modelData
+                                        interactive: !root.selecting
+                                        Layout.columnSpan: wideTile ? 2 : 1
+                                        Layout.preferredWidth: w
+                                        Layout.preferredHeight: h
+                                        readonly property real r: single && attachment.round ? w / 2
+                                                                : root.visualsOnly && single ? Style.bubbleRadius : Kirigami.Units.smallSpacing * 2
+                                        readonly property bool follow: root.visualsOnly && single && !attachment.round
+                                        topLeftRadius: follow ? bubble.corners.topLeftRadius : r
+                                        topRightRadius: follow ? bubble.corners.topRightRadius : r
+                                        bottomLeftRadius: follow ? bubble.corners.bottomLeftRadius : r
+                                        bottomRightRadius: follow ? bubble.corners.bottomRightRadius : r
+                                        onClaimed: root.claimTap()
+                                        onOpened: root.mediaClicked(modelData)
+                                        onDownloadRequested: root.downloadRequested(modelData)
+                                        onCancelRequested: root.cancelRequested(modelData)
                                     }
                                 }
                             }
 
                             // sticker (webp, transparent background)
                             Repeater {
-                                model: root.deleted ? [] : root.stickers
+                                model: root.stickers
                                 delegate: Item {
                                     id: stickerItem
                                     required property var modelData
@@ -616,7 +443,9 @@ Item {
                                     Image {
                                         id: stickerImage
                                         anchors.fill: parent
-                                        source: stickerItem.modelData.state === "ready" ? Teleling.fileUrl(stickerItem.modelData.file || stickerItem.modelData.thumb) : ""
+                                        // Animated stickers are shown as their still picture.
+                                        source: Teleling.fileUrl((stickerItem.modelData.mime || "").startsWith("image/") && stickerItem.modelData.state === "ready"
+                                                                 ? stickerItem.modelData.file : stickerItem.modelData.thumb)
                                         fillMode: Image.PreserveAspectFit
                                         asynchronous: true
                                         sourceSize.width: Math.round(stickerItem.size * 2)
@@ -628,13 +457,12 @@ Item {
                                         visible: stickerImage.status !== Image.Ready
                                         radius: Style.bubbleRadius
                                         color: Style.incomingBubble(Kirigami.Theme)
-                                        Kirigami.Icon {
+                                        // Without a picture its emoji stands for it.
+                                        QQC2.Label {
                                             anchors.centerIn: parent
                                             visible: stickerItem.modelData.state !== "loading"
-                                            implicitWidth: Kirigami.Units.iconSizes.medium
-                                            implicitHeight: implicitWidth
-                                            source: stickerItem.modelData.state === "ready" ? "image-missing" : "download"
-                                            color: Style.subtle(Kirigami.Theme)
+                                            text: stickerItem.modelData.emoji || i18n("Sticker")
+                                            font.pointSize: Kirigami.Theme.defaultFont.pointSize * (stickerItem.modelData.emoji ? 4 : 1)
                                         }
                                         QQC2.BusyIndicator {
                                             anchors.centerIn: parent
@@ -643,10 +471,10 @@ Item {
                                         }
                                     }
                                     TapHandler {
-                                        enabled: !root.selecting && stickerItem.modelData.state !== "ready"
+                                        enabled: !root.selecting && (stickerItem.modelData.state === "remote" || stickerItem.modelData.state === "failed")
                                         onTapped: {
                                             root.claimTap();
-                                            root.attachmentClicked(stickerItem.modelData.index);
+                                            root.downloadRequested(stickerItem.modelData);
                                         }
                                     }
                                 }
@@ -654,26 +482,36 @@ Item {
 
                             // voice messages and audio files
                             Repeater {
-                                model: root.deleted ? [] : root.audios
+                                model: root.audios
                                 delegate: AudioAttachment {
                                     required property var modelData
                                     attachment: modelData
                                     outgoing: root.outgoing
                                     Layout.preferredWidth: Math.min(root.maxBubbleWidth - bubble.pad * 2, Kirigami.Units.gridUnit * 14)
-                                    onDownloadRequested: root.attachmentClicked(modelData.index)
+                                    onDownloadRequested: root.downloadRequested(modelData)
+                                    onPlayingChanged: if (playing && root.unopened) root.played()
                                 }
                             }
 
                             // other files
                             Repeater {
-                                model: root.deleted ? [] : root.files
+                                model: root.files
                                 delegate: QQC2.AbstractButton {
                                     id: fileItem
+                                    objectName: "fileItem"
                                     required property var modelData
+                                    readonly property bool busy: modelData.state === "loading" || modelData.state === "uploading"
                                     Layout.fillWidth: true
                                     implicitWidth: fileRow.implicitWidth
                                     implicitHeight: fileRow.implicitHeight + Kirigami.Units.smallSpacing
-                                    onClicked: root.attachmentClicked(modelData.index)
+                                    onClicked: {
+                                        if (modelData.state === "ready")
+                                            root.mediaClicked(modelData);
+                                        else if (modelData.state === "loading")
+                                            root.cancelRequested(modelData);
+                                        else if (modelData.state !== "uploading")
+                                            root.downloadRequested(modelData);
+                                    }
                                     onPressAndHold: root.held()
                                     contentItem: RowLayout {
                                         id: fileRow
@@ -687,14 +525,14 @@ Item {
                                                 anchors.centerIn: parent
                                                 implicitWidth: Kirigami.Units.iconSizes.smallMedium
                                                 implicitHeight: implicitWidth
-                                                source: fileItem.modelData.state === "ready" ? "document-open" : "download"
-                                                color: root.outgoing ? "white" : Style.accent
+                                                source: fileItem.modelData.state === "ready" ? "document-open" : fileItem.modelData.state === "failed" ? "view-refresh" : "download"
+                                                color: root.outgoing ? "white" : Style.accentText
                                                 isMask: true
-                                                visible: fileItem.modelData.state !== "loading"
+                                                visible: !fileItem.busy
                                             }
                                             QQC2.BusyIndicator {
                                                 anchors.fill: parent
-                                                running: fileItem.modelData.state === "loading"
+                                                running: fileItem.busy
                                                 visible: running
                                             }
                                         }
@@ -709,7 +547,8 @@ Item {
                                                 color: root.outgoing ? Style.outgoingText : Kirigami.Theme.textColor
                                             }
                                             QQC2.Label {
-                                                text: Teleling.formatSize(fileItem.modelData.size || 0)
+                                                text: (fileItem.busy && fileItem.modelData.progress > 0 ? i18nc("progress in percent", "%1%", Math.round(fileItem.modelData.progress * 100)) + " · " : "")
+                                                      + Teleling.formatSize(fileItem.modelData.size || 0)
                                                 font.pointSize: Style.smallPt
                                                 color: root.outgoing ? Style.outgoingSubtle : Style.subtle(Kirigami.Theme)
                                             }
@@ -718,103 +557,70 @@ Item {
                                 }
                             }
 
-                            // view-once media: opened once, then gone
+                            // content that destroys itself
                             Loader {
-                                active: !!root.viewOnce && !root.deleted
+                                active: !!root.selfDestruct
                                 visible: active
                                 Layout.fillWidth: true
-                                sourceComponent: QQC2.AbstractButton {
-                                    id: viewOnceItem
-                                    readonly property bool viewed: !!root.viewOnce && root.viewOnce.viewed
-                                    readonly property string mime: root.viewOnce ? root.viewOnce.mime || "" : ""
-                                    implicitWidth: viewOnceRow.implicitWidth
-                                    implicitHeight: Math.max(Style.touchTarget, viewOnceRow.implicitHeight)
-                                    enabled: !viewed && !root.outgoing
-                                    onClicked: root.viewOnceClicked()
-                                    onPressAndHold: root.held()
-                                    contentItem: RowLayout {
-                                        id: viewOnceRow
-                                        spacing: Kirigami.Units.largeSpacing
-                                        Kirigami.Icon {
-                                            implicitWidth: Kirigami.Units.iconSizes.smallMedium
-                                            implicitHeight: implicitWidth
-                                            source: viewOnceItem.viewed ? "view-hidden" : viewOnceItem.mime.startsWith("video/") ? "media-playback-start" : "view-preview"
-                                            color: root.outgoing ? "white" : Style.accent
-                                            isMask: true
-                                        }
-                                        QQC2.Label {
-                                            Layout.fillWidth: true
-                                            wrapMode: Text.Wrap
-                                            color: root.outgoing ? Style.outgoingText : Kirigami.Theme.textColor
-                                            text: root.outgoing ? i18nc("own view-once message", "View-once media")
-                                                : viewOnceItem.viewed ? i18nc("view-once media was seen", "Viewed")
-                                                : viewOnceItem.mime.startsWith("image/") ? i18nc("@action:button", "View-once photo · tap to view")
-                                                : viewOnceItem.mime.startsWith("video/") ? i18nc("@action:button", "View-once video · tap to play")
-                                                : i18nc("@action:button", "View-once media · tap to open")
-                                        }
+                                sourceComponent: RowLayout {
+                                    spacing: Kirigami.Units.largeSpacing
+                                    Kirigami.Icon {
+                                        implicitWidth: Kirigami.Units.iconSizes.smallMedium
+                                        implicitHeight: implicitWidth
+                                        source: "view-hidden"
+                                        color: root.fgSymbol
+                                        isMask: true
+                                    }
+                                    QQC2.Label {
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.Wrap
+                                        color: root.fg
+                                        text: root.outgoing ? i18n("This message destroys itself after it was viewed.")
+                                                            : i18n("This message destroys itself after it was viewed. Teleling cannot show it, please open it on another device.")
                                     }
                                 }
                             }
 
                             // poll
                             Loader {
-                                active: !!root.poll && !root.deleted
+                                active: !!root.poll
                                 visible: active
                                 Layout.fillWidth: true
                                 sourceComponent: PollView {
                                     poll: root.poll
                                     outgoing: root.outgoing
                                     onVote: options => root.pollVote(options)
-                                    onEnd: root.pollEnd()
                                 }
                             }
 
-                            // shared contact cards
-                            Repeater {
-                                model: root.deleted ? [] : (root.sharedContacts || [])
-                                delegate: ColumnLayout {
-                                    id: card
-                                    required property var modelData
-                                    Layout.fillWidth: true
-                                    spacing: 0
-                                    RowLayout {
-                                        spacing: Kirigami.Units.largeSpacing
-                                        Kirigami.Icon {
-                                            implicitWidth: Kirigami.Units.iconSizes.medium
-                                            implicitHeight: implicitWidth
-                                            source: "user-identity"
-                                            color: root.outgoing ? "white" : Style.accent
-                                            isMask: true
-                                        }
-                                        ColumnLayout {
-                                            spacing: 0
-                                            QQC2.Label {
-                                                text: card.modelData.name || i18nc("shared contact without name", "Contact")
-                                                font.weight: Font.DemiBold
-                                                color: root.outgoing ? Style.outgoingText : Kirigami.Theme.textColor
-                                            }
-                                            QQC2.Label {
-                                                visible: text.length > 0 && text !== card.modelData.name
-                                                text: card.modelData.organization || ""
-                                                font.pointSize: Style.smallPt
-                                                color: root.outgoing ? Style.outgoingSubtle : Style.subtle(Kirigami.Theme)
-                                            }
-                                        }
-                                    }
-                                    Repeater {
-                                        model: (card.modelData.numbers || []).concat(card.modelData.emails || [])
-                                        delegate: QQC2.Label {
-                                            required property string modelData
-                                            Layout.leftMargin: Kirigami.Units.iconSizes.medium + Kirigami.Units.largeSpacing
-                                            text: modelData.startsWith("+") ? Teleling.formatPhone(modelData) : modelData
-                                            textFormat: Text.PlainText
-                                            color: root.outgoing ? Style.outgoingText : Kirigami.Theme.textColor
-                                            TapHandler {
-                                                onLongPressed: {
-                                                    Teleling.copyToClipboard(parent.modelData);
-                                                    applicationWindow().showConfirmation(i18n("Copied"));
-                                                }
-                                            }
+                            // a place
+                            Loader {
+                                active: !!root.place
+                                visible: active
+                                Layout.fillWidth: true
+                                sourceComponent: InfoRow {
+                                    icon.name: "mark-location"
+                                    text: root.place.title || (root.place.live ? i18n("Live location") : i18n("Location"))
+                                    detail: root.place.address || Number(root.place.lat).toFixed(5) + ", " + Number(root.place.lon).toFixed(5)
+                                    onClicked: Teleling.openExternally("geo:" + root.place.lat + "," + root.place.lon)
+                                }
+                            }
+
+                            // a contact
+                            Loader {
+                                active: !!root.sharedContact
+                                visible: active
+                                Layout.fillWidth: true
+                                sourceComponent: InfoRow {
+                                    icon.name: "user-identity"
+                                    text: root.sharedContact.name || i18nc("shared contact without name", "Contact")
+                                    detail: root.sharedContact.number ? Teleling.formatPhone(root.sharedContact.number) : ""
+                                    onClicked: {
+                                        if (root.sharedContact.user) {
+                                            root.contactClicked(root.sharedContact.user);
+                                        } else if (root.sharedContact.number) {
+                                            Teleling.copyToClipboard(root.sharedContact.number);
+                                            applicationWindow().showConfirmation(i18n("Copied"));
                                         }
                                     }
                                 }
@@ -823,30 +629,119 @@ Item {
                             // text
                             QQC2.Label {
                                 id: bodyLabel
-                                visible: (root.body.length > 0 && !root.poll) || root.deleted
+                                visible: root.body.length > 0 && !root.poll
                                 Layout.fillWidth: true
                                 Layout.maximumWidth: root.maxBubbleWidth - bubble.pad * 2
-                                text: root.deleted ? (root.outgoing ? i18n("You deleted this message.") : i18n("This message was deleted."))
-                                    : root.highlightText.length > 0 && root.body.toLowerCase().includes(root.highlightText.toLowerCase())
-                                      ? Style.highlight(root.body, root.highlightText, root.outgoing ? "#ffe680" : Style.accent)
+                                text: root.highlightText.length > 0 && root.body.toLowerCase().includes(root.highlightText.toLowerCase())
+                                      ? Style.highlight(root.body, root.highlightText, root.outgoing ? "#ffe680" : Style.accentText)
                                       : Style.richText(root.body, root.mentions, root.styles, root.spoilersRevealed)
-                                textFormat: root.deleted ? Text.PlainText : Text.StyledText
+                                textFormat: Text.StyledText
                                 wrapMode: Text.Wrap
-                                font.italic: root.deleted
+                                font.italic: root.kind === "unsupported"
                                 // Emoji-only messages read better a bit larger.
-                                font.pointSize: !root.deleted && /^(\p{Extended_Pictographic}|‍|️|\s){1,8}$/u.test(root.body)
+                                font.pointSize: /^(\p{Extended_Pictographic}|‍|️|\s){1,8}$/u.test(root.body)
                                                 ? Kirigami.Theme.defaultFont.pointSize * 2 : Kirigami.Theme.defaultFont.pointSize
-                                color: root.deleted ? Style.subtle(Kirigami.Theme) : root.coloredStory ? (root.story.foreground || "white")
-                                     : root.outgoing ? Style.outgoingText : Kirigami.Theme.textColor
-                                linkColor: root.outgoing || root.coloredStory ? color : Kirigami.Theme.linkColor
-                                // Group invite links open in Teleling.
+                                color: root.fg
+                                linkColor: root.outgoing ? color : Kirigami.Theme.linkColor
+                                // Links to people and chats open in Teleling.
                                 onLinkActivated: link => {
                                     if (link.startsWith("mention:"))
                                         root.mentionClicked(link.substring(8));
+                                    else if (link.startsWith("username:"))
+                                        root.usernameClicked(link.substring(9));
                                     else if (link === "spoiler:")
                                         root.spoilersRevealed = true;
                                     else
                                         Teleling.openLink(link);
+                                }
+                            }
+
+                            // what a link leads to
+                            Loader {
+                                active: !!root.linkPreview && !!(root.linkPreview.title || root.linkPreview.description)
+                                visible: active
+                                Layout.fillWidth: true
+                                sourceComponent: QQC2.AbstractButton {
+                                    id: linkBox
+                                    objectName: "linkPreview"
+                                    readonly property var p: root.linkPreview || ({})
+                                    padding: Kirigami.Units.smallSpacing
+                                    leftPadding: Kirigami.Units.largeSpacing
+                                    onClicked: Teleling.openLink(p.url)
+                                    onPressAndHold: root.held()
+                                    background: Rectangle {
+                                        radius: Kirigami.Units.smallSpacing * 2
+                                        color: root.outgoing ? Qt.rgba(1, 1, 1, 0.18) : Kirigami.ColorUtils.tintWithAlpha(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, 0.04)
+                                    }
+                                    contentItem: RowLayout {
+                                        spacing: Kirigami.Units.largeSpacing
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 0
+                                            QQC2.Label {
+                                                Layout.fillWidth: true
+                                                visible: text.length > 0
+                                                text: linkBox.p.site || ""
+                                                textFormat: Text.PlainText
+                                                font.pointSize: Style.smallPt
+                                                elide: Text.ElideRight
+                                                color: root.fgSubtle
+                                            }
+                                            QQC2.Label {
+                                                Layout.fillWidth: true
+                                                visible: text.length > 0
+                                                text: linkBox.p.title || ""
+                                                textFormat: Text.PlainText
+                                                font.weight: Font.DemiBold
+                                                wrapMode: Text.Wrap
+                                                maximumLineCount: 2
+                                                elide: Text.ElideRight
+                                                color: root.fg
+                                            }
+                                            QQC2.Label {
+                                                Layout.fillWidth: true
+                                                visible: text.length > 0
+                                                text: linkBox.p.description || ""
+                                                textFormat: Text.PlainText
+                                                font.pointSize: Style.smallPt
+                                                wrapMode: Text.Wrap
+                                                maximumLineCount: 3
+                                                elide: Text.ElideRight
+                                                color: root.fgSubtle
+                                            }
+                                        }
+                                        Image {
+                                            visible: !!linkBox.p.thumb
+                                            source: Teleling.fileUrl(linkBox.p.thumb || "")
+                                            Layout.preferredWidth: Kirigami.Units.gridUnit * 3
+                                            Layout.preferredHeight: Kirigami.Units.gridUnit * 3
+                                            sourceSize.width: Kirigami.Units.gridUnit * 6
+                                            fillMode: Image.PreserveAspectCrop
+                                            asynchronous: true
+                                        }
+                                    }
+                                }
+                            }
+
+                            // not sent
+                            Loader {
+                                active: root.failed
+                                visible: active
+                                Layout.fillWidth: true
+                                sourceComponent: QQC2.AbstractButton {
+                                    objectName: "resendButton"
+                                    implicitHeight: Math.max(Style.touchTarget, contentItem.implicitHeight)
+                                    onClicked: root.resend()
+                                    onPressAndHold: root.held()
+                                    contentItem: QQC2.Label {
+                                        verticalAlignment: Text.AlignVCenter
+                                        wrapMode: Text.Wrap
+                                        font.pointSize: Style.smallPt
+                                        font.weight: Font.DemiBold
+                                        color: root.fg
+                                        text: root.error.length > 0 ? i18nc("%1 the reason", "Not sent: %1. Tap to try again.", Teleling.errorText("", root.error))
+                                                                    : i18n("Not sent. Tap to try again.")
+                                    }
                                 }
                             }
 
@@ -857,33 +752,52 @@ Item {
                                 Layout.alignment: Qt.AlignRight
                                 spacing: Kirigami.Units.smallSpacing
                                 Loader {
-                                    active: (root.expiresIn || 0) > 0 && !root.deleted
+                                    active: (root.views || 0) > 0
                                     visible: active
-                                    sourceComponent: Kirigami.Icon {
-                                        source: "chronometer"
-                                        implicitWidth: Math.round(Kirigami.Units.iconSizes.small * 0.75)
-                                        implicitHeight: implicitWidth
-                                        color: root.coloredStory ? (root.story.foreground || "white") : root.outgoing ? Style.outgoingSubtle : Style.subtle(Kirigami.Theme)
-                                        isMask: true
-                                        Accessible.name: i18n("Disappears %1 after it was seen", Teleling.formatExpiry(root.expiresIn || 0))
+                                    sourceComponent: RowLayout {
+                                        spacing: 2
+                                        Kirigami.Icon {
+                                            source: "view-visible"
+                                            implicitWidth: Math.round(Kirigami.Units.iconSizes.small * 0.8)
+                                            implicitHeight: implicitWidth
+                                            color: root.fgSubtle
+                                            isMask: true
+                                        }
+                                        QQC2.Label {
+                                            text: Teleling.formatCount(root.views || 0)
+                                            font.pointSize: Style.smallPt * 0.92
+                                            color: root.fgSubtle
+                                            Accessible.name: i18np("%1 view", "%1 views", root.views || 0)
+                                        }
                                     }
                                 }
                                 Loader {
-                                    active: root.edited && !root.deleted
+                                    active: root.signature.length > 0
+                                    visible: active
+                                    Layout.maximumWidth: Kirigami.Units.gridUnit * 8
+                                    sourceComponent: QQC2.Label {
+                                        text: root.signature
+                                        elide: Text.ElideRight
+                                        font.pointSize: Style.smallPt * 0.92
+                                        color: root.fgSubtle
+                                    }
+                                }
+                                Loader {
+                                    active: root.edited
                                     visible: active
                                     sourceComponent: QQC2.Label {
                                         text: i18nc("message was edited", "edited")
                                         font.pointSize: Style.smallPt * 0.92
-                                        color: root.coloredStory ? (root.story.foreground || "white") : root.outgoing && !root.deleted ? Style.outgoingSubtle : Style.subtle(Kirigami.Theme)
+                                        color: root.fgSubtle
                                     }
                                 }
                                 QQC2.Label {
                                     text: root.timeText
                                     font.pointSize: Style.smallPt * 0.92
-                                    color: root.coloredStory ? (root.story.foreground || "white") : root.outgoing && !root.deleted ? Style.outgoingSubtle : Style.subtle(Kirigami.Theme)
+                                    color: root.fgSubtle
                                 }
                                 Loader {
-                                    active: root.outgoing && !root.deleted
+                                    active: root.outgoing
                                     visible: active
                                     sourceComponent: StatusTicks {
                                         status: root.status
@@ -931,7 +845,7 @@ Item {
                 // reactions, overlapping the bubble edge
                 Row {
                     id: reactionRow
-                    visible: !root.deleted && (root.reactions || []).length > 0
+                    visible: (root.reactions || []).length > 0
                     Layout.alignment: root.outgoing ? Qt.AlignRight : Qt.AlignLeft
                     // The pills are small; their touch area is finger-sized and overlaps the bubble edge.
                     readonly property real pillHeight: Math.round(Kirigami.Units.gridUnit * 1.4)
@@ -943,7 +857,7 @@ Item {
                     // touch areas are wider than the pills; pull them together
                     spacing: -Kirigami.Units.smallSpacing
                     Repeater {
-                        model: root.deleted ? [] : root.reactions
+                        model: root.reactions || []
                         delegate: QQC2.AbstractButton {
                             id: pill
                             objectName: "reactionPill"
@@ -980,12 +894,13 @@ Item {
                                     rightPadding: Kirigami.Units.smallSpacing
                                     QQC2.Label {
                                         anchors.verticalCenter: parent.verticalCenter
-                                        text: pill.modelData.emoji
+                                        // Reactions with an emoji of its own cannot be drawn: a star stands for them.
+                                        text: pill.modelData.emoji || "⭐"
                                     }
                                     QQC2.Label {
                                         anchors.verticalCenter: parent.verticalCenter
                                         visible: pill.modelData.count > 1
-                                        text: pill.modelData.count
+                                        text: Teleling.formatCount(pill.modelData.count)
                                         font.pointSize: Style.smallPt
                                         color: Style.subtle(Kirigami.Theme)
                                     }
@@ -1014,7 +929,7 @@ Item {
             implicitHeight: implicitWidth
             source: "mail-reply-sender"
             opacity: Math.min(1, -swipe.offset / swipe.threshold)
-            color: swipe.offset <= -swipe.threshold ? Style.accent : Kirigami.Theme.disabledTextColor
+            color: swipe.offset <= -swipe.threshold ? Style.accentText : Kirigami.Theme.disabledTextColor
         }
     }
 
@@ -1086,7 +1001,7 @@ Item {
         id: swipe
         property real offset: 0
         readonly property real threshold: Kirigami.Units.gridUnit * 3
-        enabled: root.actionable && !root.selecting && !root.deleted && !root.isStory
+        enabled: root.actionable && !root.selecting
         target: null
         xAxis.enabled: true
         yAxis.enabled: false

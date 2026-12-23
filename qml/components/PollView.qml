@@ -7,25 +7,26 @@ import org.teleling.models
 import org.teleling.ui
 
 // A poll inside a message bubble: question, options with their votes, our choice. Tapping an option votes (single
-// choice: tapping the chosen one again withdraws the vote); the author can end an open poll. Who voted for what
-// shows a list (also after the end: the final results).
+// choice: tapping the chosen one again withdraws the vote; the answer to a quiz is final). Votes are known only after
+// one's own; who voted for what is shown where the poll is not anonymous.
 ColumnLayout {
     id: root
 
-    // {question, multiple, ended, options: [{text, votes, voters, mine}], voters} from the core
+    // {question, multiple, quiz, anonymous, ended, options: [{text, votes, percent, voters, mine}], voters} from the core
     required property var poll
     property bool outgoing: false
     property bool canVote: true
     readonly property var options: (poll && poll.options) || []
-    readonly property int maxVotes: Math.max(1, ...options.map(o => o.votes || 0))
+    readonly property bool voted: options.some(o => o.mine)
+    readonly property bool results: !!poll.ended || voted
+    readonly property bool open: !poll.ended && canVote && !(poll.quiz && voted)
 
     signal vote(var options)
-    signal end()
 
     spacing: Kirigami.Units.smallSpacing
 
     function choose(i) {
-        if (poll.ended || !canVote)
+        if (!open)
             return;
         const mine = options.map((o, k) => o.mine ? k : -1).filter(k => k >= 0);
         let next;
@@ -42,6 +43,7 @@ ColumnLayout {
     QQC2.Label {
         Layout.fillWidth: true
         text: root.poll.ended ? i18nc("poll header", "📊 Poll · final results")
+            : root.poll.quiz ? i18nc("poll header", "📊 Quiz · one answer")
             : root.poll.multiple ? i18nc("poll header", "📊 Poll · choose one or more")
             : i18nc("poll header", "📊 Poll · choose one")
         font.pointSize: Style.smallPt
@@ -64,7 +66,7 @@ ColumnLayout {
             required property int index
             Layout.fillWidth: true
             implicitHeight: Math.max(Style.touchTarget, optionColumn.implicitHeight + Kirigami.Units.smallSpacing * 2)
-            enabled: !root.poll.ended && root.canVote
+            enabled: root.open
             Accessible.name: modelData.text
             Accessible.checked: !!modelData.mine
             onClicked: root.choose(index)
@@ -76,7 +78,7 @@ ColumnLayout {
                     QQC2.Label {
                         visible: !root.poll.ended
                         text: root.poll.multiple ? (option.modelData.mine ? "☑" : "☐") : (option.modelData.mine ? "◉" : "○")
-                        color: option.modelData.mine ? (root.outgoing ? "white" : Style.accent) : root.subtleColor
+                        color: option.modelData.mine ? (root.outgoing ? "white" : Style.accentText) : root.subtleColor
                     }
                     QQC2.Label {
                         Layout.fillWidth: true
@@ -93,21 +95,23 @@ ColumnLayout {
                         Accessible.name: i18nc("poll option", "Your vote")
                     }
                     QQC2.Label {
-                        text: option.modelData.votes || 0
+                        visible: root.results
+                        text: i18nc("share in percent", "%1%", option.modelData.percent || 0)
                         font.pointSize: Style.smallPt
                         color: root.subtleColor
                     }
                 }
                 Rectangle {
+                    visible: root.results
                     Layout.fillWidth: true
                     implicitHeight: Math.round(Kirigami.Units.smallSpacing * 1.2)
                     radius: height / 2
                     color: root.outgoing ? Qt.rgba(1, 1, 1, 0.25) : Kirigami.ColorUtils.tintWithAlpha(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, 0.12)
                     Rectangle {
-                        width: parent.width * (option.modelData.votes || 0) / root.maxVotes
+                        width: parent.width * Math.min(100, option.modelData.percent || 0) / 100
                         height: parent.height
                         radius: parent.radius
-                        color: root.outgoing ? "white" : Style.accent
+                        color: root.outgoing ? "white" : Style.accentText
                     }
                 }
             }
@@ -118,29 +122,16 @@ ColumnLayout {
         Layout.fillWidth: true
         QQC2.Label {
             Layout.fillWidth: true
-            text: i18np("%1 vote", "%1 votes", root.poll.voters || 0)
+            text: root.poll.anonymous ? i18np("%1 vote · anonymous", "%1 votes · anonymous", root.poll.voters || 0) : i18np("%1 vote", "%1 votes", root.poll.voters || 0)
             font.pointSize: Style.smallPt
             color: root.subtleColor
         }
         QQC2.Button {
-            visible: (root.poll.voters || 0) > 0
+            visible: !root.poll.anonymous && root.options.some(o => (o.voters || []).length > 0)
             flat: true
             focusPolicy: Qt.TabFocus
             text: root.poll.ended ? i18nc("@action:button", "View results") : i18nc("@action:button", "View votes")
             onClicked: votesDialog.open()
-            contentItem: QQC2.Label {
-                text: parent.text
-                font.weight: Font.DemiBold
-                color: root.textColor
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
-            }
-        }
-        QQC2.Button {
-            visible: root.outgoing && !root.poll.ended && root.canVote
-            flat: true
-            text: i18nc("@action:button", "End poll")
-            onClicked: root.end()
             contentItem: QQC2.Label {
                 text: parent.text
                 font.weight: Font.DemiBold
@@ -197,13 +188,13 @@ ColumnLayout {
                             ThreadAvatar {
                                 Layout.preferredWidth: Math.round(Kirigami.Units.gridUnit * 1.6)
                                 Layout.preferredHeight: Layout.preferredWidth
-                                key: "c:" + voter.modelData
+                                key: voter.modelData
                                 path: Teleling.contactAvatar(voter.modelData, "")
                                 name: Teleling.displayName(voter.modelData)
                             }
                             QQC2.Label {
                                 Layout.fillWidth: true
-                                text: voter.modelData === Teleling.aci ? i18nc("poll voter is the user", "You") : Teleling.displayName(voter.modelData)
+                                text: voter.modelData === Teleling.user ? i18nc("poll voter is the user", "You") : Teleling.displayName(voter.modelData)
                                 elide: Text.ElideRight
                             }
                         }

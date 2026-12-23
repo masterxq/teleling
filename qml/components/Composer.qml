@@ -7,7 +7,7 @@ import org.kde.kirigami as Kirigami
 import org.teleling.models
 import org.teleling.ui
 
-// Message input: reply/edit banner, attachment previews, mention suggestions, growing text field, stickers, send
+// Message input: reply/edit banner, attachment previews, mention suggestions, growing text field, emojis, send
 // button; with nothing to send, a voice message button in its place.
 // The buttons take the focus only by keyboard (Qt.TabFocus): a tap must leave it in the text field, or the on-screen
 // keyboard closes on press, the layout jumps and the release misses the button (sending needed two taps).
@@ -15,32 +15,32 @@ QQC2.Control {
     id: root
 
     property string threadId
-    // {author, author_name, ts, body} of the message being answered, or null
+    // {id, author, author_name, kind, body} of the message being answered, or null
     property var replyTo: null
-    // {ts, body} of the own message being edited, or null
+    // {id, body} of the own message being edited, or null
     property var editing: null
     property var attachments: []
     property bool restoring: false
-    // People picked from the suggestions ({aci, name}); every "@name" of them in the text is sent as a mention.
+    // People picked from the suggestions ({user, name}); every "@name" of them in the text is sent as a mention.
     property var mentions: []
     // The "@…" being typed before the cursor (null when none): {start, query}.
     property var mentionQuery: null
-    readonly property bool isGroup: threadId.startsWith("g:")
-    // Group members matching the query, as [{aci, name}].
+    property bool isGroup: false
+    // Group members matching the query, as [{user, name}].
     readonly property var mentionCandidates: {
         if (!mentionQuery || !isGroup)
             return [];
         const q = mentionQuery.query.toLowerCase();
         const group = Teleling.group(threadId);
         return (group.members || [])
-            .filter(m => m.aci !== Teleling.aci)
-            .map(m => ({ aci: m.aci, name: Teleling.contactName(m.aci, m.name || "") }))
+            .filter(m => m.user !== Teleling.user)
+            .map(m => ({ user: m.user, name: Teleling.contactName(m.user, m.name || "") }))
             .filter(m => m.name.toLowerCase().split(/\s+/).some(w => w.startsWith(q)) || m.name.toLowerCase().startsWith(q))
             .slice(0, 5);
     }
 
     // The text being composed by the on-screen keyboard (preedit) counts, it is committed on send.
-    readonly property bool canSend: ((field.text + field.preeditText).trim().length > 0 || attachments.length > 0)
+    readonly property bool canSend: (editing && (editing.attachments || []).length > 0) || ((field.text + field.preeditText).trim().length > 0 || attachments.length > 0)
     property alias text: field.text
 
     signal sent()
@@ -72,30 +72,25 @@ QQC2.Control {
     function focusInput() {
         field.forceActiveFocus();
     }
-    // Preview tool: text typed with the cursor at its end; sticker picker and poll dialog.
     // Preview tool and tests: files chosen to send.
     function previewAttachments(paths) {
         attachments = paths;
     }
 
+    // Preview tool: text typed with the cursor at its end.
     function previewType(text) {
         field.text = text;
         field.cursorPosition = field.length;
         field.forceActiveFocus();
     }
-    function openStickers() {
-        stickerPicker.open();
-    }
-    function openPoll() {
-        pollDialog.open();
-    }
     // Records a voice message without holding (preview tool).
     function recordVoice() {
         voice.startWithoutHolding();
     }
-    function openSchedule() {
-        scheduleDialog.load().at = 0;
-        scheduleDialog.open();
+    // What a message without text is, for its preview.
+    function kindOf(msg) {
+        const first = (msg.attachments || [])[0];
+        return msg.kind === "text" && first ? first.kind : msg.kind || "";
     }
     function startReply(msg) {
         editing = null;
@@ -106,7 +101,7 @@ QQC2.Control {
         replyTo = null;
         attachments = [];
         editing = msg;
-        mentions = (msg.mentions || []).map(r => ({ aci: r.aci, name: msg.body.substr(r.start + 1, r.length - 1) }));
+        mentions = (msg.mentions || []).map(r => ({ user: r.user, name: msg.body.substr(r.start + 1, r.length - 1) }));
         field.text = msg.body;
         field.cursorPosition = field.length;
         focusInput();
@@ -129,19 +124,19 @@ QQC2.Control {
         field.remove(q.start, end);
         field.insert(q.start, insert);
         field.cursorPosition = q.start + insert.length;
-        if (!mentions.some(m => m.aci === person.aci && m.name === person.name))
+        if (!mentions.some(m => m.user === person.user && m.name === person.name))
             mentions = mentions.concat([person]);
         mentionQuery = null;
         field.forceActiveFocus();
     }
-    // The mention ranges of `text` ([{start, length, aci}], UTF-16 offsets as in JS strings).
+    // The mention ranges of `text` ([{start, length, user}], UTF-16 offsets as in JS strings).
     function mentionRanges(text) {
         const ranges = [];
         for (const m of mentions) {
             const needle = "@" + m.name;
             for (let i = text.indexOf(needle); i >= 0; i = text.indexOf(needle, i + needle.length)) {
                 if (!ranges.some(r => i < r.start + r.length && r.start < i + needle.length))
-                    ranges.push({ start: i, length: needle.length, aci: m.aci });
+                    ranges.push({ start: i, length: needle.length, user: m.user });
             }
         }
         return ranges.sort((a, b) => a.start - b.start);
@@ -155,20 +150,12 @@ QQC2.Control {
         const match = /(^|\s)@([^\s@]{0,30})$/.exec(before);
         mentionQuery = match ? { start: before.length - match[2].length - 1, query: match[2] } : null;
     }
-    function sendVoice(path) {
-        const quote = replyTo ? { author: replyTo.author, ts: replyTo.ts } : {};
-        Teleling.sendVoiceNote(threadId, path, quote);
+    function sendVoice(path, durationMs) {
+        Teleling.sendVoiceNote(threadId, path, durationMs, replyTo ? replyTo.id : 0);
         replyTo = null;
         sent();
     }
-    function sendSticker(packId, stickerId) {
-        const quote = replyTo ? { author: replyTo.author, ts: replyTo.ts } : {};
-        Teleling.sendSticker(threadId, packId, stickerId, quote);
-        replyTo = null;
-        sent();
-    }
-    // Sends the message, or with `at` (ms since epoch) schedules it for then.
-    function send(at) {
+    function send() {
         // The keyboard keeps the focus now: take its pending word into the text first.
         Qt.inputMethod.commit();
         if (!canSend)
@@ -176,14 +163,11 @@ QQC2.Control {
         const body = field.text.trim();
         const ranges = mentionRanges(body);
         if (editing) {
-            if (body !== editing.body && body.length > 0)
-                Teleling.editMessage(threadId, editing.ts, body, ranges);
+            // The text below a picture may be taken away, a text message cannot become empty.
+            if (body !== editing.body && (body.length > 0 || (editing.attachments || []).length > 0))
+                Teleling.editMessage(threadId, editing.id, body, ranges);
         } else {
-            const quote = replyTo ? { author: replyTo.author, ts: replyTo.ts } : {};
-            if (at)
-                Teleling.scheduleMessage(threadId, at, body, quote, attachments, ranges);
-            else
-                Teleling.sendMessage(threadId, body, quote, attachments, ranges);
+            Teleling.sendMessage(threadId, body, replyTo ? replyTo.id : 0, attachments, ranges);
         }
         stopTyping();
         field.text = "";
@@ -195,53 +179,26 @@ QQC2.Control {
         sent();
     }
 
-    // Typing notifications: start on input, stop after a pause.
+    // Typing notifications: start on input, again every few seconds while it goes on (the others' display fades), stop
+    // after a pause.
     Timer {
         id: typingTimer
         property bool announced: false
+        property real announcedAt: 0
         interval: 5000
         onTriggered: root.stopTyping()
     }
 
     LazyPopup {
-        id: stickerPicker
-        sourceComponent: StickerPicker {
-            onPicked: (packId, stickerId) => root.sendSticker(packId, stickerId)
-        }
-    }
-
-    // Long press on send: send later.
-    LazyPopup {
-        id: scheduleDialog
-        objectName: "scheduleDialog"
-        sourceComponent: ScheduleDialog {
-            onChosen: at => root.send(at)
-        }
-    }
-
-    LazyPopup {
-        id: pollDialog
-        objectName: "pollDialog"
-        sourceComponent: PollDialog {
-            onCreate: (question, options, multiple) => {
-                Teleling.createPoll(root.threadId, question, options, multiple);
-                root.sent();
+        id: emojiPicker
+        objectName: "emojiPicker"
+        sourceComponent: EmojiPicker {
+            recent: applicationWindow().uiSettings.recentEmojis || []
+            onPicked: emoji => {
+                field.insert(field.cursorPosition, emoji);
+                applicationWindow().addRecentEmoji(emoji);
             }
-        }
-    }
-
-    QQC2.Menu {
-        id: attachMenu
-        objectName: "attachMenu"
-        QQC2.MenuItem {
-            icon.name: "mail-attachment"
-            text: i18nc("@action:inmenu", "File…")
-            onTriggered: fileDialog.open()
-        }
-        QQC2.MenuItem {
-            icon.name: "office-chart-bar"
-            text: i18nc("@action:inmenu", "Poll…")
-            onTriggered: pollDialog.open()
+            onClosed: field.forceActiveFocus()
         }
     }
 
@@ -285,13 +242,13 @@ QQC2.Control {
                 Layout.fillHeight: true
                 implicitWidth: 3
                 radius: 1.5
-                color: root.editing ? Kirigami.Theme.neutralTextColor : Style.accent
+                color: root.editing ? Kirigami.Theme.neutralTextColor : Style.accentText
             }
             Kirigami.Icon {
                 source: root.editing ? "document-edit" : "mail-reply-sender"
                 implicitWidth: Kirigami.Units.iconSizes.small
                 implicitHeight: implicitWidth
-                color: root.editing ? Kirigami.Theme.neutralTextColor : Style.accent
+                color: root.editing ? Kirigami.Theme.neutralTextColor : Style.accentText
             }
             ColumnLayout {
                 Layout.fillWidth: true
@@ -303,7 +260,7 @@ QQC2.Control {
                     elide: Text.ElideRight
                     text: root.editing ? i18nc("@info", "Edit message")
                         : root.replyTo ? i18nc("@info %1 is a name", "Reply to %1",
-                                               root.replyTo.author === Teleling.aci ? i18nc("reply to yourself", "yourself") : root.replyTo.author_name)
+                                               root.replyTo.author === Teleling.user ? i18nc("reply to yourself", "yourself") : root.replyTo.author_name)
                         : ""
                 }
                 QQC2.Label {
@@ -312,7 +269,7 @@ QQC2.Control {
                     color: Kirigami.Theme.disabledTextColor
                     elide: Text.ElideRight
                     maximumLineCount: 1
-                    text: root.editing ? root.editing.body : root.replyTo ? (root.replyTo.body || i18n("Attachment")) : ""
+                    text: root.editing ? (root.editing.body || i18n("Attachment")) : root.replyTo ? Teleling.formatSnippet(root.replyTo.body || "", root.kindOf(root.replyTo)) : ""
                 }
             }
             QQC2.ToolButton {
@@ -448,8 +405,8 @@ QQC2.Control {
                         ThreadAvatar {
                             Layout.preferredWidth: Math.round(Kirigami.Units.gridUnit * 1.6)
                             Layout.preferredHeight: Layout.preferredWidth
-                            key: "c:" + candidate.modelData.aci
-                            path: Teleling.contactAvatar(candidate.modelData.aci, "")
+                            key: candidate.modelData.user
+                            path: Teleling.contactAvatar(candidate.modelData.user, "")
                             name: candidate.modelData.name
                         }
                         QQC2.Label {
@@ -478,10 +435,10 @@ QQC2.Control {
                 focusPolicy: Qt.TabFocus
                 icon.name: "mail-attachment"
                 display: QQC2.AbstractButton.IconOnly
-                text: i18nc("@action:button", "Attach")
+                text: i18nc("@action:button", "Attach files")
                 QQC2.ToolTip.text: text
                 QQC2.ToolTip.visible: hovered
-                onClicked: attachMenu.popup(this, 0, -attachMenu.implicitHeight)
+                onClicked: fileDialog.open()
             }
 
             QQC2.ScrollView {
@@ -505,7 +462,7 @@ QQC2.Control {
                         radius: Math.min(height / 2, Kirigami.Units.gridUnit * 1.2)
                         color: Kirigami.ColorUtils.linearInterpolation(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, 0.07)
                         border.width: field.activeFocus ? 1 : 0
-                        border.color: Style.accent
+                        border.color: Style.accentText
                     }
                     Keys.onPressed: event => {
                         // Enter or Tab takes the first suggestion while "@…" is typed.
@@ -530,9 +487,10 @@ QQC2.Control {
                         root.updateMentionQuery();
                         if (text.length === 0 || root.editing || root.restoring)
                             return;
-                        if (!typingTimer.announced) {
+                        if (!typingTimer.announced || Date.now() - typingTimer.announcedAt >= 5000) {
                             Teleling.sendTyping(root.threadId, true);
                             typingTimer.announced = true;
+                            typingTimer.announcedAt = Date.now();
                         }
                         typingTimer.restart();
                     }
@@ -541,16 +499,20 @@ QQC2.Control {
 
             QQC2.ToolButton {
                 Layout.alignment: Qt.AlignBottom
-                visible: root.editing === null && field.text.length === 0 && field.preeditText.length === 0 && root.attachments.length === 0 && !voice.active
+                visible: !voice.active
                 implicitWidth: Style.touchTarget
                 implicitHeight: Style.touchTarget
                 focusPolicy: Qt.TabFocus
+                objectName: "emojiButton"
                 icon.name: "face-smile"
                 display: QQC2.AbstractButton.IconOnly
-                text: i18nc("@action:button", "Stickers")
+                text: i18nc("@action:button", "Emojis")
                 QQC2.ToolTip.text: text
                 QQC2.ToolTip.visible: hovered
-                onClicked: stickerPicker.open()
+                onClicked: {
+                    Qt.inputMethod.commit();
+                    emojiPicker.open();
+                }
             }
 
             QQC2.AbstractButton {
@@ -564,12 +526,7 @@ QQC2.Control {
                 focusPolicy: Qt.TabFocus
                 text: root.editing ? i18nc("@action:button", "Save") : i18nc("@action:button", "Send")
                 Accessible.name: text
-                Accessible.description: root.editing ? "" : i18nc("@info:tooltip", "Press and hold to send later")
                 onClicked: root.send()
-                onPressAndHold: {
-                    if (!root.editing)
-                        root.openSchedule();
-                }
                 background: Rectangle {
                     radius: width / 2
                     color: !sendButton.enabled ? Kirigami.ColorUtils.linearInterpolation(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, 0.12)
@@ -592,7 +549,7 @@ QQC2.Control {
                 visible: root.editing === null && (active || !root.canSend)
                 Layout.fillWidth: active
                 Layout.alignment: Qt.AlignBottom
-                onRecorded: path => root.sendVoice(path)
+                onRecorded: (path, durationMs) => root.sendVoice(path, durationMs)
             }
         }
     }

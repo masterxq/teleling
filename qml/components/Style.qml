@@ -4,12 +4,17 @@ import QtQuick
 import org.kde.kirigami as Kirigami
 import org.teleling.models
 
-// Shared colors and sizes. Outgoing bubbles use a fixed blue so chats look the same in every color scheme;
-// everything else follows the Kirigami theme (light and dark).
+// Shared colors and sizes. The accent is Teleling's own plum, also of its icon: outgoing bubbles, buttons and counters
+// use it in every color scheme, so that the app is told apart at a glance; everything else follows the Kirigami theme
+// (light and dark).
 QtObject {
-    readonly property color accent: "#3a76f0"
-    readonly property color accentPressed: "#2c5fcc"
+    readonly property bool dark: Kirigami.ColorUtils.brightnessForColor(Kirigami.Theme.backgroundColor) === Kirigami.ColorUtils.Dark
+    // Areas with white text or symbols on them.
+    readonly property color accent: "#a62b82"
+    readonly property color accentPressed: "#861f68"
     readonly property color textOnAccent: "white"
+    // Text and symbols in the accent on the background of the theme.
+    readonly property color accentText: dark ? "#ee8fcf" : accent
     readonly property color outgoingBubble: accent
     readonly property color outgoingText: "white"
     readonly property color outgoingSubtle: Qt.rgba(1, 1, 1, 0.78)
@@ -22,67 +27,16 @@ QtObject {
     readonly property real touchTarget: Kirigami.Units.gridUnit * 2.5
     // Page headers: a row of touch targets with the tool bar's padding.
     readonly property real headerHeight: touchTarget + Kirigami.Units.smallSpacing * 2
-    // Signal accepts edits and deletions for everyone this long after sending.
-    readonly property real changeWindowMs: 24 * 3600 * 1000
     // The audio attachment that played last (only one plays at a time).
     property Item playingAudio: null
     readonly property var quickReactions: ["❤️", "👍", "👎", "😂", "😮", "😢"]
 
-    // Length of audio or a call as "m:ss", from an hour on "h:mm:ss".
+    // Length of audio or video as "m:ss", from an hour on "h:mm:ss".
     function formatDuration(ms) {
         const s = Math.max(0, Math.floor(ms / 1000));
         const m = Math.floor(s / 60);
         const ss = String(s % 60).padStart(2, "0");
         return m < 60 ? m + ":" + ss : Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0") + ":" + ss;
-    }
-    // What became of a call, the same in the chat and the call log: "Missed video call", "Call declined",
-    // "Mia started a group call", ... c: {direction, outcome, video, group, creator} as in message.call.
-    function callText(c) {
-        const incoming = c.direction === "incoming";
-        if (c.group)
-            return groupCallText(c, incoming);
-        switch (c.outcome) {
-        case "accepted":
-            return incoming ? (c.video ? i18n("Incoming video call") : i18n("Incoming call"))
-                            : (c.video ? i18n("Outgoing video call") : i18n("Outgoing call"));
-        case "missed":
-            if (incoming)
-                return c.video ? i18n("Missed video call") : i18n("Missed call");
-            return c.video ? i18n("Unanswered video call") : i18n("Unanswered call");
-        case "declined":
-            if (incoming)
-                return c.video ? i18n("Declined video call") : i18n("Declined call");
-            return c.video ? i18n("Video call declined") : i18n("Call declined");
-        case "busy":
-            return incoming ? i18n("Missed call while you were in another call") : i18n("Line busy");
-        case "failed":
-            return c.video ? i18n("Video call failed") : i18n("Call failed");
-        }
-        return c.video ? i18n("Unanswered video call") : i18n("Unanswered call");
-    }
-    function groupCallText(c, incoming) {
-        switch (c.outcome) {
-        case "missed":
-            return i18n("Missed group call");
-        case "declined":
-            return i18n("Declined group call");
-        case "accepted":
-            return incoming ? i18n("Group call") : i18n("You started a group call");
-        }
-        if (!c.creator)
-            return i18n("Group call");
-        return c.creator === Teleling.aci ? i18n("You started a group call") : i18n("%1 started a group call", Teleling.contactName(c.creator));
-    }
-    // A coming point in time (ms since epoch): "Today, 18:00", "Tomorrow, 08:00", else date and time.
-    function formatDayTime(ms) {
-        const d = new Date(ms);
-        const days = Math.round((new Date(ms).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86400000);
-        const time = d.toLocaleTimeString(Qt.locale(), Locale.ShortFormat);
-        if (days === 0)
-            return i18nc("point in time today", "Today, %1", time);
-        if (days === 1)
-            return i18nc("point in time tomorrow", "Tomorrow, %1", time);
-        return d.toLocaleString(Qt.locale(), Locale.ShortFormat);
     }
     function incomingBubble(theme) {
         return Kirigami.ColorUtils.linearInterpolation(theme.backgroundColor, theme.textColor, 0.075);
@@ -90,13 +44,13 @@ QtObject {
     function subtle(theme) {
         return Kirigami.ColorUtils.linearInterpolation(theme.backgroundColor, theme.textColor, 0.6);
     }
-    // Escapes text for StyledText and marks every occurrence of query (case-insensitive) in bold with the
-    // given color; no links (search results).
     // Whether a file to send is a picture (by its name; one that cannot be decoded is shown as a file).
     function isPicture(path) {
         return /\.(jpe?g|png|webp|gif|bmp|heic|heif|avif)$/i.test(path);
     }
 
+    // Escapes text for StyledText and marks every occurrence of query (case-insensitive) in bold with the
+    // given color; no links (search results).
     function highlight(text, query, color) {
         const esc = t => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
         if (!query)
@@ -115,9 +69,10 @@ QtObject {
         s = s.replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"])/g, '<a href="$1">$1</a>');
         return s.replace(/\n/g, "<br>");
     }
-    // StyledText of a message: mentions ({start, length, aci} on "@Name") as links "mention:<aci>", text styles
-    // ({start, length, style}: bold, italic, strikethrough, monospace, spoiler), URLs as links. Spoilers stay
-    // covered (a link "spoiler:") until revealed.
+    // StyledText of a message. mentions: [{start, length, user}], as links "mention:<user>"; styles: [{start, length,
+    // style, url}] with bold, italic, strikethrough, underline, monospace, quote, link (its url), mention ("@username",
+    // as link "username:<name>") and spoiler, which stays covered (a link "spoiler:") until revealed. URLs in the
+    // rest become links.
     function richText(text, mentions, styles, revealed) {
         mentions = mentions || [];
         styles = styles || [];
@@ -134,23 +89,31 @@ QtObject {
             const a = points[i], b = points[i + 1];
             const covers = r => r.start <= a && r.start + r.length >= b;
             const mention = mentions.find(covers);
-            const st = styles.filter(covers).map(r => r.style);
+            const own = styles.filter(covers);
+            const st = own.map(r => r.style);
+            const target = own.find(r => r.style === "link" && r.url);
             const seg = text.substring(a, b);
             let html;
             if (st.includes("spoiler") && !revealed)
                 html = '<a href="spoiler:">' + seg.replace(/\S/g, "▒") + "</a>";
             else if (mention)
-                html = '<a href="mention:' + mention.aci + '">' + esc(seg) + "</a>";
+                html = '<a href="mention:' + mention.user + '">' + esc(seg) + "</a>";
+            else if (st.includes("mention"))
+                html = '<a href="username:' + esc(seg.replace(/^@/, "")) + '">' + esc(seg) + "</a>";
+            else if (target)
+                html = '<a href="' + esc(target.url).replace(/"/g, "&quot;") + '">' + esc(seg) + "</a>";
             else if (st.includes("monospace"))
                 html = "<tt>" + esc(seg) + "</tt>";
             else
                 html = linkify(seg);
             if (st.includes("bold") || mention)
                 html = "<b>" + html + "</b>";
-            if (st.includes("italic"))
+            if (st.includes("italic") || st.includes("quote"))
                 html = "<i>" + html + "</i>";
             if (st.includes("strikethrough"))
                 html = "<s>" + html + "</s>";
+            if (st.includes("underline"))
+                html = "<u>" + html + "</u>";
             out += html;
         }
         return out.replace(/\n/g, "<br>");
