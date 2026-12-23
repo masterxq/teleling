@@ -22,6 +22,7 @@
 #include <QQuickItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QScreen>
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QStyleHints>
@@ -1070,6 +1071,31 @@ private Q_SLOTS:
         QMetaObject::invokeMethod(list, "previewSearch", Q_ARG(QVariant, QString()));
         QMetaObject::invokeMethod(window, "closeThread");
         QTest::qWait(300);
+    }
+
+    // The mark behind the messages is drawn once: scrolling, which redraws parts of the window, leaves nothing behind.
+    void backgroundStaysClean()
+    {
+        openChat("Wandergruppe");
+        auto *list = chatPage()->findChild<QQuickItem *>(QStringLiteral("messageList"));
+        QVERIFY(list);
+        const auto shot = [this, list] {
+            QTest::qWait(1500); // the scroll bar fades
+            const QRectF area = list->mapRectToScene(QRectF(0, 0, list->width() - 30, list->height()));
+            return window->screen()->grabWindow(window->winId()).toImage().copy(area.toRect());
+        };
+        const qreal start = list->property("contentY").toReal();
+        const QImage before = shot();
+        QVERIFY(!before.isNull());
+        QImage empty = before;
+        empty.fill(before.pixelColor(0, 0));
+        QVERIFY2(before != empty, "nothing was drawn");
+        for (int i = 1; i <= 20; ++i) {
+            list->setProperty("contentY", start - (i <= 10 ? i : 20 - i) * 37);
+            QTest::qWait(20);
+        }
+        QCOMPARE(list->property("contentY").toReal(), start);
+        QCOMPARE(shot(), before);
     }
 
     // The menu of a protected message offers neither copying nor forwarding.

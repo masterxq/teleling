@@ -83,6 +83,20 @@ QAbstractItemModel *create(QObject *parent)
     add(u"Nora Albrecht"_s, {u"0176 22233344"_s, u"030 9876543"_s});
     add(u"Yusuf Demir"_s, {u"0172 5556667"_s}, true, QColor(0xa0, 0xd0, 0xc8), QColor(0x30, 0x70, 0x80));
     add(u"Ohne Nummer"_s, {});
+    // For measurements with a large phone book: so many further people, one in three with a photo.
+    const int more = qEnvironmentVariableIntValue("TELELING_DEMO_PHONEBOOK");
+    static constexpr QLatin1StringView first[] = {"Anna"_L1, "Bernd"_L1, "Clara"_L1, "Dirk"_L1, "Elif"_L1, "Frank"_L1, "Gesa"_L1, "Hans"_L1, "Ines"_L1, "Jan"_L1, "Katja"_L1, "Lars"_L1, "Marta"_L1, "Nils"_L1, "Olga"_L1, "Pavel"_L1};
+    static constexpr QLatin1StringView last[] = {"Arndt"_L1, "Becker"_L1, "Conrad"_L1, "Diaz"_L1, "Engel"_L1, "Fuchs"_L1, "Graf"_L1, "Huber"_L1, "Ivanov"_L1, "Jung"_L1, "Keller"_L1, "Lorenz"_L1, "Maurer"_L1};
+    const QImage photo = more > 0 ? portrait(QColor(0xa0, 0xd0, 0xc8), QColor(0x30, 0x70, 0x80), 7) : QImage();
+    for (int i = 0; i < more; ++i) {
+        auto *item = new QStandardItem(first[i % std::size(first)] + u' ' + last[(i / 16) % std::size(last)] + u' ' + QString::number(i));
+        item->setData(QStringList{u"+4917"_s + QString::number(100000000 + i)}, Qt::UserRole + 4);
+        item->setData(QString(u"vcard:/demo/more"_s + QString::number(i)), Qt::UserRole);
+        if (i % 3 == 0) {
+            item->setData(photo.copy(), Qt::DecorationRole);
+        }
+        model->appendRow(item);
+    }
     return model;
 }
 }

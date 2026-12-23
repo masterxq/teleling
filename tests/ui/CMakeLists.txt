@@ -56,3 +56,9 @@ set_tests_properties(ui-voice PROPERTIES ENVIRONMENT
 # The onboarding pages (welcome, login) without an account.
 add_test(NAME ui-smoke-onboarding COMMAND teleling-ui-preview --check --unregistered)
 set_tests_properties(ui-smoke-onboarding PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_MOBILE=1" TIMEOUT 120)
+
+# Timings with a large phone book; run by hand.
+add_executable(bench_phonebook bench_phonebook.cpp)
+target_link_libraries(bench_phonebook PRIVATE
+    teleling_demo teleling_models teleling_platform teleling_qmlplugin
+    Qt6::Quick Qt6::QuickControls2 Qt6::Test KF6::I18n KF6::I18nQml)

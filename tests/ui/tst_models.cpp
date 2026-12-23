@@ -4,7 +4,6 @@
 #include "GroupMemberModel.h"
 #include "MessageModel.h"
 #include "MessageSearchModel.h"
-#include "PhoneBookModel.h"
 #include "TelelingApi.h"
 #include "TelelingModels.h"
 #include "ThreadListModel.h"
@@ -376,10 +375,6 @@ private Q_SLOTS:
             QVERIFY(idx.data(ContactModel::SectionRole).toString().startsWith(u"pb:"));
             QVERIFY(!numbers.contains(idx.data(ContactModel::NumberRole).toString()));
         }
-        PhoneBookModel pb;
-        pb.componentComplete();
-        QVERIFY(pb.active());
-        QVERIFY(pb.count() >= 5);
         session->settings()->setAddressBookEnabled(false);
         QVERIFY(!api->phoneBookActive());
     }

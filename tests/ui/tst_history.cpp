@@ -394,6 +394,20 @@ private Q_SLOTS:
         QCOMPARE(seen, (QStringList{u"thread_open 7"_s, u"thread_close 7"_s, u"thread_open 8"_s, u"thread_close 8"_s}));
     }
 
+    // Pictures are asked for in one command per page, once per person.
+    void picturesOnRequest()
+    {
+        m_core->commands.clear();
+        for (const QString &key : {u"11"_s, u"12"_s, u"-1005"_s, u"11"_s, u"p:+491701"_s, QString()})
+            m_api->wantAvatar(key);
+        QTRY_COMPARE(m_core->commands.size(), 1);
+        QCOMPARE(m_core->commands.constFirst().value(u"cmd").toString(), u"avatar_load"_s);
+        QCOMPARE(m_core->commands.constFirst().value(u"ids").toArray(), (QJsonArray{u"11"_s, u"12"_s, u"chat:-1005"_s}));
+        m_api->wantAvatar(u"12"_s);
+        QTest::qWait(200);
+        QCOMPARE(m_core->commands.size(), 1);
+    }
+
     void errorTexts()
     {
         QCOMPARE(m_api->errorText({}, u"wrong_code"_s), u"the code is wrong"_s);
