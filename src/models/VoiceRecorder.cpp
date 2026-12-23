@@ -2,7 +2,6 @@
 #include "VoiceRecorder.h"
 
 #include "TelelingApi.h"
-#include "bridge/CoreBackend.h"
 #include "log/LogCategories.h"
 
 #include <KLocalizedString>
@@ -14,7 +13,6 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QJsonObject>
 #include <QMediaCaptureSession>
 #include <QMediaDevices>
 #include <QMediaFormat>
@@ -25,11 +23,10 @@
 
 namespace
 {
-// As Signal-Android (AudioCodec.java): AAC-LC, 44.1 kHz, mono. Signal records 32 kbit/s with the phone's encoder;
-// FFmpeg's own AAC encoder needs a little more for the same quality.
-constexpr int SampleRate = 44100;
+// Opus works at 48 kHz; 32 kbit/s mono is what Telegram's own apps use for speech.
+constexpr int SampleRate = 48000;
 constexpr int Channels = 1;
-constexpr int BitRate = 48000;
+constexpr int BitRate = 32000;
 
 // Test tone: 440 Hz in steps of 20 ms.
 constexpr int ToneStepMs = 20;
@@ -69,12 +66,10 @@ qint64 VoiceRecorder::duration() const
 QString VoiceRecorder::directory() const
 {
     TelelingApi *api = TelelingApi::instance();
-    CoreBackend *core = api ? api->core() : nullptr;
-    const QString attachments = core ? core->query(QJsonObject{{QStringLiteral("q"), QStringLiteral("paths")}}).toObject().value(QLatin1String("attachments")).toString() : QString();
-    if (attachments.isEmpty()) {
+    const QString dir = api ? api->outbox() : QString();
+    if (dir.isEmpty()) {
         return {};
     }
-    const QString dir = attachments + QStringLiteral("/voice");
     if (!QDir().mkpath(dir)) {
         return {};
     }
@@ -101,9 +96,9 @@ void VoiceRecorder::start()
     }
 
     const QString stem = dir + QStringLiteral("/voice-") + QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss"));
-    m_path = stem + QStringLiteral(".aac");
+    m_path = stem + QStringLiteral(".ogg");
     for (int i = 1; QFileInfo::exists(m_path); ++i) {
-        m_path = stem + QStringLiteral("-%1.aac").arg(i);
+        m_path = stem + QStringLiteral("-%1.ogg").arg(i);
     }
     // Created first for the permissions: the encoder truncates the file and keeps its mode.
     QFile file(m_path);
@@ -129,8 +124,8 @@ void VoiceRecorder::start()
         m_input = new QAudioInput(QMediaDevices::defaultAudioInput(), this);
         m_session->setAudioInput(m_input);
     }
-    QMediaFormat format(QMediaFormat::AAC);
-    format.setAudioCodec(QMediaFormat::AudioCodec::AAC);
+    QMediaFormat format(QMediaFormat::Ogg);
+    format.setAudioCodec(QMediaFormat::AudioCodec::Opus);
     m_recorder->setMediaFormat(format);
     m_recorder->setAudioSampleRate(SampleRate);
     m_recorder->setAudioChannelCount(Channels);

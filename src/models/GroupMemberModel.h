@@ -5,8 +5,8 @@
 #include <QJsonObject>
 #include <QVariantMap>
 
-// Members, pending invitations and requests to join (invite link with approval) of one group (query "group");
-// refreshes on group_updated.
+// Members of a group or channel (query "group"), loaded from the server in steps (loadMore); refreshes on
+// group_updated. Each step is sorted: you first, then the owner and admins, then by name.
 class GroupMemberModel : public QAbstractListModel
 {
     Q_OBJECT
@@ -14,25 +14,27 @@ class GroupMemberModel : public QAbstractListModel
     Q_PROPERTY(QString title READ title NOTIFY loaded)
     Q_PROPERTY(QString description READ description NOTIFY loaded)
     Q_PROPERTY(QString avatar READ avatar NOTIFY loaded)
+    Q_PROPERTY(QString username READ username NOTIFY loaded)
     Q_PROPERTY(QString inviteLink READ inviteLink NOTIFY loaded)
-    Q_PROPERTY(bool iAmAdmin READ iAmAdmin NOTIFY loaded)
+    // Number of members as Telegram counts them; count is what is loaded.
     Q_PROPERTY(int memberCount READ memberCount NOTIFY loaded)
-    Q_PROPERTY(int pendingCount READ pendingCount NOTIFY loaded)
-    Q_PROPERTY(int requestingCount READ requestingCount NOTIFY loaded)
-    Q_PROPERTY(QStringList memberAcis READ memberAcis NOTIFY loaded)
+    Q_PROPERTY(int count READ count NOTIFY loaded)
+    // The member list may be hidden to normal members (always in channels).
+    Q_PROPERTY(bool canGetMembers READ canGetMembers NOTIFY loaded)
+    Q_PROPERTY(bool hasMore READ hasMore NOTIFY loaded)
+    Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
 
 public:
     enum Roles {
-        AciRole = Qt::UserRole + 1,
+        UserRole = Qt::UserRole + 1,
         NameRole,
+        // owner, admin, member, restricted
         RoleRole,
-        IsAdminRole,
-        PendingRole,
+        RoleTextRole,
         AvatarRole,
         IsSelfRole,
         ColorRole,
         SubtitleRole,
-        RequestingRole,
     };
     Q_ENUM(Roles)
 
@@ -47,27 +49,30 @@ public:
     QString title() const { return m_info.value(QStringLiteral("title")).toString(); }
     QString description() const { return m_info.value(QStringLiteral("description")).toString(); }
     QString avatar() const { return m_info.value(QStringLiteral("avatar")).toString(); }
+    QString username() const { return m_info.value(QStringLiteral("username")).toString(); }
     QString inviteLink() const { return m_info.value(QStringLiteral("invite_link")).toString(); }
-    bool iAmAdmin() const { return m_info.value(QStringLiteral("i_am_admin")).toBool(); }
-    int memberCount() const { return m_memberCount; }
-    int pendingCount() const { return m_pendingCount; }
-    int requestingCount() const { return int(m_rows.size()) - m_memberCount - m_pendingCount; }
-    QStringList memberAcis() const;
+    int memberCount() const;
+    int count() const { return int(m_rows.size()); }
+    bool canGetMembers() const { return m_info.value(QStringLiteral("can_get_members"), true).toBool(); }
+    bool hasMore() const { return canGetMembers() && !m_end && !m_info.value(QStringLiteral("members_complete")).toBool(); }
+    bool loading() const { return m_loadId > 0; }
 
     Q_INVOKABLE void reload();
-    // The row of a member or invitation as a map with the role names as keys; empty when aci is neither (any more).
-    Q_INVOKABLE QVariantMap member(const QString &aci) const;
+    // The next members; nothing while loading or when all are there.
+    Q_INVOKABLE void loadMore();
 
 Q_SIGNALS:
     void groupChanged();
     void loaded();
+    void loadingChanged();
 
 private:
     void onEvent(const QString &type, const QJsonObject &payload);
+    void request(int offset);
 
     QString m_group;
     QVariantMap m_info;
-    QList<QVariantMap> m_rows; // members first (admins first), then pending, then requesting
-    int m_memberCount = 0;
-    int m_pendingCount = 0;
+    QList<QVariantMap> m_rows;
+    qint64 m_loadId = 0;
+    bool m_end = false;
 };

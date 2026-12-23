@@ -3,142 +3,154 @@
 
 #include <KLocalizedString>
 #include <QDateTime>
-#include <QRegularExpression>
-#include <QVariantMap>
-
-#include <algorithm>
 
 using namespace Qt::StringLiterals;
+
+namespace
+{
+// "📷 A caption" or "📷 Photo"
+QString withSymbol(QLatin1StringView symbol, const QString &text, const QString &name)
+{
+    return QString::fromUtf8(symbol.data(), symbol.size()) + u' ' + (text.isEmpty() ? name : text);
+}
+
+QString duration(int seconds)
+{
+    if (seconds < 60)
+        return i18np("%1 second", "%1 seconds", seconds);
+    if (seconds < 3600)
+        return i18np("%1 minute", "%1 minutes", (seconds + 30) / 60);
+    if (seconds < 86400)
+        return i18np("%1 hour", "%1 hours", (seconds + 1800) / 3600);
+    return i18np("%1 day", "%1 days", (seconds + 43200) / 86400);
+}
+}
 
 bool MessageText::isMuted(qint64 mutedUntil)
 {
     return mutedUntil < 0 || mutedUntil > QDateTime::currentMSecsSinceEpoch();
 }
 
-QString MessageText::snippet(const QString &text)
+QString MessageText::snippet(const QString &body, const QString &kind)
 {
-    static const QRegularExpression mime(u"^(application|audio|font|image|message|model|multipart|text|video)/[A-Za-z0-9.+_-]+$"_s);
-    if (text.size() >= 128 || !mime.match(text).hasMatch()) {
+    // One line: the list cuts it off, a line break would leave it half empty.
+    QString text = body;
+    text.replace(u'\n', u' ');
+    if (kind.isEmpty() || kind == "text"_L1)
         return text;
-    }
-    const QString type = text.section(u'/', 0, 0);
-    if (text == "image/webp"_L1) {
-        return i18nc("last message is a sticker", "Sticker");
-    }
-    if (text == "image/gif"_L1) {
-        return i18nc("last message is an animation", "GIF");
-    }
-    if (type == "image"_L1) {
-        return i18nc("last message is a picture", "📷 Photo");
-    }
-    if (type == "video"_L1) {
-        return i18nc("last message is a video", "🎥 Video");
-    }
-    if (text == "audio/aac"_L1) {
-        return i18nc("last message is a voice message", "🎤 Voice message");
-    }
-    if (type == "audio"_L1) {
-        return i18nc("last message is an audio file", "🎵 Audio");
-    }
-    return i18nc("last message is a file", "📎 File");
+    if (kind == "image"_L1)
+        return withSymbol("📷"_L1, text, i18nc("last message is a picture", "Photo"));
+    if (kind == "video"_L1)
+        return withSymbol("🎥"_L1, text, i18nc("last message is a video", "Video"));
+    if (kind == "animation"_L1)
+        return withSymbol("🎞️"_L1, text, i18nc("last message is an animation", "GIF"));
+    if (kind == "album"_L1)
+        return withSymbol("🖼️"_L1, text, i18nc("last message is several pictures or videos", "Album"));
+    if (kind == "voice"_L1)
+        return withSymbol("🎤"_L1, text, i18nc("last message is a voice message", "Voice message"));
+    if (kind == "audio"_L1)
+        return withSymbol("🎵"_L1, text, i18nc("last message is an audio file", "Audio"));
+    if (kind == "file"_L1)
+        return withSymbol("📎"_L1, text, i18nc("last message is a file", "File"));
+    if (kind == "sticker"_L1)
+        return text.isEmpty() ? i18nc("last message is a sticker", "Sticker") : i18nc("last message is a sticker, %1 its emoji", "%1 Sticker", text);
+    if (kind == "poll"_L1)
+        return withSymbol("📊"_L1, text, i18nc("last message is a poll", "Poll"));
+    if (kind == "location"_L1)
+        return withSymbol("📍"_L1, text, i18nc("last message is a place on the map", "Location"));
+    if (kind == "contact"_L1)
+        return withSymbol("👤"_L1, text, i18nc("last message is a shared contact", "Contact"));
+    if (kind == "system"_L1)
+        return systemText(body, false, {});
+    if (kind == "unsupported"_L1)
+        return unsupportedText(body);
+    return text;
 }
 
-MessageText::DisplayText MessageText::displayText(const QString &body, const QVariantList &mentions, const QVariantList &styles,
-                                                  const NameOf &nameOf)
+QString MessageText::unsupportedText(const QString &what)
 {
-    struct Span {
-        qsizetype start, end, newStart, newEnd;
-        QString aci;
-    };
-    QList<Span> spans;
-    for (const QVariant &v : mentions) {
-        const QVariantMap m = v.toMap();
-        const qsizetype start = m.value(u"start"_s).toLongLong();
-        const qsizetype end = start + m.value(u"length"_s).toLongLong();
-        const QString aci = m.value(u"aci"_s).toString();
-        if (start < 0 || end <= start || end > body.size() || aci.isEmpty()) {
-            continue;
-        }
-        spans.append({start, end, 0, 0, aci});
-    }
-    std::sort(spans.begin(), spans.end(), [](const Span &a, const Span &b) { return a.start < b.start; });
-
-    DisplayText out;
-    qsizetype pos = 0;
-    for (Span &s : spans) {
-        if (s.start < pos) {
-            s.end = -1; // overlaps the previous one
-            continue;
-        }
-        out.text += body.mid(pos, s.start - pos);
-        s.newStart = out.text.size();
-        out.text += u'@' + nameOf(s.aci);
-        s.newEnd = out.text.size();
-        pos = s.end;
-        out.mentions.append(QVariantMap{{u"start"_s, s.newStart}, {u"length"_s, s.newEnd - s.newStart}, {u"aci"_s, s.aci}});
-    }
-    out.text += body.mid(pos);
-
-    // A position of the original text in the new one; inside a mention it snaps to the mention's edge.
-    const auto map = [&spans](qsizetype p, bool isEnd) {
-        qsizetype delta = 0;
-        for (const Span &s : spans) {
-            if (s.end < 0) {
-                continue; // dropped, overlapped an earlier mention
-            }
-            if (p <= s.start) {
-                break; // sorted: the rest lie behind p
-            }
-            if (p < s.end) {
-                return isEnd ? s.newEnd : s.newStart;
-            }
-            delta += (s.newEnd - s.newStart) - (s.end - s.start);
-        }
-        return p + delta;
-    };
-    for (const QVariant &v : styles) {
-        QVariantMap m = v.toMap();
-        const qsizetype start = m.value(u"start"_s).toLongLong();
-        const qsizetype end = start + m.value(u"length"_s).toLongLong();
-        if (start < 0 || end <= start || end > body.size()) {
-            continue;
-        }
-        const qsizetype a = map(start, false), b = map(end, true);
-        m.insert(u"start"_s, a);
-        m.insert(u"length"_s, b - a);
-        out.styles.append(m);
-    }
-    return out;
+    if (what == "story"_L1)
+        return i18nc("kind of message", "Story");
+    if (what == "game"_L1)
+        return i18nc("kind of message", "Game");
+    if (what == "invoice"_L1)
+        return i18nc("kind of message", "Invoice");
+    if (what == "gift"_L1)
+        return i18nc("kind of message", "Gift");
+    if (what == "checklist"_L1)
+        return i18nc("kind of message", "Checklist");
+    if (what == "paid_media"_L1)
+        return i18nc("kind of message", "Paid media");
+    return i18nc("kind of message", "Unsupported message");
 }
 
-QString MessageText::snippet(const QString &text, const QString &kind, const QVariantList &mentions, const NameOf &nameOf)
+QString MessageText::systemText(const QString &body, bool self, const QString &actor)
 {
-    const QString plain = mentions.isEmpty() ? text : displayText(text, mentions, {}, nameOf).text;
-    static const QRegularExpression mime(u"^[a-z]+/[A-Za-z0-9.+_-]+$"_s);
-    const bool isMime = mime.match(plain).hasMatch();
-    if (kind == "sticker"_L1) {
-        return i18nc("last message is a sticker", "Sticker");
+    const QString code = body.section(u':', 0, 0);
+    const QString arg = body.section(u':', 1);
+    const int seconds = arg.toInt();
+    // Nobody to name (channels, anonymous admins, the chat list): the sentence goes without.
+    const bool named = !actor.isEmpty();
+
+    if (code == "group_created"_L1)
+        return self ? i18n("You created the group") : named ? i18nc("%1 a person", "%1 created the group", actor) : i18n("Group created");
+    if (code == "channel_created"_L1)
+        return i18n("Channel created");
+    if (code == "group_title"_L1) {
+        return self ? i18nc("%1 the new name", "You changed the name to “%1”", arg)
+            : named ? i18nc("%1 a person, %2 the new name", "%1 changed the name to “%2”", actor, arg)
+                    : i18nc("%1 the new name", "New name: “%1”", arg);
     }
-    if (kind == "view_once"_L1) {
-        if (plain.startsWith("image/"_L1)) {
-            return i18nc("last message is a photo that can be seen once", "📷 View-once photo");
-        }
-        if (plain.startsWith("video/"_L1)) {
-            return i18nc("last message is a video that can be seen once", "🎥 View-once video");
-        }
-        return i18nc("last message is media that can be seen once", "View-once media");
+    if (code == "group_avatar"_L1)
+        return self ? i18n("You changed the picture") : named ? i18nc("%1 a person", "%1 changed the picture", actor) : i18n("Picture changed");
+    if (code == "group_avatar_removed"_L1)
+        return self ? i18n("You removed the picture") : named ? i18nc("%1 a person", "%1 removed the picture", actor) : i18n("Picture removed");
+    if (code == "member_added"_L1) {
+        return self ? i18nc("%1 names", "You added %1", arg)
+            : named ? i18nc("%1 a person, %2 names", "%1 added %2", actor, arg)
+                    : i18nc("%1 names", "%1 was added", arg);
     }
-    if (kind == "poll"_L1) {
-        return i18nc("last message is a poll, %1 its question", "📊 Poll: %1", plain);
+    if (code == "member_joined"_L1)
+        return self ? i18n("You joined") : named ? i18nc("%1 a person", "%1 joined", actor) : i18n("New member");
+    if (code == "member_removed"_L1) {
+        return self ? i18nc("%1 a name", "You removed %1", arg)
+            : named ? i18nc("%1 a person, %2 a name", "%1 removed %2", actor, arg)
+                    : i18nc("%1 a name", "%1 was removed", arg);
     }
-    if (kind == "story"_L1) {
-        return plain.isEmpty() || isMime ? i18nc("last message is a story", "Story") : i18nc("last message is a story, %1 its text", "Story: %1", plain);
+    if (code == "member_left"_L1)
+        return self ? i18n("You left") : named ? i18nc("%1 a person", "%1 left", actor) : i18n("A member left");
+    if (code == "message_pinned"_L1)
+        return self ? i18n("You pinned a message") : named ? i18nc("%1 a person", "%1 pinned a message", actor) : i18n("Message pinned");
+    if (code == "auto_delete"_L1) {
+        return seconds > 0 ? i18nc("%1 a duration", "Messages are deleted automatically after %1", duration(seconds))
+                           : i18n("Messages are no longer deleted automatically");
     }
-    if (kind == "story_reply"_L1 && plain.isEmpty()) {
-        return i18nc("last message is a reaction to a story", "Reacted to a story");
+    if (code == "contact_joined"_L1)
+        return named ? i18nc("%1 a person", "%1 is now on Telegram", actor) : i18n("Now on Telegram");
+    if (code == "video_chat_started"_L1)
+        return i18n("Video chat started");
+    if (code == "video_chat_ended"_L1)
+        return seconds > 0 ? i18nc("%1 a duration", "Video chat ended (%1)", duration(seconds)) : i18n("Video chat ended");
+    if (code == "call_incoming"_L1)
+        return seconds > 0 ? i18nc("%1 a duration", "Incoming call (%1)", duration(seconds)) : i18n("Incoming call");
+    if (code == "call_outgoing"_L1)
+        return seconds > 0 ? i18nc("%1 a duration", "Outgoing call (%1)", duration(seconds)) : i18n("Outgoing call");
+    if (code == "call_missed"_L1)
+        return i18n("Missed call");
+    if (code == "call_declined"_L1)
+        return i18n("Declined call");
+    if (code == "call_unanswered"_L1)
+        return i18n("Unanswered call");
+    if (code == "screenshot"_L1)
+        return self ? i18n("You took a screenshot") : named ? i18nc("%1 a person", "%1 took a screenshot", actor) : i18n("Screenshot taken");
+    if (code == "expired"_L1) {
+        if (arg == "video"_L1)
+            return i18n("The video has expired");
+        if (arg == "voice"_L1)
+            return i18n("The voice message has expired");
+        return i18n("The photo has expired");
     }
-    if (kind == "contact"_L1) {
-        return i18nc("last message is a shared contact, %1 its name", "👤 Contact: %1", plain);
-    }
-    return snippet(plain);
+    if (code == "custom"_L1)
+        return arg;
+    return i18n("Service message");
 }

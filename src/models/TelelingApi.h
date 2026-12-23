@@ -4,7 +4,6 @@
 #include <QColor>
 #include <QDateTime>
 #include <QHash>
-#include <QImage>
 #include <QJsonObject>
 #include <QMap>
 #include <QObject>
@@ -16,16 +15,14 @@
 #include "bridge/CoreBackend.h"
 #include "platform/ContactDirectory.h"
 
-Q_MOC_INCLUDE("CallSession.h")
-
-class CallSession;
 class QTimer;
 
 // QML singleton "Teleling" (module org.teleling.models): the state of the app in one place and the commands of the core
 // as invokables.
 //
-// State: start-up of the core (coreState), account and onboarding, connection and fetching (syncState), the first
-// sync after linking (initialSync), counters, options.
+// State: start-up of the core (coreState), account and login (auth), connection and fetching (syncState), counters.
+//
+// People are user ids; an author is a user id or "chat:<thread>" for a chat or channel that writes in its own name.
 // Commands: every invokable that talks to the core returns the command id (> 0). Its outcome arrives as
 // commandFinished(id, ok, error, data); every failure also as commandFailed(id, cmd, error, text) with a readable
 // text, unless the page took the id over with claim(id) and shows the error itself. No command fails silently: a
@@ -43,29 +40,18 @@ class TelelingApi : public QObject
     Q_PROPERTY(QString coreErrorDetail READ coreErrorDetail NOTIFY coreStateChanged)
     // Account
     Q_PROPERTY(QString accountState READ accountState NOTIFY accountChanged)
-    // registered: the service accepts this device, it can send and receive. hasAccount: the data of an account is
-    // here, also while the service no longer accepts the device (unlinked) and while it is set up again; its chats
-    // can be read then, nothing can be sent.
     Q_PROPERTY(bool registered READ registered NOTIFY accountChanged)
-    Q_PROPERTY(bool hasAccount READ hasAccount NOTIFY accountChanged)
+    // Why there is no account any more: "session_ended" (ended on another device), "logout" or "".
+    Q_PROPERTY(QString accountReason READ accountReason NOTIFY accountChanged)
     Q_PROPERTY(QString phoneNumber READ phoneNumber NOTIFY accountChanged)
-    Q_PROPERTY(QString aci READ aci NOTIFY accountChanged)
-    Q_PROPERTY(bool primaryDevice READ primaryDevice NOTIFY accountChanged)
-    Q_PROPERTY(int deviceId READ deviceId NOTIFY accountChanged)
+    // Own user id
+    Q_PROPERTY(QString user READ user NOTIFY accountChanged)
     // The account could not be loaded (core event error, scope "account"); "" if none.
     Q_PROPERTY(QString accountError READ accountError NOTIFY accountErrorChanged)
-    // Onboarding
-    Q_PROPERTY(QString provisioningUrl READ provisioningUrl NOTIFY provisioningUrlChanged)
-    // Linking failed or ended without success; "" if none.
-    Q_PROPERTY(QString linkError READ linkError NOTIFY linkErrorChanged)
-    Q_PROPERTY(QString registrationStep READ registrationStep NOTIFY registrationChanged)
-    Q_PROPERTY(QString registrationMessage READ registrationMessage NOTIFY registrationChanged)
-    // All fields of the last registration event (retry_after, next_sms, next_call, next_verification_attempt,
-    // time_remaining, transport, ...).
-    Q_PROPERTY(QVariantMap registrationInfo READ registrationInfo NOTIFY registrationChanged)
-    Q_PROPERTY(qint64 voiceAvailableAt READ voiceAvailableAt NOTIFY registrationChanged)
-    Q_PROPERTY(QString captchaToken READ captchaToken WRITE setCaptchaToken NOTIFY captchaTokenChanged)
-    Q_PROPERTY(QString captchaUrl READ captchaUrl CONSTANT)
+    // Login: the last step the core asked for ("" before the first) and all fields of its event, plus resend_at (ms
+    // since epoch, from resend_in; 0 = none).
+    Q_PROPERTY(QString authStep READ authStep NOTIFY authChanged)
+    Q_PROPERTY(QVariantMap auth READ auth NOTIFY authChanged)
     // Connection of the core and the scheduler around it
     Q_PROPERTY(QString connectionState READ connectionState NOTIFY connectionChanged)
     Q_PROPERTY(QString connectionError READ connectionError NOTIFY connectionChanged)
@@ -77,14 +63,11 @@ class TelelingApi : public QObject
     Q_PROPERTY(qint64 lastSync READ lastSync NOTIFY syncStatusChanged)
     Q_PROPERTY(qint64 nextSync READ nextSync NOTIFY syncStatusChanged)
     Q_PROPERTY(qint64 retryAt READ retryAt NOTIFY syncStatusChanged)
-    // First sync after linking, per kind: {contacts: {state, count, error, at}, groups: {...}, blocked, config, queue,
-    // history}; state "unknown" until the core reports.
-    Q_PROPERTY(QVariantMap initialSync READ initialSync NOTIFY initialSyncChanged)
     // Commands in flight (names, once per running command).
     Q_PROPERTY(QStringList busyCommands READ busyCommands NOTIFY busyChanged)
-    // Counters, profile, options
+    // Counters, profile
     Q_PROPERTY(int unreadTotal READ unreadTotal NOTIFY unreadTotalChanged)
-    // Own profile {given_name, family_name, about, avatar, number, username} plus "name" (display name)
+    // Own profile {user, first_name, last_name, username, number, bio, avatar} plus "name" (display name)
     Q_PROPERTY(QVariantMap profile READ profile NOTIFY profileChanged)
     // Settings object (UiSettings); null when not provided.
     Q_PROPERTY(QObject *settings READ settings NOTIFY settingsChanged)
@@ -92,18 +75,10 @@ class TelelingApi : public QObject
     Q_PROPERTY(QString activeThread READ activeThread WRITE setActiveThread NOTIFY activeThreadChanged)
     // Whether the main window is visible and active. Written by the UI.
     Q_PROPERTY(bool windowActive READ windowActive WRITE setWindowActive NOTIFY windowActiveChanged)
-    // Account options {read_receipts, typing_indicators, link_previews, auto_download_max_bytes, calls_relay,
-    // calls_when_muted}.
-    Q_PROPERTY(QVariantMap options READ options NOTIFY optionsChanged)
-    // Token of an open captcha challenge for sending ("" if none); messages stay pending until it is solved.
-    Q_PROPERTY(QString sendCaptchaToken READ sendCaptchaToken NOTIFY sendCaptchaChanged)
-    Q_PROPERTY(QString sendCaptchaUrl READ sendCaptchaUrl CONSTANT)
     // File for the UI's own settings (QtCore Settings in Main.qml); empty means Qt's default location.
     Q_PROPERTY(QUrl uiSettingsLocation READ uiSettingsLocation NOTIFY uiSettingsLocationChanged)
     // A phone book is attached and enabled.
     Q_PROPERTY(bool phoneBookActive READ phoneBookActive NOTIFY phoneBookChanged)
-    // The call of this process (CallSession).
-    Q_PROPERTY(CallSession *call READ call CONSTANT)
 
 public:
     // contacts: the program's contact directory (not owned).
@@ -113,10 +88,9 @@ public:
     static TelelingApi *instance();
     CoreBackend *core() const { return m_core; }
     ContactDirectory *contacts() const { return m_contacts; }
-    CallSession *call() const { return m_call; }
 
     // Sends a command of the core (fields without "cmd") and tracks it like the invokables below: the id, then
-    // commandFinished, and commandFailed unless claimed. For helpers of this API (CallSession).
+    // commandFinished, and commandFailed unless claimed. For the models.
     qint64 command(const QString &cmd, QJsonObject fields = {});
 
     QString coreState() const { return m_coreState; }
@@ -128,21 +102,12 @@ public:
 
     QString accountState() const { return m_accountState; }
     bool registered() const { return m_accountState == QLatin1String("registered"); }
-    bool hasAccount() const { return !m_aci.isEmpty() && m_accountState != QLatin1String("unregistered"); }
+    QString accountReason() const { return m_accountReason; }
     QString phoneNumber() const { return m_number; }
-    QString aci() const { return m_aci; }
-    bool primaryDevice() const { return m_primary; }
-    int deviceId() const { return m_deviceId; }
+    QString user() const { return m_user; }
     QString accountError() const { return m_accountError; }
-    QString provisioningUrl() const { return m_provisioningUrl; }
-    QString linkError() const { return m_linkError; }
-    QString registrationStep() const { return m_registrationStep; }
-    QString registrationMessage() const { return m_registrationMessage; }
-    QVariantMap registrationInfo() const { return m_registrationInfo; }
-    qint64 voiceAvailableAt() const { return m_voiceAvailableAt; }
-    QString captchaToken() const { return m_captchaToken; }
-    void setCaptchaToken(const QString &token);
-    QString captchaUrl() const;
+    QString authStep() const { return m_auth.value(QStringLiteral("step")).toString(); }
+    QVariantMap auth() const { return m_auth; }
     QString connectionState() const { return m_connectionState; }
     QString connectionError() const { return m_connectionError; }
     QString syncState() const { return m_syncState; }
@@ -152,7 +117,6 @@ public:
     qint64 retryAt() const { return m_retryAt; }
     // Set by the app from the scheduler.
     void setSyncStatus(const QString &state, bool syncing, qint64 lastSync, qint64 nextSync, qint64 retryAt);
-    QVariantMap initialSync() const { return m_initialSync; }
     QStringList busyCommands() const;
     int unreadTotal() const { return m_unreadTotal; }
     QVariantMap profile() const { return m_profile; }
@@ -162,9 +126,6 @@ public:
     void setActiveThread(const QString &thread);
     bool windowActive() const { return m_windowActive; }
     void setWindowActive(bool active);
-    QVariantMap options() const { return m_options; }
-    QString sendCaptchaToken() const { return m_sendCaptchaToken; }
-    QString sendCaptchaUrl() const;
     QUrl uiSettingsLocation() const { return m_uiSettingsLocation; }
     void setUiSettingsLocation(const QUrl &location);
     bool phoneBookActive() const;
@@ -173,7 +134,7 @@ public:
     // The page shows the outcome of this command itself: no commandFailed for it.
     Q_INVOKABLE void claim(qint64 id);
     Q_INVOKABLE bool isBusy(const QString &cmd) const;
-    // Readable text for a failed command ("Sending failed: no connection").
+    // Readable text for a failed command ("Sending failed: no connection"); with cmd "" the reason alone.
     Q_INVOKABLE QString errorText(const QString &cmd, const QString &error) const;
 
     // Start-up
@@ -182,133 +143,121 @@ public:
     // After databaseFailed: keep the old data aside and start with empty data.
     Q_INVOKABLE void requestDataReset();
 
-    // Account and onboarding
-    Q_INVOKABLE qint64 linkSecondary(const QString &deviceName);
-    Q_INVOKABLE qint64 cancelLinking();
-    Q_INVOKABLE qint64 registerPrimary(const QString &phone, const QString &captcha, const QString &transport);
-    Q_INVOKABLE qint64 confirmCode(const QString &code);
+    // Login. Every step answers with its result (errors: wrong_code, wrong_password, rate_limited, ...) and, when it
+    // worked, with the next step (auth).
+    // Begins, or goes back to the phone number from any step.
+    Q_INVOKABLE qint64 authStart();
+    Q_INVOKABLE qint64 authPhone(const QString &phone);
+    Q_INVOKABLE qint64 authQr();
+    // The code from Telegram, an SMS, a call or an e-mail.
+    Q_INVOKABLE qint64 authCode(const QString &code);
+    Q_INVOKABLE qint64 authEmail(const QString &email);
+    Q_INVOKABLE qint64 authResend();
+    Q_INVOKABLE qint64 authPassword(const QString &password);
+    Q_INVOKABLE qint64 authRegister(const QString &firstName, const QString &lastName);
     Q_INVOKABLE qint64 logout();
-    Q_INVOKABLE qint64 requestDevices();
-    Q_INVOKABLE qint64 unlinkDevice(int deviceId);
-    Q_INVOKABLE void resetRegistration();
-    // what: contacts, groups, blocked, config
-    Q_INVOKABLE qint64 requestSync(const QString &what);
     // Fetch messages now (scheduler).
     Q_INVOKABLE void fetchNow();
 
-    // Messages
-    // mentions: [{start, length, aci}] of the "@Name" texts in body (UTF-16 offsets, as QString/JS indexes).
-    Q_INVOKABLE qint64 sendMessage(const QString &thread, const QString &body, const QVariantMap &quote = {},
+    // Messages; a message is its id within its thread.
+    // mentions: [{start, length, user}] of the "@Name" texts in body (UTF-16 offsets, as QString/JS indexes).
+    Q_INVOKABLE qint64 sendMessage(const QString &thread, const QString &body, qint64 replyTo = 0,
                                    const QStringList &attachments = {}, const QVariantList &mentions = {});
-    // A message sent later, at `at` (ms since epoch); kept on this device only (scheduledMessages()).
-    Q_INVOKABLE qint64 scheduleMessage(const QString &thread, qint64 at, const QString &body, const QVariantMap &quote = {},
-                                       const QStringList &attachments = {}, const QVariantList &mentions = {});
-    // Another text and (at > 0) time for a scheduled message.
-    Q_INVOKABLE qint64 updateScheduled(qint64 id, qint64 at, const QString &body, const QVariantList &mentions = {});
-    Q_INVOKABLE qint64 deleteScheduled(qint64 id);
-    Q_INVOKABLE qint64 sendScheduledNow(qint64 id);
-    // [{id, thread, at, body, mentions, quote, attachments: [{path, name, mime, voice_note}]}], earliest first.
-    Q_INVOKABLE QVariantList scheduledMessages(const QString &thread) const;
     // A recorded voice message (VoiceRecorder): the file as the message's only attachment, marked as voice message.
-    Q_INVOKABLE qint64 sendVoiceNote(const QString &thread, const QString &path, const QVariantMap &quote = {});
-    // A sticker of an installed pack (stickerPacks()).
-    Q_INVOKABLE qint64 sendSticker(const QString &thread, const QString &packId, int stickerId, const QVariantMap &quote = {});
-    // Installed sticker packs; the result data holds {packs: [{id, title, author, cover, stickers: [{id, emoji, file}]}]}.
-    Q_INVOKABLE qint64 requestStickerPacks();
-    // Installs the pack of a received sticker (attachment `index` of message `messageId`).
-    Q_INVOKABLE qint64 installStickerPack(qint64 messageId, int index);
-    Q_INVOKABLE qint64 createPoll(const QString &thread, const QString &question, const QStringList &options, bool multiple);
+    Q_INVOKABLE qint64 sendVoiceNote(const QString &thread, const QString &path, qint64 durationMs, qint64 replyTo = 0);
+    Q_INVOKABLE qint64 resendMessage(const QString &thread, qint64 id);
+    Q_INVOKABLE qint64 forwardMessages(const QString &thread, const QVariantList &ids, const QString &to);
+    // What may be done with a message; result data {can_edit, can_delete_me, can_delete_all, can_forward, can_reply,
+    // can_save, reactions: [emoji]}.
+    Q_INVOKABLE qint64 requestProperties(const QString &thread, qint64 id);
     // Our choice in a poll (option indexes; empty withdraws the vote).
-    Q_INVOKABLE qint64 votePoll(const QString &thread, const QString &targetAuthor, qint64 targetTs, const QVariantList &options);
-    Q_INVOKABLE qint64 endPoll(const QString &thread, qint64 targetTs);
-    // View-once media was looked at: it goes away here and on the other devices.
-    Q_INVOKABLE qint64 openViewOnce(qint64 messageId);
-    Q_INVOKABLE qint64 react(const QString &thread, const QString &targetAuthor, qint64 targetTs, const QString &emoji,
-                             bool remove = false);
-    Q_INVOKABLE qint64 editMessage(const QString &thread, qint64 targetTs, const QString &body, const QVariantList &mentions = {});
-    Q_INVOKABLE qint64 deleteMessage(const QString &thread, const QString &targetAuthor, qint64 targetTs,
-                                     bool forEveryone);
-    Q_INVOKABLE qint64 markRead(const QString &thread, qint64 upToTs);
+    Q_INVOKABLE qint64 votePoll(const QString &thread, qint64 id, const QVariantList &options);
+    Q_INVOKABLE qint64 react(const QString &thread, qint64 id, const QString &emoji, bool remove = false);
+    Q_INVOKABLE qint64 editMessage(const QString &thread, qint64 id, const QString &body, const QVariantList &mentions = {});
+    Q_INVOKABLE qint64 deleteMessages(const QString &thread, const QVariantList &ids, bool forEveryone);
+    Q_INVOKABLE qint64 markRead(const QString &thread, qint64 upToId);
     Q_INVOKABLE qint64 sendTyping(const QString &thread, bool started);
     Q_INVOKABLE qint64 setDraft(const QString &thread, const QString &text);
-    Q_INVOKABLE qint64 downloadAttachment(qint64 messageId, int index);
+    Q_INVOKABLE qint64 downloadAttachment(const QString &thread, qint64 id, int index, bool thumbnail = false);
+    Q_INVOKABLE qint64 cancelDownload(const QString &thread, qint64 id, int index);
+    // A voice message or round video was played.
+    Q_INVOKABLE qint64 markOpened(const QString &thread, qint64 id);
+    // Messages with a text, on the server and here, newest first; thread "" searches everywhere and finds public
+    // chats as well. Result data {messages: [message], threads: [thread], next}; next ("" at the end) as from continues.
+    Q_INVOKABLE qint64 search(const QString &text, const QString &thread = {}, const QString &from = {}, int limit = 50);
 
     // Threads
-    Q_INVOKABLE qint64 deleteThread(const QString &thread);
+    // Deletes the history (forEveryone: also for the other side), or leaves the group or channel.
+    Q_INVOKABLE qint64 deleteThread(const QString &thread, bool forEveryone = false);
+    Q_INVOKABLE qint64 joinThread(const QString &thread);
+    Q_INVOKABLE qint64 pinThread(const QString &thread, bool pinned);
+    Q_INVOKABLE qint64 markThreadUnread(const QString &thread, bool marked);
     Q_INVOKABLE qint64 archiveThread(const QString &thread, bool archived);
     // until: 0 = unmute, -1 = always, otherwise ms since epoch
     Q_INVOKABLE qint64 muteThread(const QString &thread, qint64 until);
-    Q_INVOKABLE qint64 setBlocked(const QString &thread, bool blocked);
-    // Disappearing messages: seconds, 0 = off (command thread_set_expiry).
-    Q_INVOKABLE qint64 setExpiry(const QString &thread, int seconds);
+    Q_INVOKABLE qint64 setBlocked(const QString &user, bool blocked);
+    // Loads members and description of a group or channel for group().
+    // Members come in steps of 200 from offset; result data {count, end}.
+    Q_INVOKABLE qint64 loadGroup(const QString &thread, int offset = 0);
+    // All a person shows of themself (bio, common groups), for contact().
+    Q_INVOKABLE qint64 loadUser(const QString &user);
+    // The chat with a person; result data {thread}.
+    Q_INVOKABLE qint64 chatWith(const QString &user);
 
-    // Groups
-    Q_INVOKABLE qint64 createGroup(const QString &title, const QStringList &members, const QString &avatar = {});
-    // changes: any of title, description, avatar ("" removes the avatar)
-    Q_INVOKABLE qint64 updateGroup(const QString &group, const QVariantMap &changes);
-    Q_INVOKABLE qint64 addGroupMembers(const QString &group, const QStringList &members);
-    Q_INVOKABLE qint64 removeGroupMember(const QString &group, const QString &member);
-    // newAdmin: ACI of the member who becomes admin when the last admin leaves.
-    Q_INVOKABLE qint64 leaveGroup(const QString &group, const QString &newAdmin = {});
-    // Lets someone in who asked to join through the invite link, or turns them down.
-    Q_INVOKABLE qint64 answerJoinRequest(const QString &group, const QString &member, bool approve);
-    // Invite links: what the group shows to link holders (result data of group_link_info), joining or asking to
-    // join, withdrawing the request.
-    Q_INVOKABLE qint64 groupLinkInfo(const QString &link);
-    Q_INVOKABLE qint64 joinGroup(const QString &link);
-    Q_INVOKABLE qint64 cancelJoinRequest(const QString &group);
-    // Whether text is a group invite link (https://signal.group/#… or sgnl://signal.group/#…).
-    Q_INVOKABLE bool isGroupLink(const QString &text) const;
-    // A link tapped in a message: group invite links open in Teleling, everything else in its application.
+    // Links
+    // Whether text is a link of Telegram (t.me, tg://).
+    Q_INVOKABLE bool isTelegramLink(const QString &text) const;
+    // A link tapped in a message: those of Telegram open here (linkRequested), everything else in its application.
     Q_INVOKABLE void openLink(const QString &url);
-    // The invite link waiting for the window (set by handleGroupLink), emptied by taking it.
-    Q_INVOKABLE QString takeGroupLink();
+    // Outside of Teleling.
+    Q_INVOKABLE void openExternally(const QString &url) const;
+    // Where a link of Telegram leads; result data {type, thread, id, title, member_count, url}: type "thread" (id 0 =
+    // the chat itself), "join" (an invitation: ask, then joinLink or joinThread) or "unsupported" (openExternally).
+    Q_INVOKABLE qint64 resolveLink(const QString &url);
+    // Accepts an invitation; result data {thread}.
+    Q_INVOKABLE qint64 joinLink(const QString &url);
+    // The link waiting for the window (set by handleLink), emptied by taking it.
+    Q_INVOKABLE QString takeLink();
 
     // Profile and contacts
-    // changes: any of given_name, family_name, about, avatar ("" removes the avatar)
+    // changes: any of first_name, last_name, bio, avatar ("" removes the avatar)
     Q_INVOKABLE qint64 setProfile(const QVariantMap &changes);
-    // phone number (any format, completed with the default calling code) or username; result data {aci, name}
+    // phone number (any format, completed with the default calling code) or username; result data {user, thread, name}
     Q_INVOKABLE qint64 lookupContact(const QString &phoneOrUsername);
-    Q_INVOKABLE qint64 setVerified(const QString &aci, bool verified);
-    // changes: any of read_receipts, typing_indicators, link_previews, calls_relay, calls_when_muted (bool),
-    // auto_download_max_bytes (number)
-    Q_INVOKABLE qint64 setOptions(const QVariantMap &changes);
-    // Solves the open send challenge with a "signalcaptcha://…" link or a bare token.
-    Q_INVOKABLE qint64 submitCaptcha(const QString &captcha);
 
     // Queries
     // Thread object with title and avatar resolved (see ContactDirectory) and "muted" (bool, now).
     Q_INVOKABLE QVariantMap thread(const QString &thread) const;
-    Q_INVOKABLE QVariantMap group(const QString &group) const;
-    Q_INVOKABLE QVariantMap identity(const QString &aci) const;
-    // {aci, name, number, username, avatar, about, about_emoji, blocked} as the core has it; empty when unknown.
-    Q_INVOKABLE QVariantMap contact(const QString &aci) const;
-    // {db_bytes, attachments_bytes, avatars_bytes}
+    Q_INVOKABLE QVariantMap group(const QString &thread) const;
+    // The contact object of the core; empty when unknown.
+    Q_INVOKABLE QVariantMap contact(const QString &user) const;
+    // {db_bytes, files_bytes}, empty when unknown
     Q_INVOKABLE QVariantMap storageUsage() const;
-    Q_INVOKABLE QString threadForContact(const QString &aci) const;
-    Q_INVOKABLE QString aciOfThread(const QString &thread) const;
-    // "You" for the own ACI, else contactName().
-    Q_INVOKABLE QString displayName(const QString &aci) const;
-    // Phone book name, then the core's name (unless only an ACI), number, user name, "Unknown".
-    Q_INVOKABLE QString contactName(const QString &aci, const QString &coreName = {}) const;
-    // Signal picture first, phone book photo as fallback; a local path or an image:// URL; empty for none.
-    Q_INVOKABLE QString contactAvatar(const QString &aci, const QString &coreAvatar = {}) const;
+    // Folder for recordings and pasted pictures, "" when unknown
+    Q_INVOKABLE QString outbox() const;
+    // The chat an author writes as ("chat:<thread>"), "" for a person.
+    Q_INVOKABLE QString threadOfAuthor(const QString &author) const;
+    // "You" for the own user, else contactName().
+    Q_INVOKABLE QString displayName(const QString &author) const;
+    // Phone book name, then the core's name, number, user name, "Unknown"; the title for a chat.
+    Q_INVOKABLE QString contactName(const QString &author, const QString &coreName = {}) const;
+    // Telegram picture first, phone book photo as fallback; a local path or an image:// URL; empty for none.
+    Q_INVOKABLE QString contactAvatar(const QString &author, const QString &coreAvatar = {}) const;
     Q_INVOKABLE QString phoneBookName(const QString &e164) const;
     // "image://teleling-phonebook/<e164>/<generation>" if the phone book has a photo for the number, else "".
     Q_INVOKABLE QString phoneBookPhoto(const QString &e164) const;
     // Thread object with title, avatar and "muted" resolved.
     QVariantMap resolveThread(QVariantMap thread) const;
     static bool isMuted(const QVariantMap &thread);
-    // Turns a MIME type the core sends instead of text (last_snippet, notify.body) into a readable label; with the
-    // kind and mentions of the message (last_kind, last_mentions) also polls, stickers, stories ... and names.
-    Q_INVOKABLE QString formatSnippet(const QString &snippet, const QString &kind = {}, const QVariantList &mentions = {}) const;
-    // A message text with "@Name" for its mentions: {text, mentions, styles} (see MessageText::displayText).
-    Q_INVOKABLE QVariantMap displayText(const QString &body, const QVariantList &mentions, const QVariantList &styles = {}) const;
-    // The name a mention shows: the own profile name for ourselves, else contactName().
-    Q_INVOKABLE QString mentionName(const QString &aci) const;
+    // One line for a message in the chat list, notifications and replies: its text, or what it is (kind: last_kind of
+    // a thread, see MessageText).
+    Q_INVOKABLE QString formatSnippet(const QString &text, const QString &kind = {}) const;
+    // A system message (code or code:argument) as a sentence; self: our own doing, else actor's.
+    Q_INVOKABLE QString systemText(const QString &body, bool self, const QString &actor) const;
     Q_INVOKABLE QStringList typingNames(const QString &thread) const;
 
     // Helpers
+    // Stable color for a thread, user or author id.
     Q_INVOKABLE QColor avatarColor(const QString &key) const;
     Q_INVOKABLE QString formatListTime(qint64 ms) const;
     Q_INVOKABLE QString formatTime(qint64 ms) const;
@@ -316,10 +265,13 @@ public:
     Q_INVOKABLE QString formatDateTime(qint64 ms) const;
     Q_INVOKABLE QString formatSize(qint64 bytes) const;
     Q_INVOKABLE QString formatMuteUntil(qint64 until) const;
-    // "1 week", "8 hours", ...; "Off" for 0.
-    Q_INVOKABLE QString formatExpiry(int seconds) const;
-    // Choices for the timer [{seconds, text}], as in Signal.
-    Q_INVOKABLE QVariantList expiryChoices() const;
+    // Line below the name of a person: "online", "last seen today at 12:30"; "" when unknown.
+    // person: a thread or contact object (online, last_seen, last_seen_kind)
+    Q_INVOKABLE QString formatLastSeen(const QVariantMap &person) const;
+    // "5 minutes", "2 hours" (rounded up)
+    Q_INVOKABLE QString formatSpan(qint64 seconds) const;
+    // "12K" for large counts (views, members)
+    Q_INVOKABLE QString formatCount(qint64 count) const;
     Q_INVOKABLE QString formatPhone(const QString &e164) const;
     // [{name, code ("+49"), iso ("DE")}], sorted by name; the entry for the system locale comes first.
     Q_INVOKABLE QVariantList countryCodes() const;
@@ -339,34 +291,24 @@ public Q_SLOTS:
     void openThread(const QString &thread);
     // Opens the thread (if needed) and puts the cursor into its message field, e.g. for "Reply" in a notification.
     void focusComposer(const QString &thread);
-    // Accepts "signalcaptcha://<token>" (from a URL handler) or a bare token. With an open send challenge on a
-    // registered account it is submitted there (submit_captcha), otherwise it fills the registration captcha.
-    void handleCaptchaUrl(const QString &url);
-    // A group invite link from outside (browser, other apps) or from a message: kept for the window, which shows
-    // the group and offers to join (groupLinkRequested).
-    void handleGroupLink(const QString &url);
-    // Reloads account state, profile, options, counters and the sync state from the core.
+    // A link of Telegram from outside (browser, other apps) or from a message: kept for the window (linkRequested).
+    void handleLink(const QString &url);
+    // Reloads account state, login step, profile and counters from the core.
     void refresh();
 
 Q_SIGNALS:
     void coreStateChanged();
     void accountChanged();
     void accountErrorChanged();
-    void provisioningUrlChanged();
-    void linkErrorChanged();
-    void registrationChanged();
-    void captchaTokenChanged();
+    void authChanged();
     void connectionChanged();
     void syncStatusChanged();
-    void initialSyncChanged();
     void busyChanged();
     void unreadTotalChanged();
     void profileChanged();
     void settingsChanged();
     void activeThreadChanged();
     void windowActiveChanged();
-    void optionsChanged();
-    void sendCaptchaChanged();
     void uiSettingsLocationChanged();
     void contactsChanged();
     // Phone book attached, enabled/disabled or its contents changed: names and pictures may differ.
@@ -375,21 +317,15 @@ Q_SIGNALS:
     void retryStartRequested();
     void dataResetRequested();
     void fetchRequested();
-    // A send challenge was solved (ok) or rejected (error); the dialog closes or shows the error.
-    void captchaSubmitted(bool ok, const QString &error);
-
     void commandFinished(qint64 id, bool ok, const QString &error, const QVariantMap &data);
     void commandFailed(qint64 id, const QString &cmd, const QString &error, const QString &text);
     void openThreadRequested(const QString &thread);
-    // A group invite link waits (takeGroupLink).
-    void groupLinkRequested();
+    // A link of Telegram waits (takeLink).
+    void linkRequested();
     void composerFocusRequested(const QString &thread);
     // Core event "error" (scope "account", "send", ...).
     void errorOccurred(const QString &scope, const QString &message);
-    void identityChanged(const QString &aci);
     void typingChanged(const QString &thread);
-    // The scheduled messages of the thread changed (scheduledMessages()).
-    void scheduledChanged(const QString &thread);
 
     // Raw core events for the models.
     void coreEvent(const QString &type, const QJsonObject &payload);
@@ -400,16 +336,13 @@ private:
     void onResult(const QJsonObject &result);
     void applyAccount(const QJsonObject &o);
     void applyProfile(const QJsonObject &o);
-    void applySyncEntry(const QString &what, const QVariantMap &entry);
-    void setProvisioningUrl(const QString &url);
-    void setLinkError(const QString &error);
+    void applyAuth(const QJsonObject &o);
     void expireTyping();
     void watchMute(const QJsonObject &thread);
     void onMuteTimer();
 
     QPointer<CoreBackend> m_core;
     QPointer<ContactDirectory> m_contacts;
-    CallSession *m_call = nullptr;
     QPointer<QObject> m_settings;
     // The app reports "starting" while it brings the core up; a backend given ready (demo session, tests) runs.
     QString m_coreState = QStringLiteral("running");
@@ -417,17 +350,10 @@ private:
     QString m_coreErrorDetail;
     QString m_accountState = QStringLiteral("unregistered");
     QString m_number;
-    QString m_aci;
-    bool m_primary = false;
-    int m_deviceId = 0;
+    QString m_user;
+    QString m_accountReason;
     QString m_accountError;
-    QString m_provisioningUrl;
-    QString m_linkError;
-    QString m_registrationStep;
-    QString m_registrationMessage;
-    QVariantMap m_registrationInfo;
-    qint64 m_voiceAvailableAt = 0;
-    QString m_captchaToken;
+    QVariantMap m_auth;
     QString m_connectionState = QStringLiteral("offline");
     QString m_connectionError;
     QString m_syncState = QStringLiteral("idle");
@@ -435,21 +361,15 @@ private:
     qint64 m_lastSync = 0;
     qint64 m_nextSync = 0;
     qint64 m_retryAt = 0;
-    QVariantMap m_initialSync;
     int m_unreadTotal = 0;
     QVariantMap m_profile;
-    QVariantMap m_options;
-    QString m_sendCaptchaToken;
-    QString m_groupLink;
-    qint64 m_captchaCommand = -1;
+    QString m_link;
     QUrl m_uiSettingsLocation;
     QString m_activeThread;
     bool m_windowActive = false;
     // Commands sent from here, and those whose failure the page shows itself.
     QHash<qint64, QString> m_own;
     QSet<qint64> m_claimed;
-    // A registration event arrived since the last register_primary/confirm_code was sent.
-    bool m_registrationAnswered = false;
     // thread -> author -> expiry
     QHash<QString, QHash<QString, QDateTime>> m_typing;
     QTimer *m_typingTimer = nullptr;

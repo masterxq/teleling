@@ -5,7 +5,6 @@
 #include "bridge/CoreBackend.h"
 
 #include <QHash>
-#include <QJsonArray>
 #include <QJsonObject>
 
 #include <KLocalizedString>
@@ -21,6 +20,14 @@ MessageSearchModel::MessageSearchModel(QObject *parent)
         connect(api, &TelelingApi::coreEvent, this, [this](const QString &type, const QJsonObject &) {
             if (!m_rows.isEmpty() && (type == QLatin1String("message_removed") || type == QLatin1String("thread_removed")))
                 m_delay.start();
+        });
+        connect(api, &TelelingApi::commandFinished, this, [this](qint64 id, bool ok, const QString &, const QVariantMap &data) {
+            if (id != m_searchId || id <= 0)
+                return;
+            m_searchId = 0;
+            // Nothing found, nothing left: the list says so. Without a connection the chats in memory are still searched.
+            onResult(ok ? data : QVariantMap());
+            Q_EMIT searchingChanged();
         });
         connect(api, &TelelingApi::contactsChanged, this, [this] {
             if (!m_rows.isEmpty())
@@ -61,18 +68,22 @@ QVariant MessageSearchModel::data(const QModelIndex &index, int role) const
     case SnippetRole:
         return r.value(QStringLiteral("snippet"));
     case UnreadRole:
+    case UnreadMentionsRole:
         return 0;
+    case JoinedRole:
+        return true;
     case MutedRole:
     case BlockedRole:
-    case LeftRole:
+    case PinnedRole:
+    case MarkedUnreadRole:
+    case VerifiedRole:
+    case OnlineRole:
         return false;
     case DraftRole:
     case LastStatusRole:
         return QString();
     case TypingRole:
         return QStringList();
-    case LastCallRole:
-        return QVariant();
     }
     return {};
 }
@@ -86,7 +97,9 @@ QHash<int, QByteArray> MessageSearchModel::roleNames() const
         {AuthorNameRole, "lastAuthor"}, {TimestampRole, "ts"},      {TimeTextRole, "timeText"},
         {SnippetRole, "lastSnippet"}, {UnreadRole, "unread"},       {MutedRole, "muted"},
         {DraftRole, "draft"},         {TypingRole, "typing"},       {BlockedRole, "blocked"},
-        {LeftRole, "hasLeft"},        {LastStatusRole, "lastStatus"}, {LastCallRole, "lastCall"},
+        {JoinedRole, "joined"},       {LastStatusRole, "lastStatus"}, {PinnedRole, "pinned"},
+        {UnreadMentionsRole, "unreadMentions"}, {MarkedUnreadRole, "markedUnread"}, {VerifiedRole, "verified"},
+        {OnlineRole, "online"},
     };
 }
 
@@ -118,56 +131,104 @@ QString MessageSearchModel::excerpt(const QString &text, const QString &needle)
 void MessageSearchModel::reload()
 {
     m_delay.stop();
-    beginResetModel();
-    m_rows.clear();
+    const bool wasSearching = m_searchId > 0;
+    m_searchId = 0; // an answer still on its way belongs to an older text
+    m_next.clear();
+    if (m_filter.trimmed().size() >= MinLength) {
+        // The hits of the text before stay until the new ones are there.
+        m_append = false;
+        send({});
+        return;
+    }
+    if (!m_rows.isEmpty() || !m_threads.isEmpty()) {
+        beginResetModel();
+        m_rows.clear();
+        m_threads.clear();
+        endResetModel();
+        Q_EMIT countChanged();
+    }
+    if (wasSearching)
+        Q_EMIT searchingChanged();
+}
+
+void MessageSearchModel::send(const QString &from)
+{
+    auto *api = TelelingApi::instance();
+    if (!api)
+        return;
+    m_searchId = api->search(m_filter.trimmed(), {}, from, PageSize);
+    // Typing goes on: a failed search is no message to the user, the list stays empty.
+    api->claim(m_searchId);
+    Q_EMIT searchingChanged();
+}
+
+bool MessageSearchModel::canFetchMore(const QModelIndex &parent) const
+{
+    return !parent.isValid() && !m_next.isEmpty() && m_searchId <= 0;
+}
+
+void MessageSearchModel::fetchMore(const QModelIndex &parent)
+{
+    if (!canFetchMore(parent))
+        return;
+    m_append = true;
+    send(m_next);
+}
+
+void MessageSearchModel::onResult(const QVariantMap &data)
+{
     auto *api = TelelingApi::instance();
     const QString needle = m_filter.trimmed();
-    if (api && api->core() && needle.size() >= MinLength) {
-        const QJsonArray hits = api->core()
-                                    ->query({{QStringLiteral("q"), QStringLiteral("search")},
-                                             {QStringLiteral("text"), needle},
-                                             {QStringLiteral("limit"), Limit}})
-                                    .toArray();
-        QHash<QString, QVariantMap> threads;
-        for (const auto &v : hits) {
-            const QJsonObject m = v.toObject();
-            const QString threadId = m.value(QStringLiteral("thread")).toString();
-            auto t = threads.find(threadId);
-            if (t == threads.end())
-                t = threads.insert(threadId, api->thread(threadId));
-            // The text as shown in the chat (names for mentions); a hit may also be in a caption or file name.
-            QString text = api->displayText(m.value(QStringLiteral("body")).toString(), m.value(QStringLiteral("mentions")).toArray().toVariantList())
-                               .value(QStringLiteral("text"))
-                               .toString();
-            if (!text.contains(needle, Qt::CaseInsensitive)) {
-                for (const auto &a : m.value(QStringLiteral("attachments")).toArray()) {
-                    for (const auto *key : {"caption", "name"}) {
-                        const QString s = a.toObject().value(QLatin1String(key)).toString();
-                        if (s.contains(needle, Qt::CaseInsensitive)) {
-                            text = s;
-                            break;
-                        }
-                    }
-                }
-            }
-            const QString author = m.value(QStringLiteral("author")).toString();
-            const QString authorName = m.value(QStringLiteral("outgoing")).toBool()
-                ? i18nc("author of the last message in the chat list is the user", "You")
-                : api->contactName(author, m.value(QStringLiteral("author_name")).toString());
-            m_rows.append(QVariantMap{
-                {QStringLiteral("id"), m.value(QStringLiteral("id")).toVariant()},
-                {QStringLiteral("thread"), threadId},
-                {QStringLiteral("kind"), t->value(QStringLiteral("kind"))},
-                {QStringLiteral("title"), t->value(QStringLiteral("title"))},
-                {QStringLiteral("avatar"), t->value(QStringLiteral("avatar"))},
-                {QStringLiteral("author"), author},
-                {QStringLiteral("author_name"), authorName},
-                {QStringLiteral("ts"), m.value(QStringLiteral("ts")).toVariant()},
-                {QStringLiteral("snippet"), excerpt(text, needle)},
-            });
+    QList<QVariantMap> rows;
+    QHash<QString, QVariantMap> threads;
+    for (const auto &v : data.value(QStringLiteral("messages")).toList()) {
+        const QVariantMap m = v.toMap();
+        const QString threadId = m.value(QStringLiteral("thread")).toString();
+        auto t = threads.find(threadId);
+        if (t == threads.end())
+            t = threads.insert(threadId, api->thread(threadId));
+        // A hit may also be in a file name.
+        QString text = m.value(QStringLiteral("body")).toString();
+        QString kind = m.value(QStringLiteral("kind")).toString();
+        const QVariantList attachments = m.value(QStringLiteral("attachments")).toList();
+        for (const auto &a : attachments) {
+            const QString name = a.toMap().value(QStringLiteral("name")).toString();
+            if (!text.contains(needle, Qt::CaseInsensitive) && name.contains(needle, Qt::CaseInsensitive))
+                text = name;
         }
+        if (text.isEmpty() && !attachments.isEmpty())
+            kind = attachments.first().toMap().value(QStringLiteral("kind")).toString();
+        const QString author = m.value(QStringLiteral("author")).toString();
+        const QString authorName = m.value(QStringLiteral("outgoing")).toBool()
+            ? i18nc("author of the last message in the chat list is the user", "You")
+            : api->contactName(author, m.value(QStringLiteral("author_name")).toString());
+        rows.append(QVariantMap{
+            {QStringLiteral("id"), m.value(QStringLiteral("id"))},
+            {QStringLiteral("thread"), threadId},
+            {QStringLiteral("kind"), t->value(QStringLiteral("kind"))},
+            {QStringLiteral("title"), t->value(QStringLiteral("title"))},
+            {QStringLiteral("avatar"), t->value(QStringLiteral("avatar"))},
+            {QStringLiteral("author"), author},
+            {QStringLiteral("author_name"), authorName},
+            {QStringLiteral("ts"), m.value(QStringLiteral("ts"))},
+            {QStringLiteral("snippet"), text.isEmpty() ? api->formatSnippet({}, kind) : excerpt(text, needle)},
+        });
     }
-    endResetModel();
+    m_next = data.value(QStringLiteral("next")).toString();
+    if (m_append) {
+        if (!rows.isEmpty()) {
+            beginInsertRows({}, int(m_rows.size()), int(m_rows.size() + rows.size()) - 1);
+            m_rows += rows;
+            endInsertRows();
+        }
+    } else {
+        beginResetModel();
+        m_rows = rows;
+        m_threads.clear();
+        for (const auto &t : data.value(QStringLiteral("threads")).toList())
+            m_threads.append(api->resolveThread(t.toMap()));
+        endResetModel();
+    }
     Q_EMIT countChanged();
 }
 

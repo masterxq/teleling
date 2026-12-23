@@ -6,7 +6,6 @@
 #include "platform/ContactDirectory.h"
 #include "platform/PhoneNumbers.h"
 
-
 #include <algorithm>
 
 ContactModel::ContactModel(QObject *parent)
@@ -35,13 +34,13 @@ QVariant ContactModel::data(const QModelIndex &index, int role) const
     if (!index.isValid() || index.row() >= m_rows.size())
         return {};
     const auto &c = m_rows.at(index.row());
-    const QString aci = c.value(QStringLiteral("aci")).toString();
+    const QString user = c.value(QStringLiteral("user")).toString();
     const bool phoneBook = c.value(QStringLiteral("kind")).toString() == QLatin1String("phonebook");
     switch (role) {
     case KindRole:
-        return phoneBook ? QStringLiteral("phonebook") : QStringLiteral("signal");
-    case AciRole:
-        return aci;
+        return phoneBook ? QStringLiteral("phonebook") : QStringLiteral("contact");
+    case UserRole:
+        return user;
     case NameRole:
         return c.value(QStringLiteral("name"));
     case NumberRole:
@@ -52,14 +51,11 @@ QVariant ContactModel::data(const QModelIndex &index, int role) const
         return c.value(QStringLiteral("avatar")).toString();
     case BlockedRole:
         return c.value(QStringLiteral("blocked")).toBool();
-    case SelectedRole:
-        return m_selected.contains(aci);
     case ColorRole:
-        // Same key as the contact's thread, so list and chat avatars match.
+        // A chat with a person has the person's id: list and chat avatars match.
         if (!TelelingApi::instance())
             return QColor();
-        return TelelingApi::instance()->avatarColor(phoneBook ? QString(QStringLiteral("p:") + c.value(QStringLiteral("number")).toString())
-                                                           : QString(QStringLiteral("c:") + aci));
+        return TelelingApi::instance()->avatarColor(phoneBook ? QStringLiteral("p:") + c.value(QStringLiteral("number")).toString() : user);
     case SectionRole: {
         const QString name = c.value(QStringLiteral("name")).toString();
         const QString letter = name.isEmpty() || !name.at(0).isLetter() ? QStringLiteral("#") : name.left(1).toUpper();
@@ -69,8 +65,8 @@ QVariant ContactModel::data(const QModelIndex &index, int role) const
         const QString number = c.value(QStringLiteral("number")).toString();
         if (!number.isEmpty())
             return TelelingApi::instance() ? TelelingApi::instance()->formatPhone(number) : number;
-        const QString user = c.value(QStringLiteral("username")).toString();
-        return user.isEmpty() ? QString() : QStringLiteral("@") + user;
+        const QString username = c.value(QStringLiteral("username")).toString();
+        return username.isEmpty() ? QString() : QStringLiteral("@") + username;
     }
     }
     return {};
@@ -79,9 +75,9 @@ QVariant ContactModel::data(const QModelIndex &index, int role) const
 QHash<int, QByteArray> ContactModel::roleNames() const
 {
     return {
-        {AciRole, "aci"},         {NameRole, "name"},       {NumberRole, "number"},
+        {UserRole, "user"},        {NameRole, "name"},       {NumberRole, "number"},
         {UsernameRole, "username"}, {AvatarRole, "avatar"}, {BlockedRole, "blocked"},
-        {SelectedRole, "selected"}, {ColorRole, "avatarColor"}, {SectionRole, "section"},
+        {ColorRole, "avatarColor"}, {SectionRole, "section"},
         {SubtitleRole, "subtitle"}, {KindRole, "kind"},
     };
 }
@@ -104,44 +100,33 @@ void ContactModel::setExcluded(const QStringList &list)
     reload();
 }
 
-QStringList ContactModel::selected() const
-{
-    return m_selectionOrder;
-}
-
 void ContactModel::reload()
 {
     beginResetModel();
     m_rows.clear();
-    int hidden = 0;
     auto *api = TelelingApi::instance();
     ContactDirectory *dir = api ? api->contacts() : nullptr;
     if (dir) {
         // Filtered here rather than by the core: the shown name may come from the phone book.
-        const QString self = api->aci();
+        const QString self = api->user();
         const QString filter = m_filter.trimmed();
         for (const ContactDirectory::Contact &c : dir->contacts()) {
-            if (c.aci == self || m_excluded.contains(c.aci))
+            if (c.user == self || m_excluded.contains(c.user))
                 continue;
             if (!m_includeBlocked && c.blocked)
                 continue;
-            // Nothing to recognise the person by (only the ACI is known): not offered for new chats.
-            if ((c.name.isEmpty() || ContactDirectory::looksLikeUuid(c.name)) && c.number.isEmpty() && c.username.isEmpty()) {
-                ++hidden;
-                continue;
-            }
-            const QString name = dir->displayName(c.aci, c.name);
+            const QString name = dir->displayName(c.user, c.name);
             if (!filter.isEmpty()) {
                 const bool hit = name.contains(filter, Qt::CaseInsensitive) || c.name.contains(filter, Qt::CaseInsensitive)
                     || c.username.contains(filter, Qt::CaseInsensitive) || PhoneNumbers::matchesDigits(c.number, filter);
                 if (!hit)
                     continue;
             }
-            m_rows.append(QVariantMap{{QStringLiteral("aci"), c.aci},
+            m_rows.append(QVariantMap{{QStringLiteral("user"), c.user},
                                       {QStringLiteral("name"), name},
                                       {QStringLiteral("number"), c.number},
                                       {QStringLiteral("username"), c.username},
-                                      {QStringLiteral("avatar"), dir->avatar(c.aci, c.avatar)},
+                                      {QStringLiteral("avatar"), dir->avatar(c.user, c.avatar)},
                                       {QStringLiteral("blocked"), c.blocked}});
         }
         std::sort(m_rows.begin(), m_rows.end(), [](const auto &a, const auto &b) {
@@ -159,34 +144,6 @@ void ContactModel::reload()
     }
     endResetModel();
     Q_EMIT countChanged();
-    if (hidden != m_hiddenCount) {
-        m_hiddenCount = hidden;
-        Q_EMIT hiddenCountChanged();
-    }
-}
-
-void ContactModel::toggleSelected(const QString &aci)
-{
-    if (m_selected.remove(aci))
-        m_selectionOrder.removeAll(aci);
-    else {
-        m_selected.insert(aci);
-        m_selectionOrder.append(aci);
-    }
-    for (int i = 0; i < m_rows.size(); ++i) {
-        if (m_rows.at(i).value(QStringLiteral("aci")).toString() == aci)
-            Q_EMIT dataChanged(index(i), index(i), {SelectedRole});
-    }
-    Q_EMIT selectedChanged();
-}
-
-void ContactModel::clearSelection()
-{
-    m_selected.clear();
-    m_selectionOrder.clear();
-    if (!m_rows.isEmpty())
-        Q_EMIT dataChanged(index(0), index(int(m_rows.size()) - 1), {SelectedRole});
-    Q_EMIT selectedChanged();
 }
 
 QString ContactModel::firstPhoneBookSection() const

@@ -6,7 +6,7 @@
 #include <QSet>
 #include <QVariantMap>
 
-// Phone book entries (one row per number) for "New chat". Numbers that already belong to a Signal contact are
+// Phone book entries (one row per number) for "New chat". Numbers that already belong to a contact on Telegram are
 // left out by default; those appear in the contact list under their phone book name. Empty unless a phone book
 // is attached to the Teleling singleton and enabled.
 class PhoneBookModel : public QAbstractListModel, public QQmlParserStatus
@@ -14,7 +14,7 @@ class PhoneBookModel : public QAbstractListModel, public QQmlParserStatus
     Q_OBJECT
     Q_INTERFACES(QQmlParserStatus)
     Q_PROPERTY(QString filterText READ filterText WRITE setFilterText NOTIFY filterTextChanged)
-    Q_PROPERTY(bool excludeSignalContacts READ excludeSignalContacts WRITE setExcludeSignalContacts NOTIFY excludeSignalContactsChanged)
+    Q_PROPERTY(bool excludeKnownContacts READ excludeKnownContacts WRITE setExcludeKnownContacts NOTIFY excludeKnownContactsChanged)
     Q_PROPERTY(int count READ count NOTIFY countChanged)
     Q_PROPERTY(bool active READ active NOTIFY activeChanged)
 
@@ -39,8 +39,8 @@ public:
 
     QString filterText() const { return m_filter; }
     void setFilterText(const QString &text);
-    bool excludeSignalContacts() const { return m_excludeSignal; }
-    void setExcludeSignalContacts(bool exclude);
+    bool excludeKnownContacts() const { return m_excludeKnown; }
+    void setExcludeKnownContacts(bool exclude);
     int count() const { return int(m_rows.size()); }
     bool active() const { return m_active; }
 
@@ -50,7 +50,7 @@ public:
 
 Q_SIGNALS:
     void filterTextChanged();
-    void excludeSignalContactsChanged();
+    void excludeKnownContactsChanged();
     void countChanged();
     void activeChanged();
 
@@ -58,7 +58,7 @@ private:
 
     QList<QVariantMap> m_rows;
     QString m_filter;
-    bool m_excludeSignal = true;
+    bool m_excludeKnown = true;
     bool m_active = false;
     bool m_complete = true;
 };

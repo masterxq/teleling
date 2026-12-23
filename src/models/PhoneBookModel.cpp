@@ -75,12 +75,12 @@ void PhoneBookModel::setFilterText(const QString &text)
     reload();
 }
 
-void PhoneBookModel::setExcludeSignalContacts(bool exclude)
+void PhoneBookModel::setExcludeKnownContacts(bool exclude)
 {
-    if (exclude == m_excludeSignal)
+    if (exclude == m_excludeKnown)
         return;
-    m_excludeSignal = exclude;
-    Q_EMIT excludeSignalContactsChanged();
+    m_excludeKnown = exclude;
+    Q_EMIT excludeKnownContactsChanged();
     reload();
 }
 
@@ -91,7 +91,7 @@ void PhoneBookModel::reload()
     beginResetModel();
     auto *api = TelelingApi::instance();
     const bool active = api && api->phoneBookActive();
-    m_rows = active ? api->contacts()->phoneBookEntries(m_filter, m_excludeSignal) : QList<QVariantMap>();
+    m_rows = active ? api->contacts()->phoneBookEntries(m_filter, m_excludeKnown) : QList<QVariantMap>();
     endResetModel();
     Q_EMIT countChanged();
     if (active != m_active) {

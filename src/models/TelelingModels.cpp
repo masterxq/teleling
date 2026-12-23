@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "TelelingModels.h"
 
-#include "CallLogModel.h"
-#include "CallParticipantModel.h"
-#include "CallSession.h"
 #include "ContactModel.h"
 #include "GroupMemberModel.h"
 #include "MessageModel.h"
@@ -42,9 +39,6 @@ TelelingApi *initialize(CoreBackend *core, ContactDirectory *contacts)
         qmlRegisterType<PhoneBookModel>(uri, 1, 0, "PhoneBookModel");
         qmlRegisterType<NavigationTiming>(uri, 1, 0, "NavigationTiming");
         qmlRegisterType<VoiceRecorder>(uri, 1, 0, "VoiceRecorder");
-        qmlRegisterType<CallLogModel>(uri, 1, 0, "CallLogModel");
-        qmlRegisterUncreatableType<CallSession>(uri, 1, 0, "CallSession", QStringLiteral("Teleling.call is the only one"));
-        qmlRegisterUncreatableType<CallParticipantModel>(uri, 1, 0, "CallParticipantModel", QStringLiteral("Teleling.call.participants"));
         TouchInput::install();
     }
     return instance;

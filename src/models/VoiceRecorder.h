@@ -10,9 +10,9 @@ class QMediaCaptureSession;
 class QMediaRecorder;
 class QTimer;
 
-// Records a voice message from the microphone into a file the way Signal-Android does (AAC-LC in an ADTS stream,
-// 44.1 kHz, mono; MIME type audio/aac), which every Signal client plays. The file goes into "voice" below the core's
-// attachments directory: the message keeps pointing at it, and the core removes it with the message.
+// Records a voice message from the microphone into a file as Telegram expects it (Opus in an Ogg stream, 48 kHz, mono;
+// MIME type audio/ogg): other formats arrive as a music file. The file goes into the core's outbox directory; the core
+// removes it when the message is sent.
 //
 // start() begins at once (no words lost while a finger is held down); finish() ends the recording and reports the
 // file with finished(), unless it is shorter than MinimumMs; cancel() throws it away. A recorder that goes away

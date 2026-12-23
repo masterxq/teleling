@@ -2,9 +2,10 @@
 #include "GroupMemberModel.h"
 
 #include "TelelingApi.h"
-#include "bridge/CoreBackend.h"
 
 #include <KLocalizedString>
+
+#include <QHash>
 
 #include <algorithm>
 
@@ -13,6 +14,15 @@ GroupMemberModel::GroupMemberModel(QObject *parent)
 {
     if (auto *api = TelelingApi::instance()) {
         connect(api, &TelelingApi::coreEvent, this, &GroupMemberModel::onEvent);
+        connect(api, &TelelingApi::commandFinished, this, [this](qint64 id, bool ok, const QString &, const QVariantMap &data) {
+            if (id <= 0 || id != m_loadId)
+                return;
+            m_loadId = 0;
+            // After an error the list ends here; opening the page again tries anew.
+            m_end = !ok || data.value(QStringLiteral("end")).toBool();
+            reload();
+            Q_EMIT loadingChanged();
+        });
         // Names and pictures only: the rows stay.
         connect(api, &TelelingApi::contactsChanged, this, [this] {
             if (!m_rows.isEmpty())
@@ -26,45 +36,52 @@ int GroupMemberModel::rowCount(const QModelIndex &parent) const
     return parent.isValid() ? 0 : int(m_rows.size());
 }
 
+int GroupMemberModel::memberCount() const
+{
+    return qMax(m_info.value(QStringLiteral("member_count")).toInt(), int(m_rows.size()));
+}
+
 QVariant GroupMemberModel::data(const QModelIndex &index, int role) const
 {
     if (!index.isValid() || index.row() >= m_rows.size())
         return {};
     const auto &m = m_rows.at(index.row());
     auto *api = TelelingApi::instance();
-    const QString aci = m.value(QStringLiteral("aci")).toString();
-    const bool isSelf = api && aci == api->aci();
+    const QString user = m.value(QStringLiteral("user")).toString();
+    const QString memberRole = m.value(QStringLiteral("role")).toString();
+    const bool isSelf = api && user == api->user();
     switch (role) {
-    case AciRole:
-        return aci;
+    case UserRole:
+        return user;
     case NameRole:
         if (isSelf)
             return i18nc("the user themself in a member list", "You");
-        return api ? api->contactName(aci, m.value(QStringLiteral("name")).toString()) : m.value(QStringLiteral("name"));
+        return api ? api->contactName(user, m.value(QStringLiteral("name")).toString()) : m.value(QStringLiteral("name")).toString();
     case RoleRole:
-        return m.value(QStringLiteral("role"));
-    case IsAdminRole:
-        return m.value(QStringLiteral("role")).toString() == QLatin1String("admin");
-    case PendingRole:
-        return m.value(QStringLiteral("pending")).toBool();
-    case RequestingRole:
-        return m.value(QStringLiteral("requesting")).toBool();
+        return memberRole;
+    case RoleTextRole: {
+        // Groups may give admins and members a title of their own.
+        const QString tag = m.value(QStringLiteral("tag")).toString();
+        if (!tag.isEmpty())
+            return tag;
+        if (memberRole == QLatin1String("owner"))
+            return i18nc("role in a group", "Owner");
+        if (memberRole == QLatin1String("admin"))
+            return i18nc("role in a group", "Admin");
+        return QString();
+    }
     case AvatarRole:
         if (isSelf)
-            return api->profile().value(QStringLiteral("avatar"));
-        return api ? api->contactAvatar(aci) : QVariant();
+            return api->profile().value(QStringLiteral("avatar")).toString();
+        return api ? api->contactAvatar(user, m.value(QStringLiteral("avatar")).toString()) : QString();
     case IsSelfRole:
         return isSelf;
     case ColorRole:
-        return api ? api->avatarColor(QStringLiteral("c:") + aci) : QColor();
-    case SubtitleRole: {
-        if (m.value(QStringLiteral("pending")).toBool())
-            return i18n("Invited");
-        if (m.value(QStringLiteral("requesting")).toBool())
-            return i18n("Asks to join");
-        const QString number = api ? api->contact(aci).value(QStringLiteral("number")).toString() : QString();
-        return number.isEmpty() ? QString() : api->formatPhone(number);
-    }
+        return api ? api->avatarColor(user) : QColor();
+    case SubtitleRole:
+        if (m.value(QStringLiteral("online")).toBool())
+            return i18nc("person", "online");
+        return QString();
     }
     return {};
 }
@@ -72,10 +89,9 @@ QVariant GroupMemberModel::data(const QModelIndex &index, int role) const
 QHash<int, QByteArray> GroupMemberModel::roleNames() const
 {
     return {
-        {AciRole, "aci"},         {NameRole, "name"},     {RoleRole, "role"},
-        {IsAdminRole, "isAdmin"}, {PendingRole, "pending"}, {AvatarRole, "avatar"},
-        {IsSelfRole, "isSelf"},   {ColorRole, "avatarColor"}, {SubtitleRole, "subtitle"},
-        {RequestingRole, "requesting"},
+        {UserRole, "user"},         {NameRole, "name"},     {RoleRole, "role"},
+        {RoleTextRole, "roleText"}, {AvatarRole, "avatar"}, {IsSelfRole, "isSelf"},
+        {ColorRole, "avatarColor"}, {SubtitleRole, "subtitle"},
     };
 }
 
@@ -84,73 +100,73 @@ void GroupMemberModel::setGroup(const QString &group)
     if (group == m_group)
         return;
     m_group = group;
+    m_end = false;
+    m_loadId = 0;
     Q_EMIT groupChanged();
     reload();
+    // What the core had shows at once; the server's answer follows as group_updated.
+    if (!m_group.isEmpty())
+        request(0);
 }
 
-QStringList GroupMemberModel::memberAcis() const
+void GroupMemberModel::request(int offset)
 {
-    QStringList out;
-    for (const auto &m : m_rows)
-        out << m.value(QStringLiteral("aci")).toString();
-    return out;
+    auto *api = TelelingApi::instance();
+    if (!api)
+        return;
+    m_loadId = api->loadGroup(m_group, offset);
+    Q_EMIT loadingChanged();
 }
 
-QVariantMap GroupMemberModel::member(const QString &aci) const
+void GroupMemberModel::loadMore()
 {
-    for (int row = 0; row < m_rows.size(); ++row) {
-        if (m_rows.at(row).value(QStringLiteral("aci")).toString() != aci)
-            continue;
-        QVariantMap out;
-        const auto roles = roleNames();
-        for (auto it = roles.cbegin(); it != roles.cend(); ++it)
-            out.insert(QString::fromLatin1(it.value()), data(index(row), it.key()));
-        return out;
-    }
-    return {};
+    if (!m_group.isEmpty() && m_loadId <= 0 && hasMore())
+        request(int(m_rows.size()));
 }
 
 void GroupMemberModel::reload()
 {
-    beginResetModel();
-    m_rows.clear();
-    m_info.clear();
-    m_memberCount = 0;
-    m_pendingCount = 0;
     auto *api = TelelingApi::instance();
-    if (api && !m_group.isEmpty()) {
-        m_info = api->group(m_group);
-        QList<QVariantMap> members;
-        for (const auto &v : m_info.value(QStringLiteral("members")).toList())
-            members << v.toMap();
-        const QString self = api->aci();
-        std::stable_sort(members.begin(), members.end(), [&](const auto &a, const auto &b) {
-            // You first, then admins, then by name.
-            const bool sa = a.value(QStringLiteral("aci")).toString() == self;
-            const bool sb = b.value(QStringLiteral("aci")).toString() == self;
-            if (sa != sb)
-                return sa;
-            const bool aa = a.value(QStringLiteral("role")).toString() == QLatin1String("admin");
-            const bool ab = b.value(QStringLiteral("role")).toString() == QLatin1String("admin");
-            if (aa != ab)
-                return aa;
+    m_info = api && !m_group.isEmpty() ? api->group(m_group) : QVariantMap();
+    QHash<QString, QVariantMap> fresh;
+    for (const auto &v : m_info.value(QStringLiteral("members")).toList()) {
+        const QVariantMap m = v.toMap();
+        fresh.insert(m.value(QStringLiteral("user")).toString(), m);
+    }
+    // Rows on screen keep their place, new ones follow below: the list does not jump while more members load.
+    for (int row = int(m_rows.size()) - 1; row >= 0; --row) {
+        const QString user = m_rows.at(row).value(QStringLiteral("user")).toString();
+        const auto it = fresh.constFind(user);
+        if (it == fresh.cend()) {
+            beginRemoveRows({}, row, row);
+            m_rows.removeAt(row);
+            endRemoveRows();
+        } else if (*it != m_rows.at(row)) {
+            m_rows[row] = *it;
+            Q_EMIT dataChanged(index(row), index(row));
+        }
+        fresh.remove(user);
+    }
+    if (!fresh.isEmpty()) {
+        const QString self = api ? api->user() : QString();
+        const auto rank = [&self](const QVariantMap &m) {
+            if (m.value(QStringLiteral("user")).toString() == self)
+                return 0;
+            const QString role = m.value(QStringLiteral("role")).toString();
+            return role == QLatin1String("owner") ? 1 : role == QLatin1String("admin") ? 2 : 3;
+        };
+        QList<QVariantMap> added = fresh.values();
+        std::sort(added.begin(), added.end(), [&rank](const auto &a, const auto &b) {
+            const int ra = rank(a);
+            const int rb = rank(b);
+            if (ra != rb)
+                return ra < rb;
             return QString::localeAwareCompare(a.value(QStringLiteral("name")).toString(), b.value(QStringLiteral("name")).toString()) < 0;
         });
-        m_rows = members;
-        m_memberCount = int(members.size());
-        for (const auto &v : m_info.value(QStringLiteral("pending")).toList()) {
-            auto p = v.toMap();
-            p.insert(QStringLiteral("pending"), true);
-            m_rows << p;
-            ++m_pendingCount;
-        }
-        for (const auto &v : m_info.value(QStringLiteral("requesting")).toList()) {
-            auto r = v.toMap();
-            r.insert(QStringLiteral("requesting"), true);
-            m_rows << r;
-        }
+        beginInsertRows({}, int(m_rows.size()), int(m_rows.size() + added.size()) - 1);
+        m_rows += added;
+        endInsertRows();
     }
-    endResetModel();
     Q_EMIT loaded();
 }
 
