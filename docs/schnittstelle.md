@@ -141,6 +141,13 @@ message.contact = {"name":"","number":"","user":""}
 `invalid_command`, sonst `telegram:<code> <TEXT>`. Start: `no_api_credentials`, `tdlib_missing` (beide nie mit "neu beginnen"), `wrong_key`,
 `db_corrupt`, `storage_full`, `io`, `core_running`.
 
+## Große Konten
+Konten mit mehreren Tausend Kontakten und vielen Hundert Chats sind der Normalfall, nicht die Ausnahme.
+- `contacts_changed` kommt beim Laden höchstens einmal, danach gesammelt; `thread_updated` je Chat nur mit dem letzten Stand.
+- Abfrage `contacts {filter, offset, limit}` liefert seitenweise, nach Namen sortiert; ohne `limit` alle.
+- Profilbilder lädt der Kern nur auf Anforderung (`avatar_load {ids: [user oder "chat:<thread>"]}`, für sichtbare Zeilen) und für Chats der
+  geladenen Liste, nie für alle Kontakte. Ist das Bild da, kommt `user_updated` bzw. `thread_updated`.
+
 ## Start, Verbindung
 - Schlüssel: 64 Hexziffern. TDLib-Datenbank `<data_dir>/tdlib/`, Dateien `<data_dir>/files/`. `teleling_core_start` kehrt zurück, wenn die
   Datenbank offen ist, sonst Startfehler. Das Log von TDLib ist aus.
@@ -151,7 +158,8 @@ message.contact = {"name":"","number":"","user":""}
 - `app_active` und `network` sendet nur die Plattform, `thread_open`/`thread_close`/`threads_load` nur die Oberfläche.
 
 ## Demo
-Startoptionen `state`, `link_delay_ms` (Vorgabe 8000), `delay_ms` (Vorgabe 300), `simulate`. Senden mit Text `fehler` schlägt fehl. Anmeldung: Code `12345`, falsch `00000`; Nummer endet auf 2: Passwort `demo`, auf 3:
+Startoptionen `state`, `link_delay_ms` (Vorgabe 8000), `delay_ms` (Vorgabe 300), `simulate`. `people` und `chats` (Zahl): erzeugt
+zusätzlich so viele Kontakte bzw. Chats, für Messungen mit großen Konten. Senden mit Text `fehler` schlägt fehl. Anmeldung: Code `12345`, falsch `00000`; Nummer endet auf 2: Passwort `demo`, auf 3:
 Neuregistrierung, auf 4: E-Mail, auf 9: `invalid_phone`; `auth_qr` meldet nach `link_delay_ms` `ready`. Chats: Mia, Wandergruppe (über 120 Nachrichten, 30 im
 Spiegel), Familie, Lena, Robert (letzte `failed`), Archivchat, Kanal "Tuxling Neuigkeiten" (`can_send:false`), Kanal mit
 `can_save:false`, Bot, eigener Chat, ein angehefteter, eine ungelesene Erwähnung, genug Chats für `threads_load`.
