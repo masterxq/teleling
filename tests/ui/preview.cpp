@@ -2,20 +2,13 @@
 // Preview and screenshot tool for the Teleling UI in the demo mode (DemoSession).
 //
 //   teleling-ui-preview --out DIR [--sizes 415x920,920x415] [--states chatlist,chat:<thread>,menu] [--dark] [--lang de]
-//   teleling-ui-preview --unregistered --states welcome,register:phone,link --out DIR
-//   teleling-ui-preview --states unlinked,chat:Mia,menu:Mia --out DIR   (the phone unlinks the demo device first)
-//   teleling-ui-preview --states call:Mia,accept,callbar,chat:Mia,hangup --out DIR   (a call with the demo person;
-//                                     videocall:Mia for video, TELELING_CAMERA_SOURCE=test for a camera picture)
-//   teleling-ui-preview --states chat:Familie,groupcall:Familie,hangup,groupring:Wander --out DIR   (group calls: the
-//                                     running call of the family joined, a member letting it ring in the hiking group;
-//                                     groupvideocall:<thread> joins with the camera)
+//   teleling-ui-preview --unregistered --states welcome,login:phone,login:code,login:password,login:qr --out DIR
+//   teleling-ui-preview --states sessionended --out DIR   (another device logs this one out)
 //   teleling-ui-preview --check          load all pages offscreen, exit 1 on QML warnings
 //   teleling-ui-preview --states chatlist,chat:Mia --count --delay 1500
 //                                     object counts per state; with QT_LOGGING_RULES=teleling.perf.debug=true also the
 //                                     time until each navigation step is on screen
 //   teleling-ui-preview                  interactive window with live simulation
-#include "CallParticipantModel.h"
-#include "CallSession.h"
 #include "PerfDiagnostics.h"
 #include "TelelingApi.h"
 #include "TelelingModels.h"
@@ -202,7 +195,7 @@ int main(int argc, char **argv)
     const bool interactive = !p.isSet(QStringLiteral("out")) && !check;
     DemoSession::Options options;
     options.registered = !p.isSet(QStringLiteral("unregistered"));
-    // Screenshots and checks show the linking page with its code, not a completed link.
+    // Screenshots and checks show the QR code of the login, not a completed one.
     options.linkDelayMs = interactive ? 8000 : 60000;
     options.simulate = interactive;
     DemoSession session(options);
@@ -235,19 +228,17 @@ int main(int argc, char **argv)
     QStringList sizes = p.value(QStringLiteral("sizes")).split(QLatin1Char(','), Qt::SkipEmptyParts);
     if (check) {
         states = p.isSet(QStringLiteral("unregistered"))
-            ? QStringList{QStringLiteral("welcome"), QStringLiteral("register:phone"), QStringLiteral("register:code"), QStringLiteral("link")}
+            ? QStringList{QStringLiteral("welcome"), QStringLiteral("login:phone"), QStringLiteral("login:code"), QStringLiteral("login:wrongcode"),
+                          QStringLiteral("login:password"), QStringLiteral("login:register"), QStringLiteral("login:email"), QStringLiteral("login:qr")}
             : QStringList{QStringLiteral("chatlist"), QStringLiteral("chat:Mia"), QStringLiteral("menu:Wander"), QStringLiteral("reactions:Mia"),
-                          QStringLiteral("details:Wander"), QStringLiteral("details:Mia"), QStringLiteral("profile"), QStringLiteral("settings"),
-                          QStringLiteral("newchat"), QStringLiteral("newgroup"), QStringLiteral("devices"), QStringLiteral("members:Wander"),
-                          QStringLiteral("archive"), QStringLiteral("safety:Mia"), QStringLiteral("captcha"),
-                          QStringLiteral("newchat:end"), QStringLiteral("dberror"), QStringLiteral("keyerror"), QStringLiteral("search:Wander"),
-                          QStringLiteral("details:Lena"), QStringLiteral("person:Wander"), QStringLiteral("listsearch:a"),
-                          QStringLiteral("joingroup:Emma"), QStringLiteral("joingroup:Finn"), QStringLiteral("mention:Wander"),
-                          QStringLiteral("stickers:Mia"), QStringLiteral("poll:Wander"),
-                          QStringLiteral("calls"), QStringLiteral("callpage"),
-                          // last: the phone unlinks the device, its chats stay readable
-                          QStringLiteral("unlinked"), QStringLiteral("chat:Mia"), QStringLiteral("menu:Mia"),
-                          QStringLiteral("details:Wander"), QStringLiteral("relink"), QStringLiteral("relink:register")};
+                          QStringLiteral("whoreacted:Wander"), QStringLiteral("select:Wander"), QStringLiteral("forward:Mia"),
+                          QStringLiteral("chat:Robert"), QStringLiteral("chat:Lena"), QStringLiteral("chat:Tuxling"), QStringLiteral("details:Tuxling"),
+                          QStringLiteral("details:Wander"), QStringLiteral("details:Mia"), QStringLiteral("person:Wander"), QStringLiteral("members:Wander"),
+                          QStringLiteral("profile"), QStringLiteral("settings"), QStringLiteral("newchat"), QStringLiteral("newchat:end"),
+                          QStringLiteral("newchat:@unbekannt"), QStringLiteral("archive"), QStringLiteral("dberror"), QStringLiteral("keyerror"),
+                          QStringLiteral("search:Wander"), QStringLiteral("listsearch:a"), QStringLiteral("mention:Wander"), QStringLiteral("join"),
+                          // last: another device logs this one out
+                          QStringLiteral("sessionended")};
         sizes = {QStringLiteral("415x920"), QStringLiteral("1280x800")};
     }
     const QString outDir = p.value(QStringLiteral("out"));
@@ -284,53 +275,19 @@ int main(int argc, char **argv)
         wait(300);
         for (const auto &state : states) {
             const QString name = state.section(QLatin1Char(':'), 0, 0);
+            // Nothing is left to show afterwards.
+            if (check && name == QLatin1String("sessionended") && size != sizes.constLast())
+                continue;
             QString arg = state.section(QLatin1Char(':'), 1);
-            if (!arg.isEmpty() && !arg.startsWith(QLatin1String("c:")) && !arg.startsWith(QLatin1String("g:")) && name != QLatin1String("register")
+            if (!arg.isEmpty() && name != QLatin1String("login")
                 && name != QLatin1String("newchat") && name != QLatin1String("listsearch"))
                 arg = threadByTitle(arg);
-            if (name == QLatin1String("captcha"))
-                session.sendCaptcha();
-            // Calls with the demo counterpart: "call:<thread>" / "videocall:<thread>" ring here, "accept" takes the
-            // call (with the camera for a video call), "hangup" ends it; each shows the call page, "callbar" the
-            // chat list during the call.
-            CallSession *call = TelelingModels::api()->call();
-            const auto waitForCall = [call](const QStringList &states) {
-                for (int i = 0; i < 100 && !states.contains(call->state()); ++i)
-                    wait(100);
-                return states.contains(call->state());
-            };
-            if (name == QLatin1String("call") || name == QLatin1String("videocall")) {
-                session.incomingCall(arg, name == QLatin1String("videocall"));
-                if (!waitForCall({QStringLiteral("incoming")}))
-                    qWarning("no incoming call from the demo counterpart");
-            } else if (name == QLatin1String("groupcall") || name == QLatin1String("groupvideocall")) {
-                // Joins the group's call or starts one (with the camera); shown once others are in it.
-                call->start(arg, name == QLatin1String("groupvideocall"));
-                for (int i = 0; i < 100 && (call->state() != QLatin1String("connected") || call->participants()->count() == 0); ++i)
-                    wait(100);
-                if (call->participants()->count() == 0)
-                    qWarning("nobody in the group call");
-            } else if (name == QLatin1String("groupring")) {
-                session.groupCall(arg, true);
-                if (!waitForCall({QStringLiteral("incoming")}))
-                    qWarning("no ringing group call");
-            } else if (name == QLatin1String("accept")) {
-                call->accept(call->video());
-                waitForCall({QStringLiteral("connected")});
-            } else if (name == QLatin1String("hangup")) {
-                call->hangup();
-                waitForCall({QStringLiteral("ended")});
-            }
-            const QString hookName = name == QLatin1String("videocall") || name == QLatin1String("accept") || name == QLatin1String("hangup")
-                    || name == QLatin1String("groupcall") || name == QLatin1String("groupvideocall") || name == QLatin1String("groupring")
-                ? QStringLiteral("call")
-                : name;
-            // The phone unlinks this device; every later state shows the read-only chats.
-            if (name == QLatin1String("unlinked")) {
-                session.unlink();
-                for (int i = 0; i < 50 && TelelingModels::api()->accountState() != QLatin1String("unlinked"); ++i)
+            if (name == QLatin1String("sessionended")) {
+                session.endSession();
+                for (int i = 0; i < 50 && TelelingModels::api()->accountState() != QLatin1String("unregistered"); ++i)
                     wait(100);
             }
+            const QString hookName = name == QLatin1String("sessionended") ? QStringLiteral("welcome") : name;
             // The start page states; every other state runs with a started core.
             if (name == QLatin1String("dberror"))
                 TelelingModels::api()->setCoreState(QStringLiteral("databaseFailed"), QStringLiteral("wrong_key: file is not a database"));

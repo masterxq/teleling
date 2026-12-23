@@ -60,8 +60,7 @@ class TestVoice : public QObject
     }
     QString voiceDir() const
     {
-        return session->core()->query(QJsonObject{{QStringLiteral("q"), QStringLiteral("paths")}}).toObject().value(QLatin1String("attachments")).toString()
-            + QStringLiteral("/voice");
+        return session->core()->query(QJsonObject{{QStringLiteral("q"), QStringLiteral("paths")}}).toObject().value(QLatin1String("outbox")).toString();
     }
     QStringList recordings() const
     {
@@ -130,20 +129,15 @@ private Q_SLOTS:
         QCOMPARE(atts.size(), 1);
         const QJsonObject a = atts.first().toObject();
         QVERIFY(a.value(QLatin1String("voice_note")).toBool());
-        QCOMPARE(a.value(QLatin1String("mime")).toString(), QStringLiteral("audio/aac"));
-        // The core reads the length from the ADTS stream it got.
+        QCOMPARE(a.value(QLatin1String("mime")).toString(), QStringLiteral("audio/ogg"));
+        // The length as measured by the recorder.
         const qint64 ms = a.value(QLatin1String("duration_ms")).toInteger();
         QVERIFY2(ms >= 1000 && ms <= 4000, qPrintable(QString::number(ms)));
-        const QString file = a.value(QLatin1String("file")).toString();
-        QVERIFY(file.startsWith(voiceDir()));
-        QFile f(file);
+        QFile f(a.value(QLatin1String("file")).toString());
         QVERIFY(f.open(QIODevice::ReadOnly));
-        const QByteArray head = f.read(3);
-        // ADTS sync word, MPEG-4, no CRC; AAC-LC, 44.1 kHz (sampling index 4).
-        QCOMPARE(quint8(head[0]), quint8(0xff));
-        QCOMPARE(quint8(head[1]), quint8(0xf1));
-        QCOMPARE(quint8(head[2]) >> 6, 1);
-        QCOMPARE((quint8(head[2]) >> 2) & 0xf, 4);
+        const QByteArray head = f.read(64);
+        QVERIFY(head.startsWith("OggS"));
+        QVERIFY(head.contains("OpusHead"));
         QCOMPARE(f.permissions() & (QFileDevice::ReadGroup | QFileDevice::ReadOther), QFileDevice::Permissions());
     }
 

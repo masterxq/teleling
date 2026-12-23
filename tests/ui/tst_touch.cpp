@@ -3,6 +3,7 @@
 // click opens the menu; a tap on a person in a group shows that person.
 #include "TelelingApi.h"
 #include "TelelingModels.h"
+#include "bridge/CoreBackend.h"
 #include "demo/DemoSession.h"
 
 #include <functional>
@@ -24,7 +25,6 @@
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QStyleHints>
-#include <QDateTime>
 #include <QTest>
 
 Q_IMPORT_QML_PLUGIN(org_teleling_uiPlugin)
@@ -282,10 +282,10 @@ private Q_SLOTS:
         // leave a control hovered.
         QGuiApplication::styleHints()->setUseHoverEffects(true);
         DemoSession::Options options;
-        // Linking an unlinked device again (last test) completes quickly.
-        options.linkDelayMs = 300;
         session = new DemoSession(options, this);
         session->setUpModels();
+        QTRY_VERIFY(TelelingModels::api()->registered());
+        QTRY_COMPARE(TelelingModels::api()->connectionState(), QStringLiteral("online"));
         touch = QTest::createTouchDevice();
         engine = new QQmlApplicationEngine(this);
         KLocalization::setupLocalizedContext(engine);
@@ -425,7 +425,7 @@ private Q_SLOTS:
         QQuickItem *photo = nullptr;
         for (int i = 0; i < 40 && !photo; ++i) {
             QQuickItem *row = rowOf("messageList", i);
-            if (!row || listOf(row, "images").isEmpty())
+            if (!row || listOf(row, "visuals").isEmpty())
                 continue;
             scrollTo(i);
             row = rowOf("messageList", i);
@@ -443,32 +443,22 @@ private Q_SLOTS:
         QTest::qWait(500);
         QVERIFY(!topLayer());
 
-        // A mention of someone else ("@Ben Schulz") is a link: it shows the person.
-        QPoint link;
-        for (int i = 0; i < 40 && link.isNull(); ++i) {
+        // A shared contact shows the person.
+        openChat("Lena");
+        QQuickItem *card = nullptr;
+        for (int i = 0; i < 20 && !card; ++i) {
             QQuickItem *row = rowOf("messageList", i);
-            if (!row || listOf(row, "mentions").isEmpty())
+            if (!row || row->property("kind").toString() != QLatin1String("contact"))
                 continue;
-            scrollTo(i);
-            row = rowOf("messageList", i);
-            QList<QQuickItem *> labels;
-            itemsWhere(row, [](QQuickItem *it) { return it->inherits("QQuickText"); }, labels);
-            for (auto *label : std::as_const(labels)) {
-                for (int y = 2; y < label->height() && link.isNull(); y += 4) {
-                    for (int x = 2; x < label->width() && link.isNull(); x += 4) {
-                        QString href;
-                        QMetaObject::invokeMethod(label, "linkAt", Q_RETURN_ARG(QString, href), Q_ARG(qreal, x), Q_ARG(qreal, y));
-                        if (href.startsWith(QLatin1String("mention:")) && href.mid(8) != TelelingModels::api()->property("aci").toString())
-                            link = label->mapToScene(QPointF(x + 2, y)).toPoint();
-                    }
-                }
-            }
+            QList<QQuickItem *> buttons;
+            itemsWhere(row, [](QQuickItem *it) { return it->property("detail").isValid(); }, buttons);
+            card = buttons.value(0);
         }
-        QVERIFY(!link.isNull());
-        tapAt(link);
+        QVERIFY(card);
+        tap(card);
         QQuickItem *person = topLayer();
-        QVERIFY2(person && person->property("threadId").toString().startsWith(QLatin1String("c:")), "a tap on a mention shows the person");
-        QVERIFY2(!opened("messageMenu"), "a tap on a link does not open the menu");
+        QVERIFY2(person && person->property("name").toString() == QLatin1String("Jonas Winter"), "a tap on a contact shows the person");
+        QVERIFY2(!opened("messageMenu"), "a tap on a contact does not open the menu");
         QMetaObject::invokeMethod(window, "closeThread");
         QTest::qWait(300);
     }
@@ -481,7 +471,7 @@ private Q_SLOTS:
         auto *list = chatPage()->findChild<QQuickItem *>(QStringLiteral("messageList"));
         auto *model = list->property("model").value<QObject *>();
         int index = -1;
-        for (int i = 0; i < 60 && index < 0; ++i) {
+        for (int i = 0; i < 20 && index < 0; ++i) {
             QVariantMap m;
             QMetaObject::invokeMethod(model, "get", Q_RETURN_ARG(QVariantMap, m), Q_ARG(int, i));
             if (!m.value(QStringLiteral("reactions")).toList().isEmpty())
@@ -518,18 +508,18 @@ private Q_SLOTS:
     }
 
     // A long press selects; taps then select and deselect; back and the X end the selection. Delete offers "for
-    // everyone" only while every selected message is our own and recent.
+    // everyone" only while the chat allows it for every selected message.
     void longPressSelects()
     {
-        openChat("Mia");
+        openChat("Familie");
+        TelelingModels::api()->sendMessage(TelelingModels::api()->activeThread(), QStringLiteral("Ich bringe Kuchen mit"));
+        QTest::qWait(1500);
         auto *chat = chatPage();
-        const qint64 now = QDateTime::currentMSecsSinceEpoch();
-        QQuickItem *own = messageRow([now](QQuickItem *r) {
-            return r->property("actionable").toBool() && r->property("outgoing").toBool() && !r->property("deleted").toBool()
-                && now - r->property("timestamp").toLongLong() < 23 * 3600 * 1000;
+        QQuickItem *own = messageRow([](QQuickItem *r) {
+            return r->property("actionable").toBool() && r->property("outgoing").toBool();
         });
         QQuickItem *theirs = messageRow([](QQuickItem *r) {
-            return r->property("actionable").toBool() && !r->property("outgoing").toBool() && listOf(r, "attachments").isEmpty();
+            return r->property("actionable").toBool() && !r->property("outgoing").toBool();
         });
         QVERIFY(own && theirs);
         longPress(bubbleOf(own));
@@ -540,11 +530,11 @@ private Q_SLOTS:
         auto *end = chat->findChild<QQuickItem *>(QStringLiteral("endSelectionButton"));
         QVERIFY(end && end->isVisible() && count && count->isVisible());
 
-        // Own and recent only: for everyone and for me.
+        // Own only: for everyone and for me.
         auto *deleteButton = chat->findChild<QQuickItem *>(QStringLiteral("deleteSelectionButton"));
         QVERIFY(deleteButton && deleteButton->isVisible());
         tap(deleteButton);
-        QVERIFY(opened("deleteDialog"));
+        QTRY_VERIFY(opened("deleteDialog"));
         auto *dialog = find("deleteDialog")->property("item").value<QObject *>();
         QVERIFY(dialog->property("forEveryone").toBool());
         QVERIFY(buttonOf(find("deleteForEveryone")));
@@ -556,7 +546,7 @@ private Q_SLOTS:
         QCOMPARE(chat->property("selection").toList().size(), 2);
         QVERIFY(!opened("messageMenu"));
         tap(deleteButton);
-        QVERIFY(opened("deleteDialog"));
+        QTRY_VERIFY(opened("deleteDialog"));
         QVERIFY(!dialog->property("forEveryone").toBool());
         QVERIFY(!buttonOf(find("deleteForEveryone")));
         QVERIFY(buttonOf(find("deleteForMe")));
@@ -645,7 +635,7 @@ private Q_SLOTS:
         tap(avatar);
         QQuickItem *person = topLayer();
         QVERIFY(person);
-        QCOMPARE(person->property("threadId").toString(), QStringLiteral("c:") + author);
+        QCOMPARE(person->property("user").toString(), author);
         QCOMPARE(person->property("groupId").toString(), group);
         QVERIFY2(!opened("messageMenu"), "a tap on the author must not open the message menu");
         QMetaObject::invokeMethod(window, "closeThread");
@@ -660,14 +650,15 @@ private Q_SLOTS:
         QMetaObject::invokeMethod(window, "openLayer", Q_ARG(QVariant, QStringLiteral("pages/GroupMembersPage.qml")),
                                   Q_ARG(QVariant, props));
         QTest::qWait(500);
-        // Row 0 is the user, who cannot be tapped; row 1 is another member.
-        QQuickItem *row = rowOf("memberList", 1);
+        QTRY_VERIFY(rowOf("memberList", 1));
+        // Not the user, who cannot be tapped.
+        QQuickItem *row = rowOf("memberList", rowOf("memberList", 1)->property("isSelf").toBool() ? 0 : 1);
         QVERIFY(row);
-        const QString aci = row->property("aci").toString();
+        const QString user = row->property("user").toString();
         tap(row);
         QQuickItem *person = topLayer();
         QVERIFY(person);
-        QCOMPARE(person->property("threadId").toString(), QStringLiteral("c:") + aci);
+        QCOMPARE(person->property("user").toString(), user);
         QCOMPARE(person->property("groupId").toString(), group);
         QMetaObject::invokeMethod(window, "closeThread");
         QTest::qWait(300);
@@ -688,10 +679,10 @@ private Q_SLOTS:
         QTest::qWait(300);
     }
 
-    // A page opened as layer shows its actions in the header on mobile too ("Next" of the new group).
+    // A page opened as layer shows its actions in the header on mobile too ("Save" of the profile).
     void layerShowsPageActions()
     {
-        QMetaObject::invokeMethod(window, "openLayer", Q_ARG(QVariant, QStringLiteral("pages/NewGroupPage.qml")),
+        QMetaObject::invokeMethod(window, "openLayer", Q_ARG(QVariant, QStringLiteral("pages/ProfilePage.qml")),
                                   Q_ARG(QVariant, QVariantMap()));
         QTest::qWait(500);
         QQuickItem *page = topLayer();
@@ -714,20 +705,20 @@ private Q_SLOTS:
     {
         auto *list = window->property("chatListPage").value<QObject *>();
         QVERIFY(list);
-        QMetaObject::invokeMethod(list, "previewSearch", Q_ARG(QVariant, QStringLiteral("Treffpunkt")));
+        QMetaObject::invokeMethod(list, "previewSearch", Q_ARG(QVariant, QStringLiteral("weniger mit")));
         QList<QQuickItem *> hits;
         QTRY_VERIFY((hits.clear(), itemsNamed(window->contentItem(), QStringLiteral("messageHit"), hits), hits.size() >= 2));
-        // The oldest hit: the chat has to scroll back to it.
+        // The oldest hit: the chat has to load older messages and scroll back to it.
         QQuickItem *hit = nullptr;
         for (auto *h : std::as_const(hits)) {
-            if (!hit || h->property("ts").toLongLong() < hit->property("ts").toLongLong())
+            if (!hit || h->property("messageId").toLongLong() < hit->property("messageId").toLongLong())
                 hit = h;
         }
         QVERIFY(hit && hit->isVisible());
         const QVariant id = hit->property("messageId");
         tap(hit);
         QCOMPARE(TelelingModels::api()->activeThread(), session->threadByTitle(QStringLiteral("Wander")));
-        QTest::qWait(1500);
+        QTest::qWait(4000);
         auto *chat = window->property("chatPage").value<QObject *>();
         auto *messages = chat ? chat->findChild<QQuickItem *>(QStringLiteral("messageList")) : nullptr;
         QVERIFY(messages);
@@ -813,7 +804,7 @@ private Q_SLOTS:
         QVERIFY2(field->hasActiveFocus(), "the text field keeps the focus after sending");
     }
 
-    // Whatever the user publishes (text, poll, a scheduled message sent now, a reply), the list goes to it, also
+    // Whatever the user publishes (text, forwarded, typed), the list goes to it, also
     // when it was scrolled up or opened at an old message.
     void ownMessageScrollsToNewest()
     {
@@ -835,17 +826,19 @@ private Q_SLOTS:
             QQuickItem *row = rowOf("messageList", 0);
             return row ? row->property("body").toString() : QString();
         };
+        const QString mia = session->threadByTitle(QStringLiteral("Mia"));
+        qint64 theirs = 0;
+        for (const auto &m : session->core()->query({{QStringLiteral("q"), QStringLiteral("messages")}, {QStringLiteral("thread"), mia}, {QStringLiteral("limit"), 50}}).toArray()) {
+            if (m.toObject().value(QLatin1String("body")).toString().startsWith(QLatin1String("Perfekt")))
+                theirs = m.toObject().value(QLatin1String("id")).toInteger();
+        }
+        QVERIFY(theirs);
         const std::function<void()> publish[] = {
             [&] { api->sendMessage(hike, QStringLiteral("Text nach oben")); },
-            [&] { api->createPoll(hike, QStringLiteral("Umfrage nach oben?"), {QStringLiteral("ja"), QStringLiteral("nein")}, false); },
-            [&] {
-                api->scheduleMessage(hike, QDateTime::currentMSecsSinceEpoch() + 3600'000, QStringLiteral("Geplant, jetzt"));
-                QTRY_VERIFY(!api->scheduledMessages(hike).isEmpty());
-                api->sendScheduledNow(api->scheduledMessages(hike).last().toMap().value(QStringLiteral("id")).toLongLong());
-            },
+            [&] { api->forwardMessages(mia, {theirs}, hike); },
         };
-        const QStringList bodies{QStringLiteral("Text nach oben"), QStringLiteral("Umfrage nach oben?"), QStringLiteral("Geplant, jetzt")};
-        for (int i = 0; i < 3; ++i) {
+        const QStringList bodies{QStringLiteral("Text nach oben"), QStringLiteral("Perfekt, ich freu mich!")};
+        for (int i = 0; i < 2; ++i) {
             scrollUp();
             publish[i]();
             QTRY_COMPARE(newestBody(), bodies[i]);
@@ -854,21 +847,7 @@ private Q_SLOTS:
             QTest::qWait(1200);
             QVERIFY2(list->property("atNewest").toBool(), qPrintable(bodies[i]));
         }
-        // A poll through its dialog (closing it gives the focus back to the input field).
-        scrollUp();
-        QMetaObject::invokeMethod(chat, "previewComposer", Q_ARG(QVariant, QStringLiteral("poll")));
-        QObject *pollPopup = chat->findChild<QObject *>(QStringLiteral("pollDialog"));
-        QVERIFY(pollPopup);
-        QTRY_VERIFY(pollPopup->property("opened").toBool());
-        QObject *pollDialog = pollPopup->property("item").value<QObject *>();
-        QMetaObject::invokeMethod(pollDialog, "create", Q_ARG(QString, QStringLiteral("Mit Dialog?")),
-                                  Q_ARG(QVariant, QVariant(QStringList{QStringLiteral("a"), QStringLiteral("b")})), Q_ARG(bool, false));
-        QMetaObject::invokeMethod(pollDialog, "close");
-        QTRY_COMPARE(newestBody(), QStringLiteral("Mit Dialog?"));
-        QTRY_VERIFY(list->property("atNewest").toBool());
-        QTest::qWait(1200);
-        QVERIFY(list->property("atNewest").toBool());
-        // Then the keyboard opens (the input field has the focus again): the view gets smaller.
+        // The keyboard opens: the view gets smaller.
         window->resize(415, 560);
         QTest::qWait(600);
         QVERIFY2(list->property("atNewest").toBool(), "the new message stays on screen above the keyboard");
@@ -889,149 +868,32 @@ private Q_SLOTS:
         QVERIFY(list->property("atNewest").toBool());
     }
 
-    // Holding send asks when to send; the message is then scheduled instead of sent.
-    void longPressOnSendSchedules()
-    {
-        const QString mia = session->threadByTitle(QStringLiteral("Mia"));
-        QMetaObject::invokeMethod(window, "openThread", Q_ARG(QVariant, mia));
-        QTest::qWait(800);
-        auto *chat = window->property("chatPage").value<QObject *>();
-        QVERIFY(chat);
-        auto *field = chat->findChild<QQuickItem *>(QStringLiteral("composerField"));
-        auto *send = chat->findChild<QQuickItem *>(QStringLiteral("sendButton"));
-        auto *dialog = chat->findChild<QObject *>(QStringLiteral("scheduleDialog"));
-        QVERIFY(field && send && dialog);
-        tap(field);
-        for (const char c : {'L', 'a', 't', 'e', 'r'})
-            QTest::keyClick(window, c);
-        longPress(send);
-        QTRY_VERIFY(dialog->property("opened").toBool());
-        QCOMPARE(field->property("text").toString(), QStringLiteral("Later"));
-        const int before = TelelingModels::api()->scheduledMessages(mia).size();
-        // The dialog is built on first use (a LazyPopup): its signal is on the loaded item.
-        QMetaObject::invokeMethod(dialog->property("item").value<QObject *>(), "chosen",
-                                  Q_ARG(double, double(QDateTime::currentMSecsSinceEpoch() + 3600'000)));
-        QCOMPARE(field->property("text").toString(), QString());
-        QTRY_COMPARE(TelelingModels::api()->scheduledMessages(mia).size(), before + 1);
-        QMetaObject::invokeMethod(dialog, "close");
-        QTest::qWait(300);
-    }
-
-    // A tap leaves no tooltip behind (touch kept the button "hovered", its tooltip covered the menu) and no focus
-    // frame on the button once the menu is closed.
+    // A tap leaves no tooltip behind (touch kept the button "hovered", its tooltip covered the picker) and no focus
+    // frame on the button once the picker is closed.
     void tapShowsNoTooltip()
     {
         auto *chat = window->property("chatPage").value<QObject *>();
         QVERIFY(chat);
-        auto *attach = chat->findChild<QQuickItem *>(QStringLiteral("attachButton"));
-        QVERIFY(attach);
-        auto *menu = chat->findChild<QObject *>(QStringLiteral("attachMenu"));
-        QVERIFY(menu);
-        tap(attach);
-        QVERIFY(menu->property("opened").toBool());
-        QVERIFY(!attach->property("hovered").toBool());
+        auto *emojis = chat->findChild<QQuickItem *>(QStringLiteral("emojiButton"));
+        QVERIFY(emojis);
+        auto *picker = chat->findChild<QObject *>(QStringLiteral("emojiPicker"));
+        QVERIFY(picker);
+        tap(emojis);
+        QVERIFY(picker->property("opened").toBool());
+        QVERIFY(!emojis->property("hovered").toBool());
         QTest::qWait(1500);
         for (auto *tip : window->findChildren<QObject *>()) {
             if (tip->inherits("QQuickToolTip"))
                 QVERIFY2(!tip->property("visible").toBool(), qPrintable(tip->property("text").toString()));
         }
-        QMetaObject::invokeMethod(menu, "close");
+        QMetaObject::invokeMethod(picker, "close");
         QTest::qWait(300);
-        QVERIFY(!attach->property("visualFocus").toBool());
-        QVERIFY(!attach->hasActiveFocus());
+        QVERIFY(!emojis->property("visualFocus").toBool());
+        QVERIFY(!emojis->hasActiveFocus());
         // A mouse still hovers (tooltips on the desktop).
-        QTest::mouseMove(window, centerOf(attach));
-        QTRY_VERIFY(attach->property("hovered").toBool());
+        QTest::mouseMove(window, centerOf(emojis));
+        QTRY_VERIFY(emojis->property("hovered").toBool());
         QTest::mouseMove(window, QPoint(window->width() / 2, 10));
-    }
-
-    // New group: the picked people (chips under the search field) do not cover the start of the list, also with the
-    // keyboard open (window shorter) while picking from search results.
-    void groupChipsKeepListVisible()
-    {
-        QMetaObject::invokeMethod(window, "openLayer", Q_ARG(QVariant, QStringLiteral("pages/NewGroupPage.qml")),
-                                  Q_ARG(QVariant, QVariantMap()));
-        QTest::qWait(800);
-        QQuickItem *page = topLayer();
-        QVERIFY(page);
-        auto *header = page->findChild<QQuickItem *>(QStringLiteral("groupHeader"));
-        auto *list = page->findChild<QQuickItem *>(QStringLiteral("groupContactList"));
-        auto *search = page->findChild<QQuickItem *>(QStringLiteral("groupSearchField"));
-        QVERIFY(header && list && search);
-        const auto row = [list](int i) {
-            QQuickItem *item = nullptr;
-            QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, item), Q_ARG(int, i));
-            return item;
-        };
-        const auto headerBottom = [header] { return header->mapToScene(QPointF(0, header->height())).y(); };
-        tap(search);
-        window->resize(415, 520);
-        QTest::qWait(300);
-        for (const char c : {'M', 'i'})
-            QTest::keyClick(window, c);
-        QTest::qWait(300);
-        QVERIFY(row(0));
-        tap(row(0));
-        search->setProperty("text", QString());
-        window->resize(415, 920);
-        QTest::qWait(500);
-        QVERIFY(row(0));
-        QVERIFY2(row(0)->mapToScene(QPointF(0, 0)).y() >= headerBottom(), "the first contact is below the chips");
-        // The check box of a row shows whether the person is picked; a tap on it picks like a tap on the row.
-        const auto box = [](QQuickItem *r) { return r->findChild<QQuickItem *>(QStringLiteral("selectionBox")); };
-        const auto boxShown = [](QQuickItem *b) {
-            auto *indicator = b->property("indicator").value<QQuickItem *>();
-            return b->isVisible() && b->width() > 0 && indicator && indicator->isVisible() && indicator->width() > 0;
-        };
-        QVERIFY(box(row(0)) && box(row(1)));
-        QVERIFY2(boxShown(box(row(1))), "the check box of an unpicked person is drawn");
-        QVERIFY(!box(row(1))->property("checked").toBool());
-        tap(box(row(1)));
-        QVERIFY(box(row(1))->property("checked").toBool());
-        QVERIFY(boxShown(box(row(1))));
-        tap(row(1));
-        QVERIFY(!box(row(1))->property("checked").toBool());
-        // More people: the chip row keeps its height.
-        const qreal height = header->height();
-        tap(row(2));
-        tap(row(3));
-        QCOMPARE(header->height(), height);
-        QVERIFY(row(0)->mapToScene(QPointF(0, 0)).y() >= headerBottom());
-        QMetaObject::invokeMethod(window, "closeThread");
-        QTest::qWait(300);
-    }
-
-    // Long press on send opens "send later"; lifting the finger (outside the dialog) does not close it again, the
-    // suggestions and the time buttons are finger-sized.
-    void longPressSendSchedules()
-    {
-        QMetaObject::invokeMethod(window, "openThread", Q_ARG(QVariant, session->threadByTitle(QStringLiteral("Mia"))));
-        QTest::qWait(800);
-        auto *chat = window->property("chatPage").value<QObject *>();
-        QVERIFY(chat);
-        auto *field = chat->findChild<QQuickItem *>(QStringLiteral("composerField"));
-        auto *send = chat->findChild<QQuickItem *>(QStringLiteral("sendButton"));
-        auto *dialog = chat->findChild<QObject *>(QStringLiteral("scheduleDialog"));
-        QVERIFY(field && send && dialog);
-        tap(field);
-        for (const char c : {'L', 'a'})
-            QTest::keyClick(window, c);
-        longPress(send);
-        QVERIFY2(dialog->property("opened").toBool(), "the dialog stays open after the long press");
-        QCOMPARE(field->property("text").toString(), QStringLiteral("La"));
-        for (const char *name : {"scheduleHour", "scheduleMinute"}) {
-            auto *spin = dialog->findChild<QQuickItem *>(QString::fromLatin1(name));
-            QVERIFY(spin);
-            for (const char *button : {"up", "down"}) {
-                auto *indicator = spin->property(button).value<QObject *>()->property("indicator").value<QQuickItem *>();
-                QVERIFY(indicator);
-                QVERIFY2(indicator->width() >= 40 && indicator->height() >= 40,
-                         qPrintable(QStringLiteral("%1 %2: %3x%4").arg(QLatin1String(name), QLatin1String(button)).arg(indicator->width()).arg(indicator->height())));
-            }
-        }
-        QMetaObject::invokeMethod(dialog, "close");
-        QTest::qWait(300);
-        field->setProperty("text", QString());
     }
 
     // Files chosen to send: pictures as small previews (a tap shows one large), other files by name; the X takes a file
@@ -1086,7 +948,7 @@ private Q_SLOTS:
     }
 
     // The system back of the shell (Kirigami.BackNavigation where Kirigami has it; without it SystemBack only does
-    // nothing): what it stands for in the chat list, the chat and the new group. Its signal is emitted directly.
+    // nothing): what it stands for in the chat list and the chat. Its signal is emitted directly.
     void systemBackSteps()
     {
         QMetaObject::invokeMethod(window, "closeThread");
@@ -1126,9 +988,9 @@ private Q_SLOTS:
                 composerItem = o;
         }
         QVERIFY(composerItem);
-        const QVariantMap quoted{{QStringLiteral("author"), TelelingModels::api()->property("aci")},
+        const QVariantMap quoted{{QStringLiteral("author"), TelelingModels::api()->property("user")},
                                  {QStringLiteral("author_name"), QStringLiteral("Mia")},
-                                 {QStringLiteral("ts"), 1},
+                                 {QStringLiteral("id"), 1},
                                  {QStringLiteral("body"), QStringLiteral("x")}};
         QMetaObject::invokeMethod(composerItem, "startReply", Q_ARG(QVariant, quoted));
         QVERIFY(chatBack->property("active").toBool());
@@ -1136,136 +998,6 @@ private Q_SLOTS:
         // Inactive again: no reply left (nor a search).
         QVERIFY(!chatBack->property("active").toBool());
 
-        QMetaObject::invokeMethod(window, "openLayer", Q_ARG(QVariant, QStringLiteral("pages/NewGroupPage.qml")),
-                                  Q_ARG(QVariant, QVariantMap()));
-        QTest::qWait(500);
-        QQuickItem *group = topLayer();
-        QVERIFY(group);
-        group->setProperty("step", QStringLiteral("details"));
-        auto *pageStack = window->property("pageStack").value<QObject *>();
-        QMetaObject::invokeMethod(pageStack, "goBack", Q_ARG(QVariant, QVariant()));
-        QTest::qWait(300);
-        QCOMPARE(topLayer(), group);
-        QCOMPARE(group->property("step").toString(), QStringLiteral("members"));
-        QMetaObject::invokeMethod(window, "closeThread");
-        QTest::qWait(300);
-    }
-
-    // New group, step 2: after "Next" the picture and the name field are there, the field has the focus, and a
-    // name makes "Create" available. Adding members to a group: picking someone makes "Add" available.
-    void groupNamingStepShowsField()
-    {
-        QMetaObject::invokeMethod(window, "openLayer", Q_ARG(QVariant, QStringLiteral("pages/NewGroupPage.qml")),
-                                  Q_ARG(QVariant, QVariantMap()));
-        QTest::qWait(800);
-        QQuickItem *page = topLayer();
-        QVERIFY(page);
-        QQmlListReference actions(page, "actions");
-        QCOMPARE(actions.count(), 2);
-        QObject *next = actions.at(0);
-        QObject *create = actions.at(1);
-        auto *list = page->findChild<QQuickItem *>(QStringLiteral("groupContactList"));
-        QVERIFY(list);
-        QQuickItem *row = nullptr;
-        QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, row), Q_ARG(int, 1));
-        QVERIFY(row);
-        tap(row);
-        QQuickItem *nextButton = buttonOf(next);
-        QVERIFY(nextButton);
-        tap(nextButton);
-        QCOMPARE(page->property("step").toString(), QStringLiteral("details"));
-        auto *field = page->findChild<QQuickItem *>(QStringLiteral("groupNameField"));
-        QVERIFY(field);
-        QVERIFY(field->isVisible());
-        const QPointF top = field->mapToScene(QPointF(0, 0));
-        QVERIFY2(field->width() > 100 && field->height() > 20 && top.y() > 0 && top.y() < window->height(),
-                 "the name field is on screen");
-        QTRY_VERIFY(field->hasActiveFocus());
-        QVERIFY(!create->property("enabled").toBool());
-        for (const char c : {'R', 'a', 'd'})
-            QTest::keyClick(window, c);
-        QVERIFY(create->property("enabled").toBool());
-        QVERIFY(buttonOf(create));
-        QMetaObject::invokeMethod(window, "closeThread");
-        QTest::qWait(300);
-
-        const QString group = session->threadByTitle(QStringLiteral("Wander"));
-        const QVariantMap props{{QStringLiteral("addToGroup"), group}};
-        QMetaObject::invokeMethod(window, "openLayer", Q_ARG(QVariant, QStringLiteral("pages/NewGroupPage.qml")),
-                                  Q_ARG(QVariant, props));
-        QTest::qWait(800);
-        page = topLayer();
-        QVERIFY(page);
-        QObject *add = QQmlListReference(page, "actions").at(0);
-        QVERIFY(!add->property("enabled").toBool());
-        list = page->findChild<QQuickItem *>(QStringLiteral("groupContactList"));
-        QVERIFY(list && list->isVisible() && list->height() > 100);
-        QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, row), Q_ARG(int, 0));
-        QVERIFY(row);
-        tap(row);
-        QVERIFY(add->property("enabled").toBool());
-        QVERIFY(buttonOf(add));
-        QMetaObject::invokeMethod(window, "closeThread");
-        QTest::qWait(300);
-    }
-
-    // A dialog with text fields and a confirm button ("Send poll"): one tap confirms although the keyboard closes
-    // (the window grows) between press and release.
-    void dialogConfirmsWithOneTap()
-    {
-        QMetaObject::invokeMethod(window, "openThread", Q_ARG(QVariant, session->threadByTitle(QStringLiteral("Wander"))));
-        QTest::qWait(800);
-        auto *chat = window->property("chatPage").value<QObject *>();
-        QVERIFY(chat);
-        simulateKeyboard(true);
-        QMetaObject::invokeMethod(chat, "previewComposer", Q_ARG(QVariant, QStringLiteral("poll")));
-        QTest::qWait(500);
-        QObject *poll = nullptr;
-        for (auto *o : window->findChildren<QObject *>()) {
-            if (QByteArray(o->metaObject()->className()).startsWith("PollDialog_QMLTYPE") && o->property("opened").toBool())
-                poll = o;
-        }
-        QVERIFY(poll);
-        QTRY_COMPARE(window->height(), 520);
-        QList<QQuickItem *> fields;
-        const std::function<void(QQuickItem *)> collect = [&](QQuickItem *item) {
-            if (!item || !item->isVisible())
-                return;
-            if (item->inherits("QQuickTextField"))
-                fields << item;
-            for (QQuickItem *child : item->childItems())
-                collect(child);
-        };
-        auto *content = poll->property("contentItem").value<QQuickItem *>();
-        collect(content ? content->parentItem() : nullptr);
-        std::sort(fields.begin(), fields.end(), [](QQuickItem *a, QQuickItem *b) {
-            return a->mapToScene(QPointF(0, 0)).y() < b->mapToScene(QPointF(0, 0)).y();
-        });
-        QVERIFY(fields.size() >= 3);
-        for (int i = 0; i < 3; ++i) {
-            tap(fields.at(i));
-            QTRY_VERIFY(fields.at(i)->hasActiveFocus());
-            QTest::keyClick(window, char('a' + i));
-        }
-        QCOMPARE(window->height(), 520);
-        QObject *send = QQmlListReference(poll, "customFooterActions").at(0);
-        QVERIFY(send && send->property("enabled").toBool());
-        QQuickItem *button = buttonOf(send);
-        QVERIFY(button);
-        QSignalSpy created(poll, SIGNAL(create(QString, QVariant, bool)));
-        QVERIFY(created.isValid());
-        // A real finger moves a little while it rests: that is when a button notices it moved away under it.
-        const QPoint pt = centerOf(button);
-        QTest::touchEvent(window, touch).press(0, pt, window);
-        QTest::qWait(80);
-        QTest::touchEvent(window, touch).move(0, pt + QPoint(1, 1), window);
-        QTest::qWait(30);
-        QTest::touchEvent(window, touch).release(0, pt + QPoint(1, 1), window);
-        QTest::qWait(300);
-        QVERIFY2(created.count() == 1, "one tap sends the poll");
-        QVERIFY(!poll->property("opened").toBool());
-        QTRY_COMPARE(window->height(), 920);
-        simulateKeyboard(false);
         QMetaObject::invokeMethod(window, "closeThread");
         QTest::qWait(300);
     }
@@ -1313,40 +1045,85 @@ private Q_SLOTS:
         QTest::qWait(300);
     }
 
-    // Last: the phone unlinks this device. The chats stay, read only, with a hint above the list; linking again runs
-    // in a layer over them and closes when it worked, without rebuilding the chat list.
-    void unlinkedKeepsChatsAndLinksAgain()
+    // Where nothing can be sent there is no message field: a channel offers muting, a public group joining.
+    void noFieldWhereNothingCanBeSent()
     {
-        QPointer<QObject> list = window->property("chatListPage").value<QObject *>();
-        QVERIFY(list);
-        session->unlink();
-        QTRY_COMPARE(TelelingModels::api()->accountState(), QStringLiteral("unlinked"));
-        QCOMPARE(window->property("shownRoot").toString(), QStringLiteral("chats"));
-        QCOMPARE(window->property("chatListPage").value<QObject *>(), list.data());
-        QTRY_VERIFY(find("unlinkedBanner")->property("visible").toBool());
-        QVERIFY(rowOf("threadList", 0));
+        openChat("Tuxling Neuigkeiten");
+        QVERIFY(!chatPage()->property("canWrite").toBool());
+        QVERIFY(!chatPage()->findChild<QQuickItem *>(QStringLiteral("composerField"))->isVisible());
+        QVERIFY(chatPage()->findChild<QQuickItem *>(QStringLiteral("channelMuteButton"))->isVisible());
+        QVERIFY(!chatPage()->findChild<QQuickItem *>(QStringLiteral("joinButton"))->isVisible());
+        QMetaObject::invokeMethod(window, "closeThread");
+        QTest::qWait(300);
 
+        auto *list = window->property("chatListPage").value<QObject *>();
+        QMetaObject::invokeMethod(list, "previewSearch", Q_ARG(QVariant, QStringLiteral("Community")));
+        QList<QQuickItem *> hits;
+        QTRY_VERIFY((hits.clear(), itemsNamed(window->contentItem(), QStringLiteral("publicHit"), hits), !hits.isEmpty()));
+        tap(hits.first());
+        QTRY_VERIFY(chatPage());
+        QTest::qWait(800);
+        auto *join = chatPage()->findChild<QQuickItem *>(QStringLiteral("joinButton"));
+        QVERIFY(join && join->isVisible());
+        tap(join);
+        QTRY_VERIFY(chatPage()->property("canWrite").toBool());
+        QMetaObject::invokeMethod(list, "previewSearch", Q_ARG(QVariant, QString()));
+        QMetaObject::invokeMethod(window, "closeThread");
+        QTest::qWait(300);
+    }
+
+    // The menu of a protected message offers neither copying nor forwarding.
+    void protectedContent()
+    {
+        openChat("Bilder ohne");
+        QVERIFY(!chatPage()->property("canSave").toBool());
+        QMetaObject::invokeMethod(chatPage(), "openMenu", Q_ARG(QVariant, 0), Q_ARG(QVariant, false));
+        QTRY_VERIFY(opened("messageMenu"));
+        auto *menu = find("messageMenu")->property("item").value<QObject *>();
+        QQmlListReference actions(menu, "actions");
+        int checked = 0;
+        for (int i = 0; i < actions.count(); ++i) {
+            const QString text = actions.at(i)->property("text").toString();
+            if (text != QLatin1String("Copy") && text != QLatin1String("Forward"))
+                continue;
+            ++checked;
+            QVERIFY2(!actions.at(i)->property("visible").toBool(), qPrintable(text));
+        }
+        QCOMPARE(checked, 2);
+        closePopup("messageMenu");
+        QMetaObject::invokeMethod(window, "closeThread");
+        QTest::qWait(300);
+    }
+
+    // Last: another device logs this one out. The window goes back to the welcome page and says why.
+    void endedSessionShowsWelcome()
+    {
         QMetaObject::invokeMethod(window, "openThread", Q_ARG(QVariant, session->threadByTitle(QStringLiteral("Mia"))));
-        QTRY_VERIFY(window->property("chatPage").value<QObject *>());
-        auto *chat = window->property("chatPage").value<QObject *>();
-        QVERIFY(!chat->property("canWrite").toBool());
-        QVERIFY(chat->property("thread").toMap().value(QStringLiteral("id")).toString().startsWith(QLatin1String("c:")));
-
-        auto *layers = window->property("pageStack").value<QObject *>()->property("layers").value<QObject *>();
-        QVERIFY(layers);
-        const int baseDepth = layers->property("depth").toInt();
-        QVariant page;
-        QMetaObject::invokeMethod(window, "setUpAgain", Q_RETURN_ARG(QVariant, page), Q_ARG(QVariant, QStringLiteral("link")),
-                                  Q_ARG(QVariant, QVariant()));
-        auto *linkPage = page.value<QObject *>();
-        QVERIFY(linkPage);
-        QCOMPARE(layers->property("depth").toInt(), baseDepth + 1);
-        QMetaObject::invokeMethod(linkPage, "start");
-        QTRY_COMPARE_WITH_TIMEOUT(TelelingModels::api()->accountState(), QStringLiteral("registered"), 15000);
-        QTRY_COMPARE(layers->property("depth").toInt(), baseDepth);
-        QCOMPARE(window->property("chatListPage").value<QObject *>(), list.data());
-        QVERIFY(!find("unlinkedBanner")->property("visible").toBool());
-        QTRY_VERIFY(window->property("chatPage").value<QObject *>()->property("canWrite").toBool());
+        QTest::qWait(800);
+        session->endSession();
+        QTRY_COMPARE(window->property("shownRoot").toString(), QStringLiteral("onboarding"));
+        QTRY_VERIFY(find("sessionEnded") && find("sessionEnded")->property("visible").toBool());
+        QVERIFY(TelelingModels::api()->activeThread().isEmpty());
+        // Logging in again: number, code, chats.
+        QTest::qWait(500);
+        tap(qobject_cast<QQuickItem *>(find("loginPhone")));
+        QTest::qWait(500);
+        auto *number = qobject_cast<QQuickItem *>(find("loginNumber"));
+        QVERIFY(number);
+        number->setProperty("text", QStringLiteral("0151 23456780"));
+        tap(qobject_cast<QQuickItem *>(find("loginContinue")));
+        QTRY_COMPARE(TelelingModels::api()->authStep(), QStringLiteral("code"));
+        auto *code = qobject_cast<QQuickItem *>(find("loginCode"));
+        QTRY_VERIFY(code->hasActiveFocus());
+        for (int i = 0; i < 5; ++i)
+            QTest::keyClick(window, '0');
+        QTRY_VERIFY(find("loginProblem")->property("visible").toBool());
+        QTRY_COMPARE(code->property("text").toString(), QString());
+        // The last digit sends the code.
+        for (const char c : {'1', '2', '3', '4', '5'})
+            QTest::keyClick(window, c);
+        QTRY_COMPARE_WITH_TIMEOUT(window->property("shownRoot").toString(), QStringLiteral("chats"), 10000);
+        QTRY_VERIFY(rowOf("threadList", 0));
     }
 };
 
