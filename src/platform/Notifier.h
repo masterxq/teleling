@@ -35,6 +35,8 @@ public:
     struct Content {
         QString title;
         QString text;
+        // For the lock screen: only that there is something new.
+        QString publicSummary;
         bool showAvatar = false;
         bool allowReply = false;
     };
@@ -44,6 +46,7 @@ public:
 
     // core may be null; reply and "mark as read" then only emit signals.
     explicit Notifier(CoreBackend *core, QObject *parent = nullptr);
+    // Leaves the notifications on screen.
     ~Notifier() override;
 
     void setPreview(Settings::Preview preview);
@@ -66,8 +69,8 @@ public:
     static Content compose(const QString &threadTitle, bool group, const QList<Entry> &entries, int total, Settings::Preview preview);
 
 public Q_SLOTS:
-    // Connected to CoreBackend::event by the constructor: handles "notify", "notify_clear" and results of
-    // replies.
+    // Connected to CoreBackend::event by the constructor: handles "notify", "notify_clear", signing out
+    // and results of replies.
     void handleCoreEvent(const QString &type, const QJsonObject &payload);
     void show(const QJsonObject &notify);
     void clearThread(const QString &thread);

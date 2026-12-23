@@ -495,6 +495,8 @@ private Q_SLOTS:
         QCOMPARE(server.shown[1].replaces, 0u);
         QCOMPARE(server.shown[1].summary, u"Alice (2)"_s);
         QCOMPARE(server.shown[1].body, u"Hi\nHow are you?"_s);
+        QCOMPARE(server.shown[0].hints.value(u"x-kde-public-summary"_s).toString(), u"New message"_s);
+        QCOMPARE(server.shown[1].hints.value(u"x-kde-public-summary"_s).toString(), u"2 new messages"_s);
         alice = server.shown[1].id;
 
         core.queryReply = thread(u"-1001"_s, u"group"_s);
@@ -610,6 +612,7 @@ private Q_SLOTS:
         QTRY_COMPARE(server.shown.last().body, u"3 new messages"_s);
         QCOMPARE(server.shown.last().replaces, shared);
         QCOMPARE(server.shown.last().timeout, 0);
+        QCOMPARE(server.shown.last().hints.value(u"x-kde-public-summary"_s).toString(), u"3 new messages"_s);
         QVERIFY(server.shown.last().hints.value(u"x-kde-silent-update"_s).toBool());
         server.expiryTimer(shared);
         QTest::qWait(50);
@@ -636,6 +639,48 @@ private Q_SLOTS:
         }
         QCOMPARE(read, (QHash<QString, qint64>{{u"201"_s, 3}, {u"202"_s, 5}}));
         QVERIFY(notifier.activeThreads().isEmpty());
+
+        // Signed out: nothing left to open.
+        notify(u"201"_s, 6);
+        QTRY_COMPARE(server.shown.last().body, u"New message"_s);
+        shared = server.shown.last().id;
+        core.emitEvent(u"account_state"_s, QJsonObject{{u"state"_s, u"unregistered"_s}});
+        QTRY_VERIFY(server.closed.contains(shared));
+
+        bus.unregisterService(u"org.freedesktop.Notifications"_s);
+        bus.unregisterObject(u"/org/freedesktop/Notifications"_s);
+    }
+
+    // Quitting withdraws nothing: the reason (unread messages, a failure) is still there. A tap then starts Teleling.
+    void notifierLeavesNotificationsBehind()
+    {
+        FakeNotifications server;
+        QDBusConnection bus = fakeBus();
+        QGuiApplication::setDesktopFileName(u"org.teleling.Teleling"_s);
+        QVERIFY(bus.registerObject(u"/org/freedesktop/Notifications"_s, &server, QDBusConnection::ExportScriptableContents));
+        QVERIFY(bus.registerService(u"org.freedesktop.Notifications"_s));
+
+        QStringList log;
+        FakeCore core(&log);
+        auto notifier = std::make_unique<Notifier>(&core);
+        core.emitEvent(u"notify"_s, QJsonObject{{u"thread"_s, u"101"_s}, {u"message_id"_s, 1}, {u"title"_s, u"Mia"_s}, {u"body"_s, u"Hi"_s}});
+        notifier->showFailure(u"Message not sent"_s, u"Open Teleling"_s);
+        notifier->showProblem(u"Teleling cannot receive messages"_s, u"Logged out"_s);
+        QTRY_COMPARE(server.shown.size(), 3);
+        for (const auto &shown : std::as_const(server.shown)) {
+            QCOMPARE(shown.hints.value(u"desktop-entry"_s).toString(), u"org.teleling.Teleling"_s);
+            QVERIFY(shown.actions.contains(u"default"_s));
+            // The lock screen learns neither names nor text.
+            const QString summary = shown.hints.value(u"x-kde-public-summary"_s).toString();
+            QVERIFY(!summary.isEmpty());
+            QVERIFY2(!summary.contains(u"Mia"_s) && !summary.contains(u"Hi"_s), qPrintable(summary));
+        }
+        // Let the answers to Notify arrive: without an id nothing could be closed.
+        QTest::qWait(100);
+        notifier.reset();
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QTest::qWait(300);
+        QVERIFY(server.closed.isEmpty());
 
         bus.unregisterService(u"org.freedesktop.Notifications"_s);
         bus.unregisterObject(u"/org/freedesktop/Notifications"_s);

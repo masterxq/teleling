@@ -19,6 +19,8 @@ namespace
 // In hidden preview mode all chats share one notification.
 const QString HiddenKey = u"*"_s;
 const QString ComponentName = u"teleling"_s;
+// What the lock screen may show.
+const QString PublicSummaryHint = u"x-kde-public-summary"_s;
 
 // Notifications that stay usable after their popup: Plasma Mobile (6.7) expires a notification when its popup
 // closes, which removes its actions in the drawer and closes the KNotification here, so it could neither be tapped
@@ -80,8 +82,13 @@ Notifier::Notifier(CoreBackend *core, QObject *parent)
 
 Notifier::~Notifier()
 {
-    // Notifications stay on screen without us, but their actions would be dead.
-    clearAll();
+    // Quitting is no reason to withdraw anything: what is on screen is still unread. KNotification closes itself on
+    // the server when it is destroyed, so the objects are left to the end of the process. The shell keeps the
+    // default action and starts the application of the desktop entry.
+    const auto open = findChildren<KNotification *>(Qt::FindDirectChildrenOnly);
+    for (KNotification *n : open) {
+        n->setParent(nullptr);
+    }
 }
 
 void Notifier::setContacts(ContactDirectory *contacts)
@@ -162,14 +169,16 @@ Notifier::Content Notifier::compose(const QString &threadTitle, bool group, cons
 {
     Content c;
     total = std::max<int>(total, entries.size());
+    // Neither names nor text, whatever the preview shows on the unlocked phone.
+    c.publicSummary = i18np("New message", "%1 new messages", total);
     switch (preview) {
     case Settings::Preview::Hidden:
         c.title = u"Teleling"_s;
-        c.text = i18np("New message", "%1 new messages", total);
+        c.text = c.publicSummary;
         return c;
     case Settings::Preview::NameOnly:
         c.title = threadTitle;
-        c.text = i18np("New message", "%1 new messages", total);
+        c.text = c.publicSummary;
         c.showAvatar = true;
         c.allowReply = true;
         return c;
@@ -195,6 +204,9 @@ void Notifier::handleCoreEvent(const QString &type, const QJsonObject &payload)
         show(payload);
     } else if (type == "notify_clear"_L1) {
         clearThread(payload.value("thread"_L1).toString());
+    } else if (type == "account_state"_L1 && payload.value("state"_L1).toString() == "unregistered"_L1) {
+        // Signed out: there is no chat left that a notification could open.
+        clearAll();
     } else if (type == "result"_L1 && !m_replies.isEmpty()) {
         const QString thread = m_replies.take(payload.value(u"id").toInteger());
         if (!thread.isEmpty() && !payload.value(u"ok").toBool()) {
@@ -305,6 +317,7 @@ void Notifier::present(const QString &key, Note &note, bool alert)
     }
     n->setTitle(c.title);
     n->setText(c.text);
+    n->setHint(PublicSummaryHint, c.publicSummary);
     if (c.showAvatar && !note.avatar.isEmpty() && QFileInfo::exists(note.avatar)) {
         n->setPixmap(QPixmap(note.avatar));
     } else {
@@ -331,6 +344,7 @@ void Notifier::showProblem(const QString &title, const QString &text)
         n->setComponentName(ComponentName);
         n->setUrgency(KNotification::HighUrgency);
         n->setIconName(u"org.teleling.Teleling"_s);
+        n->setHint(PublicSummaryHint, i18nc("on the lock screen: Teleling has a problem", "Needs attention"));
         KNotificationAction *open = n->addDefaultAction(i18nc("@action open the app", "Open"));
         connect(open, &KNotificationAction::activated, this, [this, n] {
             Q_EMIT problemActivated(n->xdgActivationToken());
@@ -376,6 +390,7 @@ void Notifier::showFailure(const QString &title, const QString &text, const QStr
 {
     auto *n = createResident(u"error"_s, this);
     n->setIconName(u"org.teleling.Teleling"_s);
+    n->setHint(PublicSummaryHint, i18nc("on the lock screen: Teleling has a problem", "Needs attention"));
     n->setTitle(title);
     n->setText(text);
     KNotificationAction *open = n->addDefaultAction(i18nc("@action open the chat", "Open"));
