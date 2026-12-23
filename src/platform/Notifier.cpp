@@ -205,8 +205,7 @@ void Notifier::handleCoreEvent(const QString &type, const QJsonObject &payload)
     } else if (type == "notify_clear"_L1) {
         clearThread(payload.value("thread"_L1).toString());
     } else if (type == "account_state"_L1 && payload.value("state"_L1).toString() == "unregistered"_L1) {
-        // Signed out: there is no chat left that a notification could open.
-        clearAll();
+        signedOut();
     } else if (type == "result"_L1 && !m_replies.isEmpty()) {
         const QString thread = m_replies.take(payload.value(u"id").toInteger());
         if (!thread.isEmpty() && !payload.value(u"ok").toBool()) {
@@ -367,7 +366,7 @@ void Notifier::showProblem(const QString &title, const QString &text)
 void Notifier::clearProblem()
 {
     if (m_problem) {
-        closeReliably(m_problem);
+        closeReliably(std::exchange(m_problem, nullptr));
     }
 }
 
@@ -453,6 +452,19 @@ void Notifier::clearThread(const QString &thread)
     m_notes.erase(it);
     if (n) {
         closeReliably(n);
+    }
+}
+
+void Notifier::signedOut()
+{
+    m_replies.clear();
+    clearAll();
+    // Failures of messages that are gone with their chats.
+    const auto open = findChildren<KNotification *>(Qt::FindDirectChildrenOnly);
+    for (KNotification *n : open) {
+        if (n->eventId() == u"error"_s && n != m_problem) {
+            closeReliably(n);
+        }
     }
 }
 

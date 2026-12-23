@@ -113,6 +113,8 @@ private:
     void present(const QString &key, Note &note, bool alert);
     void reply(const QString &key, const QString &text);
     void markRead(const QString &key);
+    // The account and its chats are gone from this device: nothing is left that a notification could open.
+    void signedOut();
     QString keyFor(const QString &thread) const;
     QString senderFor(const QString &author, const QString &coreName) const;
 

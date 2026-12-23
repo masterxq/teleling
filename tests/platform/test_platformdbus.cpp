@@ -20,6 +20,8 @@
 #include <QSignalSpy>
 #include <QTest>
 
+#include <algorithm>
+
 #include <fcntl.h>
 #include <poll.h>
 #include <unistd.h>
@@ -651,6 +653,34 @@ private Q_SLOTS:
         bus.unregisterObject(u"/org/freedesktop/Notifications"_s);
     }
 
+    // Signing out takes the chats away and with them every notification about them; a problem of the program stays.
+    void notifierSignedOut()
+    {
+        FakeNotifications server;
+        QDBusConnection bus = fakeBus();
+        QVERIFY(bus.registerObject(u"/org/freedesktop/Notifications"_s, &server, QDBusConnection::ExportScriptableContents));
+        QVERIFY(bus.registerService(u"org.freedesktop.Notifications"_s));
+
+        QStringList log;
+        FakeCore core(&log);
+        Notifier notifier(&core);
+        core.emitEvent(u"notify"_s, QJsonObject{{u"thread"_s, u"201"_s}, {u"message_id"_s, 1}, {u"title"_s, u"Mia"_s}, {u"body"_s, u"Hi"_s}});
+        notifier.showFailure(u"Message not sent"_s, u"Open Teleling"_s, u"201"_s);
+        notifier.showProblem(u"Teleling cannot receive messages"_s, u"Signed out"_s);
+        QTRY_COMPARE(server.shown.size(), 3);
+        const auto problem = std::ranges::find(server.shown, u"Teleling cannot receive messages"_s, &FakeNotifications::Shown::summary)->id;
+        QTest::qWait(100);
+
+        core.emitEvent(u"account_state"_s, QJsonObject{{u"state"_s, u"unregistered"_s}});
+        QTRY_COMPARE(QSet<uint>(server.closed.cbegin(), server.closed.cend()).size(), 2);
+        QTest::qWait(100);
+        QVERIFY(!server.closed.contains(problem));
+        QVERIFY(notifier.activeThreads().isEmpty());
+
+        bus.unregisterService(u"org.freedesktop.Notifications"_s);
+        bus.unregisterObject(u"/org/freedesktop/Notifications"_s);
+    }
+
     // Quitting withdraws nothing: the reason (unread messages, a failure) is still there. A tap then starts Teleling.
     void notifierLeavesNotificationsBehind()
     {
@@ -813,8 +843,14 @@ private Q_SLOTS:
         QTRY_COMPARE(server.shown.size(), 3);
         QCOMPARE(server.shown[2].replaces, 0u);
         const uint again = server.shown[2].id;
+        // The same when the old problem was solved just before.
+        QTest::qWait(100);
         notifier.clearProblem();
+        notifier.showProblem(u"Teleling cannot start"_s, u"Another problem"_s);
         QTRY_VERIFY(server.closed.contains(again));
+        QTRY_COMPARE(server.shown.size(), 4);
+        QCOMPARE(server.shown[3].replaces, 0u);
+        QVERIFY(!server.closed.contains(server.shown[3].id));
         QVERIFY(bus.unregisterService(u"org.freedesktop.Notifications"_s));
         bus.unregisterObject(u"/org/freedesktop/Notifications"_s);
     }
