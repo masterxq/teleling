@@ -314,6 +314,20 @@ void Settings::setRunInBackground(bool enabled)
     Q_EMIT runInBackgroundChanged();
 }
 
+qint64 Settings::autoDownloadMaxBytes() const
+{
+    return std::max<qint64>(0, read(GroupMedia, "AutoDownloadMaxBytes", DefaultAutoDownloadMaxBytes));
+}
+
+void Settings::setAutoDownloadMaxBytes(qint64 bytes)
+{
+    bytes = std::max<qint64>(0, bytes);
+    if (bytes != autoDownloadMaxBytes()) {
+        write(GroupMedia, "AutoDownloadMaxBytes", bytes);
+        Q_EMIT autoDownloadMaxBytesChanged();
+    }
+}
+
 bool Settings::autoDownloadOnMetered() const
 {
     return read(GroupMedia, "AutoDownloadOnMetered", true);

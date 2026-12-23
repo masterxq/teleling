@@ -3,7 +3,6 @@
 add_library(teleling_platform STATIC
     AddressBook.cpp AddressBook.h
     ContactDirectory.cpp ContactDirectory.h
-    DeviceOrientation.cpp DeviceOrientation.h
     ClockJumpDetector.cpp ClockJumpDetector.h
     LauncherBadge.cpp LauncherBadge.h
     MessageText.cpp MessageText.h

@@ -3,7 +3,6 @@
 #include "platform/AddressBook.h"
 #include "platform/NetworkMonitor.h"
 #include "platform/ContactDirectory.h"
-#include "platform/MessageText.h"
 #include "platform/Notifier.h"
 #include "platform/PhoneNumbers.h"
 #include "platform/PowerState.h"
@@ -14,6 +13,7 @@
 #include <QSignalSpy>
 #include <QStandardItemModel>
 #include <QIcon>
+#include <QJsonArray>
 #include <QImage>
 #include <QTemporaryDir>
 #include <QTest>
@@ -116,19 +116,78 @@ private Q_SLOTS:
         QCOMPARE(c.text, u"Alice: Hi\nBob: Yo"_s);
     }
 
-    void bodyAndNameText()
+    // ---- ContactDirectory ----
+
+    void namesAndPictures()
     {
-        QCOMPARE(MessageText::snippet(u"image/jpeg"_s), u"📷 Photo"_s);
-        QCOMPARE(MessageText::snippet(u"audio/aac"_s), u"🎤 Voice message"_s);
-        QCOMPARE(MessageText::snippet(u"application/pdf"_s), u"📎 File"_s);
-        QCOMPARE(MessageText::snippet(u"Hi there"_s), u"Hi there"_s);
-        QCOMPARE(MessageText::snippet(u"and/or"_s), u"and/or"_s);
-        // Names: a bare ACI is no name.
-        ContactDirectory contacts(nullptr);
-        QCOMPARE(contacts.displayName(u"7a10c001-5e1f-4a2b-9c3d-a1b2c3d41eef"_s, u"7a10c001-5e1f-4a2b-9c3d-a1b2c3d41eef"_s), u"Unknown"_s);
-        QCOMPARE(contacts.displayName(u"x"_s, u"Alice"_s), u"Alice"_s);
-        QCOMPARE(contacts.displayName(u"x"_s, u"+4915112345678"_s), u"+49 151 12345678"_s);
-        QCOMPARE(contacts.threadTitle(u"n:self"_s, QString()), u"Note to Self"_s);
+        QStringList log;
+        FakeCore core(&log);
+        core.queryReplies = {
+            {u"account"_s, QJsonObject{{u"number"_s, u"+4915100000001"_s}}},
+            {u"contacts"_s, QJsonArray{QJsonObject{{u"user"_s, u"101"_s}, {u"name"_s, u"Mia"_s}, {u"number"_s, u"+4915112345678"_s},
+                                                   {u"avatar"_s, u"/mia.jpg"_s}, {u"bio"_s, u"Hi"_s}, {u"is_contact"_s, true}},
+                                       QJsonObject{{u"user"_s, u"102"_s}, {u"number"_s, u"+4915112345679"_s}, {u"is_contact"_s, true}}}},
+            {u"user"_s, QJsonObject{{u"user"_s, u"301"_s}, {u"username"_s, u"helper"_s}, {u"bot"_s, true}}},
+            {u"thread"_s, QJsonObject{{u"id"_s, u"-1001"_s}, {u"kind"_s, u"channel"_s}, {u"title"_s, u"News"_s}, {u"avatar"_s, u"/news.jpg"_s}}},
+        };
+        ContactDirectory contacts(&core);
+        QCOMPARE(contacts.contacts().size(), 2);
+        QCOMPARE(contacts.contact(u"101"_s).bio, u"Hi"_s);
+        QVERIFY(contacts.contact(u"101"_s).isContact);
+        QCOMPARE(contacts.displayName(u"101"_s), u"Mia"_s);
+        QCOMPARE(contacts.displayName(u"101"_s, u"Mia H."_s), u"Mia H."_s);
+        QCOMPARE(contacts.displayName(u"102"_s), u"+49 151 12345679"_s);
+        QCOMPARE(contacts.avatar(u"101"_s), u"/mia.jpg"_s);
+        QCOMPARE(contacts.knownNumbers(), (QSet<QString>{u"+4915112345678"_s, u"+4915112345679"_s, u"+4915100000001"_s}));
+
+        // Someone who is no contact: asked for once, not in the list.
+        core.queries.clear();
+        QCOMPARE(contacts.displayName(u"301"_s), u"@helper"_s);
+        QVERIFY(contacts.contact(u"301"_s).bot);
+        QCOMPARE(core.queries.size(), 1);
+        QCOMPARE(contacts.contacts().size(), 2);
+
+        // A chat as author.
+        QCOMPARE(contacts.displayName(u"chat:-1001"_s), u"News"_s);
+        QCOMPARE(contacts.displayName(u"chat:-1001"_s, u"Old news"_s), u"Old news"_s);
+        QCOMPARE(contacts.avatar(u"chat:-1001"_s), u"/news.jpg"_s);
+
+        // Titles.
+        QCOMPARE(contacts.threadTitle({{u"kind"_s, u"self"_s}, {u"user"_s, u"1"_s}, {u"title"_s, u"Me"_s}}), u"Saved Messages"_s);
+        QCOMPARE(contacts.threadTitle({{u"kind"_s, u"group"_s}, {u"title"_s, u"Hikers"_s}}), u"Hikers"_s);
+        QCOMPARE(contacts.threadTitle({{u"kind"_s, u"contact"_s}, {u"user"_s, u"101"_s}}), u"Mia"_s);
+
+        // Nobody knows this one, also not without a core.
+        QCOMPARE(ContactDirectory(nullptr).displayName(u"999"_s), u"Unknown"_s);
+        QCOMPARE(ContactDirectory(nullptr).displayName(u"999"_s, u"Alice"_s), u"Alice"_s);
+    }
+
+    void userUpdates()
+    {
+        QStringList log;
+        FakeCore core(&log);
+        core.queryReplies = {{u"contacts"_s, QJsonArray{QJsonObject{{u"user"_s, u"101"_s}, {u"name"_s, u"Mia"_s}}}}};
+        ContactDirectory contacts(&core);
+        QSignalSpy changed(&contacts, &ContactDirectory::changed);
+        const auto update = [&core](const QString &user, const QString &name) {
+            core.emitEvent(u"user_updated"_s, QJsonObject{{u"user"_s, QJsonObject{{u"user"_s, user}, {u"name"_s, name}}}});
+        };
+        // Several people change: one notice. A contact changes in the list, others stay out of it.
+        update(u"101"_s, u"Mia Hoffmann"_s);
+        update(u"301"_s, u"Robert"_s);
+        QTRY_COMPARE(changed.size(), 1);
+        QCOMPARE(contacts.contacts().size(), 1);
+        QCOMPARE(contacts.contacts().first().name, u"Mia Hoffmann"_s);
+        QCOMPARE(contacts.displayName(u"301"_s), u"Robert"_s);
+        // Nothing new.
+        update(u"301"_s, u"Robert"_s);
+        QTest::qWait(300);
+        QCOMPARE(changed.size(), 1);
+        // Another account: nobody is left over.
+        core.queryReplies.clear();
+        core.emitEvent(u"account_state"_s, QJsonObject{{u"state"_s, u"unregistered"_s}});
+        QCOMPARE(contacts.displayName(u"301"_s), u"Unknown"_s);
+        QVERIFY(contacts.contacts().isEmpty());
     }
 
     void composeKeepsLastLines()
@@ -176,6 +235,9 @@ private Q_SLOTS:
             QVERIFY(!s.inlineReply());
             QVERIFY(s.autoCollapseWindow());
             QVERIFY(s.runInBackground());
+            QCOMPARE(s.autoDownloadMaxBytes(), 10 * 1024 * 1024);
+            s.setAutoDownloadMaxBytes(-1);
+            QCOMPARE(s.autoDownloadMaxBytes(), 0);
 
             QSignalSpy modeSpy(&s, &Settings::syncModeChanged);
             s.setSyncMode(Sync::Mode::Sparse);
@@ -203,6 +265,7 @@ private Q_SLOTS:
         QCOMPARE(s.wakeInterval(), 0);
         QCOMPARE(s.notificationPreview(), Settings::Preview::Full);
         QVERIFY(s.inlineReply());
+        QCOMPARE(s.autoDownloadMaxBytes(), 0);
         QVERIFY(s.addressBookEnabled());
         QCOMPARE(s.defaultCallingCode(), u"+49"_s);
         QCOMPARE(s.nightStartHour(), 23);

@@ -73,7 +73,11 @@ public:
     bool runInBackground() const;
     void setRunInBackground(bool enabled);
 
-    // Automatic downloads (images, stickers, voice notes) also on metered networks. Default on.
+    // Automatic downloads of attachments up to this size in bytes, 0 = none. Default 10 MiB.
+    static constexpr qint64 DefaultAutoDownloadMaxBytes = 10 * 1024 * 1024;
+    qint64 autoDownloadMaxBytes() const;
+    void setAutoDownloadMaxBytes(qint64 bytes);
+    // The same on metered networks; otherwise only voice messages are loaded there. Default on.
     bool autoDownloadOnMetered() const;
     void setAutoDownloadOnMetered(bool enabled);
 
@@ -102,6 +106,7 @@ Q_SIGNALS:
     void windowReleaseDelayChanged();
     void runInBackgroundChanged();
     void notificationsEnabledChanged();
+    void autoDownloadMaxBytesChanged();
     void autoDownloadOnMeteredChanged();
     void logLevelChanged();
     void logToFileChanged();

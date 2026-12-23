@@ -13,8 +13,8 @@ target_include_directories(teleling_test_corebackend INTERFACE ${CMAKE_CURRENT_S
 set(_xdg ${CMAKE_CURRENT_BINARY_DIR}/xdg)
 configure_file(${PROJECT_SOURCE_DIR}/data/teleling.notifyrc ${_xdg}/data/knotifications6/teleling.notifyrc COPYONLY)
 file(MAKE_DIRECTORY ${_xdg}/config ${_xdg}/cache ${_xdg}/home)
-# The ringtone of a call notification must not reach the audio devices of the session: notification sounds off, and
-# no sound server or sound driver to reach either.
+# No notification may be heard in the session: notification sounds off, and no sound server or sound driver to reach
+# either.
 file(WRITE ${_xdg}/config/kdeglobals "[Sounds]\nEnable=false\n")
 set(_env
     PULSE_SERVER=unix:/nonexistent

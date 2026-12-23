@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Runs on a private session bus (dbus-run-session) with fake PowerDevil, logind and notification services.
 #include "Fakes.h"
-#include "platform/CallInhibitor.h"
-#include "platform/DeviceOrientation.h"
 #include "platform/LauncherBadge.h"
+#include "platform/MessageText.h"
 #include "platform/Notifier.h"
 #include "platform/SleepMonitor.h"
 #include "platform/TrayIndicator.h"
@@ -241,55 +240,6 @@ Q_SIGNALS:
     Q_SCRIPTABLE void NotificationReplied(uint id, const QString &text);
 };
 
-// Screen saver (PowerDevil/KScreenLocker) on the private bus: inhibitions by cookie.
-class FakeScreenSaver : public QObject
-{
-    Q_OBJECT
-    Q_CLASSINFO("D-Bus Interface", "org.freedesktop.ScreenSaver")
-public:
-    QSet<uint> active;
-    QStringList reasons;
-    uint lastCookie = 0;
-
-public Q_SLOTS:
-    Q_SCRIPTABLE uint Inhibit(const QString &application, const QString &reason)
-    {
-        Q_UNUSED(application)
-        reasons.append(reason);
-        active.insert(++lastCookie);
-        return lastCookie;
-    }
-    Q_SCRIPTABLE void UnInhibit(uint cookie)
-    {
-        active.remove(cookie);
-    }
-};
-
-// iio-sensor-proxy on the private bus: an accelerometer that clients claim and whose orientation changes.
-class FakeSensorProxy : public QObject
-{
-    Q_OBJECT
-    Q_CLASSINFO("D-Bus Interface", "net.hadess.SensorProxy")
-    Q_PROPERTY(bool HasAccelerometer READ hasAccelerometer SCRIPTABLE true)
-    Q_PROPERTY(QString AccelerometerOrientation READ orientation SCRIPTABLE true)
-public:
-    int claims = 0;
-    QString current = u"normal"_s;
-    bool hasAccelerometer() const { return true; }
-    QString orientation() const { return current; }
-    void turn(const QString &orientation)
-    {
-        current = orientation;
-        auto msg = QDBusMessage::createSignal(u"/net/hadess/SensorProxy"_s, u"org.freedesktop.DBus.Properties"_s, u"PropertiesChanged"_s);
-        msg << u"net.hadess.SensorProxy"_s << QVariantMap{{u"AccelerometerOrientation"_s, orientation}} << QStringList();
-        fakeBus().send(msg);
-    }
-
-public Q_SLOTS:
-    Q_SCRIPTABLE void ClaimAccelerometer() { ++claims; }
-    Q_SCRIPTABLE void ReleaseAccelerometer() { --claims; }
-};
-
 class TestPlatformDBus : public QObject
 {
     Q_OBJECT
@@ -509,7 +459,8 @@ private Q_SLOTS:
 
         QStringList log;
         FakeCore core(&log);
-        core.queryReply = QJsonObject{{u"id"_s, 2}, {u"ts"_s, 1234}};
+        const auto thread = [](const QString &id, const QString &kind) { return QJsonObject{{u"id"_s, id}, {u"kind"_s, kind}, {u"title"_s, id}}; };
+        core.queryReply = thread(u"101"_s, u"contact"_s);
         auto notifier = std::make_unique<Notifier>(&core);
         notifier->setPreview(Settings::Preview::Full);
         QSignalSpy open(notifier.get(), &Notifier::openThread);
@@ -521,12 +472,12 @@ private Q_SLOTS:
                                        {u"message_id"_s, id},
                                        {u"title"_s, title},
                                        {u"body"_s, body},
-                                       {u"author"_s, thread.mid(2)},
+                                       {u"author"_s, thread},
                                        {u"sender_name"_s, sender},
                                        {u"avatar"_s, QString()}});
         };
 
-        notify(u"c:alice"_s, 1, u"Alice"_s, u"Hi"_s, u"Alice"_s);
+        notify(u"101"_s, 1, u"Alice"_s, u"Hi"_s, u"Alice"_s);
         QTRY_COMPARE(server.shown.size(), 1);
         uint alice = server.shown[0].id;
         QCOMPARE(server.shown[0].summary, u"Alice"_s);
@@ -538,7 +489,7 @@ private Q_SLOTS:
         QVERIFY(!server.shown[0].actions.contains(u"inline-reply"_s));
 
         // Same chat: a new notification takes the place of the old one, which is closed (no stacking).
-        notify(u"c:alice"_s, 2, u"Alice"_s, u"How are you?"_s, u"Alice"_s);
+        notify(u"101"_s, 2, u"Alice"_s, u"How are you?"_s, u"Alice"_s);
         QTRY_COMPARE(server.shown.size(), 2);
         QCOMPARE(server.closed, QList<uint>{alice});
         QCOMPARE(server.shown[1].replaces, 0u);
@@ -546,63 +497,63 @@ private Q_SLOTS:
         QCOMPARE(server.shown[1].body, u"Hi\nHow are you?"_s);
         alice = server.shown[1].id;
 
-        notify(u"g:friends"_s, 3, u"Bob"_s, u"Yo"_s, u"Friends"_s);
+        core.queryReply = thread(u"-1001"_s, u"group"_s);
+        notify(u"-1001"_s, 3, u"Bob"_s, u"Yo"_s, u"Friends"_s);
         QTRY_COMPARE(server.shown.size(), 3);
         const uint friends = server.shown[2].id;
         QVERIFY(friends != alice);
         QCOMPARE(server.shown[2].body, u"Bob: Yo"_s);
-        QCOMPARE(notifier->activeThreads(), (QStringList{u"c:alice"_s, u"g:friends"_s}));
+        QCOMPARE(notifier->activeThreads(), (QStringList{u"-1001"_s, u"101"_s}));
 
         // Read on another device.
-        core.emitEvent(u"notify_clear"_s, QJsonObject{{u"thread"_s, u"g:friends"_s}});
+        core.emitEvent(u"notify_clear"_s, QJsonObject{{u"thread"_s, u"-1001"_s}});
         QTRY_VERIFY(server.closed.contains(friends));
-        QCOMPARE(notifier->activeThreads(), QStringList{u"c:alice"_s});
+        QCOMPARE(notifier->activeThreads(), QStringList{u"101"_s});
 
-        // "Mark as Read" sends a read receipt up to the newest message and withdraws the notification.
+        // "Mark as Read" reads up to the newest message and withdraws the notification.
         server.invoke(alice, server.actionId(alice, u"Mark as Read"_s));
         QTRY_VERIFY(server.closed.contains(alice));
-        QCOMPARE(core.queries.last().value("q"_L1).toString(), u"message"_s);
-        QCOMPARE(core.queries.last().value("id"_L1).toInteger(), 2);
         QCOMPARE(core.commands.last().value("cmd"_L1).toString(), u"mark_read"_s);
-        QCOMPARE(core.commands.last().value("up_to_ts"_L1).toInteger(), 1234);
+        QCOMPARE(core.commands.last().value("thread"_L1).toString(), u"101"_s);
+        QCOMPARE(core.commands.last().value("up_to_id"_L1).toInteger(), 2);
         QVERIFY(notifier->activeThreads().isEmpty());
 
         // Click opens the chat with the activation token.
-        notify(u"c:carol"_s, 4, u"Carol"_s, u"Hey"_s, u"Carol"_s);
+        notify(u"103"_s, 4, u"Carol"_s, u"Hey"_s, u"Carol"_s);
         QTRY_COMPARE(server.shown.size(), 4);
         const uint carol = server.shown[3].id;
         server.invoke(carol, u"default"_s);
         QTRY_COMPARE(open.size(), 1);
-        QCOMPARE(open[0][0].toString(), u"c:carol"_s);
+        QCOMPARE(open[0][0].toString(), u"103"_s);
         QCOMPARE(open[0][1].toString(), u"token-%1"_s.arg(carol));
 
         // Plain reply action opens the chat for typing.
-        notify(u"c:dave"_s, 5, u"Dave"_s, u"?"_s, u"Dave"_s);
+        notify(u"104"_s, 5, u"Dave"_s, u"?"_s, u"Dave"_s);
         QTRY_COMPARE(server.shown.size(), 5);
         const uint dave = server.shown[4].id;
         server.invoke(dave, server.actionId(dave, u"Reply"_s));
         QTRY_COMPARE(replyRequested.size(), 1);
-        QCOMPARE(replyRequested[0][0].toString(), u"c:dave"_s);
+        QCOMPARE(replyRequested[0][0].toString(), u"104"_s);
 
         // Inline reply when enabled: sends the text and marks the chat read.
         notifier->setInlineReply(true);
-        notify(u"c:erin"_s, 6, u"Erin"_s, u"ping"_s, u"Erin"_s);
+        notify(u"105"_s, 6, u"Erin"_s, u"ping"_s, u"Erin"_s);
         QTRY_COMPARE(server.shown.size(), 6);
         const uint erin = server.shown[5].id;
         QVERIFY(server.shown[5].actions.contains(u"inline-reply"_s));
         server.reply(erin, u"pong"_s);
         QTRY_VERIFY(server.closed.contains(erin));
         const auto sends = std::count_if(core.commands.cbegin(), core.commands.cend(), [](const QJsonObject &c) {
-            return c.value("cmd"_L1).toString() == "send"_L1 && c.value("thread"_L1).toString() == "c:erin"_L1
-                && c.value("body"_L1).toString() == "pong"_L1 && !c.value("local_id"_L1).toString().isEmpty();
+            return c.value("cmd"_L1).toString() == "send"_L1 && c.value("thread"_L1).toString() == "105"_L1
+                && c.value("body"_L1).toString() == "pong"_L1;
         });
         QCOMPARE(sends, 1);
         QCOMPARE(core.commands.last().value("cmd"_L1).toString(), u"mark_read"_s);
 
         // The chat on screen is not notified.
         const auto before = server.shown.size();
-        notifier->setActiveThread(u"c:frank"_s);
-        notify(u"c:frank"_s, 7, u"Frank"_s, u"hi"_s, u"Frank"_s);
+        notifier->setActiveThread(u"106"_s);
+        notify(u"106"_s, 7, u"Frank"_s, u"hi"_s, u"Frank"_s);
         QTest::qWait(100);
         QCOMPARE(server.shown.size(), before);
 
@@ -610,8 +561,8 @@ private Q_SLOTS:
         notifier->setActiveThread(QString());
         notifier->setPreview(Settings::Preview::Hidden);
         // Messages in quick succession form one alert.
-        notify(u"c:gina"_s, 8, u"Gina"_s, u"secret"_s, u"Gina"_s);
-        notify(u"c:hank"_s, 9, u"Hank"_s, u"secret"_s, u"Hank"_s);
+        notify(u"107"_s, 8, u"Gina"_s, u"secret"_s, u"Gina"_s);
+        notify(u"108"_s, 9, u"Hank"_s, u"secret"_s, u"Hank"_s);
         QTRY_COMPARE(server.shown.size(), before + 1);
         QCOMPARE(server.shown.last().summary, u"Teleling"_s);
         QCOMPARE(server.shown.last().body, u"2 new messages"_s);
@@ -633,7 +584,6 @@ private Q_SLOTS:
 
         QStringList log;
         FakeCore core(&log);
-        core.queryReply = QJsonObject{{u"ts"_s, 1000}};
         Notifier notifier(&core);
         notifier.setPreview(Settings::Preview::Hidden);
         auto notify = [&](const QString &thread, qint64 id) {
@@ -641,13 +591,13 @@ private Q_SLOTS:
                            QJsonObject{{u"thread"_s, thread}, {u"message_id"_s, id}, {u"title"_s, thread}, {u"body"_s, u"secret"_s}});
         };
 
-        notify(u"c:a"_s, 1);
+        notify(u"201"_s, 1);
         QTRY_COMPARE(server.shown.size(), 1);
-        notify(u"c:a"_s, 2);
+        notify(u"201"_s, 2);
         QTRY_COMPARE(server.shown.last().body, u"2 new messages"_s);
-        notify(u"c:a"_s, 3);
+        notify(u"201"_s, 3);
         QTRY_COMPARE(server.shown.last().body, u"3 new messages"_s);
-        notify(u"c:b"_s, 4);
+        notify(u"202"_s, 4);
         QTRY_COMPARE(server.shown.last().body, u"4 new messages"_s);
         uint shared = server.shown.last().id;
         QCOMPARE(server.closed.size(), 3);
@@ -656,44 +606,64 @@ private Q_SLOTS:
         // Chat b read on another device: the notification stays for a with its count, changed silently and
         // without a timeout, so that the server does not expire it after the replacement.
         server.popupClosed(shared);
-        core.emitEvent(u"notify_clear"_s, QJsonObject{{u"thread"_s, u"c:b"_s}});
+        core.emitEvent(u"notify_clear"_s, QJsonObject{{u"thread"_s, u"202"_s}});
         QTRY_COMPARE(server.shown.last().body, u"3 new messages"_s);
         QCOMPARE(server.shown.last().replaces, shared);
         QCOMPARE(server.shown.last().timeout, 0);
+        QVERIFY(server.shown.last().hints.value(u"x-kde-silent-update"_s).toBool());
         server.expiryTimer(shared);
         QTest::qWait(50);
         QVERIFY(!server.closed.contains(shared));
         QCOMPARE(notifier.activeThreads(), QStringList{u"*"_s});
         // A chat that is not counted changes nothing.
         const auto shownBefore = server.shown.size();
-        core.emitEvent(u"notify_clear"_s, QJsonObject{{u"thread"_s, u"c:zzz"_s}});
+        core.emitEvent(u"notify_clear"_s, QJsonObject{{u"thread"_s, u"299"_s}});
         QTest::qWait(100);
         QCOMPARE(server.shown.size(), shownBefore);
 
         // "Mark as Read" reads every counted chat up to its newest message.
-        notify(u"c:b"_s, 5);
+        notify(u"202"_s, 5);
         QTRY_COMPARE(server.shown.last().body, u"4 new messages"_s);
         QVERIFY(server.closed.contains(shared));
         shared = server.shown.last().id;
         core.commands.clear();
-        core.queries.clear();
         server.invoke(shared, server.actionId(shared, u"Mark as Read"_s));
         QTRY_VERIFY(server.closed.contains(shared));
-        QStringList read;
+        QHash<QString, qint64> read;
         for (const QJsonObject &c : std::as_const(core.commands)) {
             QCOMPARE(c.value("cmd"_L1).toString(), u"mark_read"_s);
-            QCOMPARE(c.value("up_to_ts"_L1).toInteger(), 1000);
-            read.append(c.value("thread"_L1).toString());
+            read.insert(c.value("thread"_L1).toString(), c.value("up_to_id"_L1).toInteger());
         }
-        read.sort();
-        QCOMPARE(read, (QStringList{u"c:a"_s, u"c:b"_s}));
-        QList<qint64> asked;
-        for (const QJsonObject &q : std::as_const(core.queries)) {
-            asked.append(q.value("id"_L1).toInteger());
-        }
-        std::sort(asked.begin(), asked.end());
-        QCOMPARE(asked, (QList<qint64>{3, 5}));
+        QCOMPARE(read, (QHash<QString, qint64>{{u"201"_s, 3}, {u"202"_s, 5}}));
         QVERIFY(notifier.activeThreads().isEmpty());
+
+        bus.unregisterService(u"org.freedesktop.Notifications"_s);
+        bus.unregisterObject(u"/org/freedesktop/Notifications"_s);
+    }
+
+    // Lines of a group: who sent a picture; a system message names its author in its own sentence.
+    void notifierGroupLines()
+    {
+        FakeNotifications server;
+        QDBusConnection bus = fakeBus();
+        QVERIFY(bus.registerObject(u"/org/freedesktop/Notifications"_s, &server, QDBusConnection::ExportScriptableContents));
+        QVERIFY(bus.registerService(u"org.freedesktop.Notifications"_s));
+
+        QStringList log;
+        FakeCore core(&log);
+        core.queryReplies.insert(u"thread"_s, QJsonObject{{u"id"_s, u"-1001"_s}, {u"kind"_s, u"group"_s}});
+        Notifier notifier(&core);
+        notifier.setPreview(Settings::Preview::Full);
+        const auto notify = [&](qint64 id, const QString &kind, const QString &body) {
+            core.emitEvent(u"notify"_s, QJsonObject{{u"thread"_s, u"-1001"_s}, {u"message_id"_s, id}, {u"title"_s, u"Hikers"_s},
+                                                    {u"kind"_s, kind}, {u"body"_s, body}, {u"author"_s, u"101"_s}, {u"sender_name"_s, u"Mia"_s}});
+        };
+        notify(1, u"image"_s, u"The lake"_s);
+        notify(2, u"system"_s, u"member_joined"_s);
+        QTRY_COMPARE(server.shown.size(), 1);
+        QCOMPARE(server.shown[0].summary, u"Hikers (2)"_s);
+        QCOMPARE(server.shown[0].body, u"Mia: %1\n%2"_s.arg(MessageText::snippet(u"The lake"_s, u"image"_s),
+                                                         MessageText::systemText(u"member_joined"_s, false, u"Mia"_s)));
 
         bus.unregisterService(u"org.freedesktop.Notifications"_s);
         bus.unregisterObject(u"/org/freedesktop/Notifications"_s);
@@ -717,29 +687,29 @@ private Q_SLOTS:
             core.emitEvent(u"notify"_s, QJsonObject{{u"thread"_s, thread}, {u"message_id"_s, id}, {u"title"_s, thread}, {u"body"_s, body}});
         };
 
-        notify(u"c:a"_s, 1, u"one"_s);
+        notify(u"201"_s, 1, u"one"_s);
         QTRY_COMPARE(server.shown.size(), 1);
         const uint a = server.shown[0].id;
         server.popupClosed(a);
         QTest::qWait(50);
-        QCOMPARE(notifier.activeThreads(), QStringList{u"c:a"_s});
+        QCOMPARE(notifier.activeThreads(), QStringList{u"201"_s});
         server.invoke(a, u"default"_s);
         QTRY_COMPARE(open.size(), 1);
-        QCOMPARE(open[0][0].toString(), u"c:a"_s);
+        QCOMPARE(open[0][0].toString(), u"201"_s);
         QTRY_VERIFY(server.closed.contains(a));
 
-        notify(u"c:b"_s, 2, u"two"_s);
+        notify(u"202"_s, 2, u"two"_s);
         QTRY_COMPARE(server.shown.size(), 2);
         const uint b = server.shown[1].id;
         server.popupClosed(b);
-        core.emitEvent(u"notify_clear"_s, QJsonObject{{u"thread"_s, u"c:b"_s}});
+        core.emitEvent(u"notify_clear"_s, QJsonObject{{u"thread"_s, u"202"_s}});
         QTRY_VERIFY(server.closed.contains(b));
 
-        notify(u"c:c"_s, 3, u"three"_s);
+        notify(u"203"_s, 3, u"three"_s);
         QTRY_COMPARE(server.shown.size(), 3);
         const uint c = server.shown[2].id;
         server.popupClosed(c);
-        notify(u"c:c"_s, 4, u"four"_s);
+        notify(u"203"_s, 4, u"four"_s);
         QTRY_COMPARE(server.shown.size(), 4);
         QVERIFY(server.closed.contains(c));
         QCOMPARE(server.shown[3].replaces, 0u);
@@ -753,10 +723,10 @@ private Q_SLOTS:
         // A slow server: the next message comes before the server has answered for the first one. The first
         // notification is still closed once the server knows it.
         server.holdReplies = true;
-        notify(u"c:d"_s, 5, u"five"_s);
+        notify(u"204"_s, 5, u"five"_s);
         QTRY_COMPARE(server.shown.size(), 5);
         const uint d = server.shown[4].id;
-        notify(u"c:d"_s, 6, u"six"_s);
+        notify(u"204"_s, 6, u"six"_s);
         QTRY_COMPARE(server.shown.size(), 6);
         QVERIFY(!server.closed.contains(d));
         server.releaseReplies();
@@ -765,234 +735,6 @@ private Q_SLOTS:
 
         bus.unregisterService(u"org.freedesktop.Notifications"_s);
         bus.unregisterObject(u"/org/freedesktop/Notifications"_s);
-    }
-
-    // A call ringing here: a critical "call.incoming" notification with Accept and Decline and no timeout, also for
-    // the chat on screen and with message notifications off; it goes once the call stops ringing. A call that rang
-    // unanswered leaves a missed call notification with "Call back" (a message notification: not while those are off
-    // or the chat is on screen), withdrawn with the chat.
-    void notifierCall()
-    {
-        FakeNotifications server;
-        QDBusConnection bus = fakeBus();
-        QVERIFY(bus.registerObject(u"/org/freedesktop/Notifications"_s, &server, QDBusConnection::ExportScriptableContents));
-        QVERIFY(bus.registerService(u"org.freedesktop.Notifications"_s));
-
-        QStringList log;
-        FakeCore core(&log);
-        Notifier notifier(&core);
-        QSignalSpy accept(&notifier, &Notifier::acceptCallRequested);
-        QSignalSpy decline(&notifier, &Notifier::declineCallRequested);
-        QSignalSpy callBack(&notifier, &Notifier::callBackRequested);
-        notifier.setEnabled(false);
-        notifier.setActiveThread(u"c:caller"_s);
-        const auto call = [&core](const QString &id, const QString &state, const QString &reason = {}, qint64 connectedAt = 0) {
-            core.emitEvent(u"call_state"_s, QJsonObject{{u"call_id"_s, id}, {u"thread"_s, u"c:caller"_s}, {u"direction"_s, u"incoming"_s},
-                                                        {u"video"_s, true}, {u"state"_s, state}, {u"reason"_s, reason},
-                                                        {u"connected_at"_s, connectedAt}});
-        };
-
-        // Answered from the notification.
-        call(u"1"_s, u"incoming"_s);
-        call(u"1"_s, u"incoming"_s);
-        QTRY_COMPARE(server.shown.size(), 1);
-        const uint ring = server.shown[0].id;
-        QCOMPARE(server.shown[0].summary, u"Incoming video call"_s);
-        QCOMPARE(server.shown[0].hints.value(u"category"_s).toString(), u"call.incoming"_s);
-        QCOMPARE(server.shown[0].hints.value(u"urgency"_s).toInt(), 2);
-        QCOMPARE(server.shown[0].timeout, 0);
-        server.invoke(ring, server.actionId(ring, u"Accept"_s));
-        QTRY_COMPARE(accept.size(), 1);
-        QCOMPARE(accept[0][0].toString(), u"1"_s);
-        QVERIFY(accept[0][1].toBool());
-        QCOMPARE(accept[0][2].toString(), u"token-%1"_s.arg(ring));
-        call(u"1"_s, u"connecting"_s);
-        QTRY_VERIFY(server.closed.contains(ring));
-        call(u"1"_s, u"ended"_s, u"hangup_remote"_s, 1000);
-
-        // Declined from the notification: nothing missed.
-        call(u"2"_s, u"incoming"_s);
-        QTRY_COMPARE(server.shown.size(), 2);
-        const uint ring2 = server.shown[1].id;
-        server.invoke(ring2, server.actionId(ring2, u"Decline"_s));
-        QTRY_COMPARE(decline.size(), 1);
-        QCOMPARE(decline[0][0].toString(), u"2"_s);
-        call(u"2"_s, u"ended"_s, u"declined_local"_s);
-        QTRY_VERIFY(server.closed.contains(ring2));
-
-        // Answered on another device: nothing missed.
-        call(u"3"_s, u"incoming"_s);
-        QTRY_COMPARE(server.shown.size(), 3);
-        call(u"3"_s, u"ended"_s, u"accepted_elsewhere"_s);
-        QTRY_VERIFY(server.closed.contains(server.shown[2].id));
-
-        // Missed calls are message notifications: none while those are off or the chat is on screen.
-        call(u"4"_s, u"incoming"_s);
-        QTRY_COMPARE(server.shown.size(), 4);
-        call(u"4"_s, u"ended"_s, u"hangup_remote"_s);
-        QTRY_VERIFY(server.closed.contains(server.shown[3].id));
-        notifier.setEnabled(true);
-        call(u"5"_s, u"incoming"_s);
-        QTRY_COMPARE(server.shown.size(), 5);
-        call(u"5"_s, u"ended"_s, u"missed"_s);
-        QTRY_VERIFY(server.closed.contains(server.shown[4].id));
-        QTest::qWait(100);
-        QCOMPARE(server.shown.size(), 5);
-
-        // The caller gave up: a missed call with "Call back".
-        notifier.setActiveThread(u"c:other"_s);
-        call(u"6"_s, u"incoming"_s);
-        QTRY_COMPARE(server.shown.size(), 6);
-        call(u"6"_s, u"ended"_s, u"hangup_remote"_s);
-        QTRY_COMPARE(server.shown.size(), 7);
-        const uint missed = server.shown[6].id;
-        QCOMPARE(server.shown[6].summary, u"Missed video call"_s);
-        server.invoke(missed, server.actionId(missed, u"Call back"_s));
-        QTRY_COMPARE(callBack.size(), 1);
-        QCOMPARE(callBack[0][0].toString(), u"c:caller"_s);
-        QVERIFY(callBack[0][1].toBool());
-        QTRY_VERIFY(server.closed.contains(missed));
-
-        // Nobody answered; reading the chat withdraws the missed call.
-        call(u"7"_s, u"incoming"_s);
-        call(u"7"_s, u"ended"_s, u"missed"_s);
-        QTRY_COMPARE(server.shown.size(), 9);
-        notifier.clearThread(u"c:caller"_s);
-        QTRY_VERIFY(server.closed.contains(server.shown[8].id));
-        QCOMPARE(server.shown.size(), 9);
-
-        // A group call rings (who lets it ring is named when the contacts know them); missed, it says so.
-        const QString group = u"g:"_s + QString(64, u'a');
-        const auto groupCall = [&core, &group](const QString &state, const QString &reason = {}) {
-            core.emitEvent(u"call_state"_s, QJsonObject{{u"call_id"_s, u"8"_s}, {u"thread"_s, group}, {u"direction"_s, u"incoming"_s},
-                                                        {u"video"_s, false}, {u"state"_s, state}, {u"reason"_s, reason},
-                                                        {u"group"_s, true}, {u"ringer"_s, u"aci-ringer"_s}, {u"connected_at"_s, 0}});
-        };
-        groupCall(u"incoming"_s);
-        QTRY_COMPARE(server.shown.size(), 10);
-        QCOMPARE(server.shown[9].summary, u"Incoming group call"_s);
-        groupCall(u"ended"_s, u"missed"_s);
-        QTRY_COMPARE(server.shown.size(), 11);
-        QCOMPARE(server.shown[10].summary, u"Missed group call"_s);
-
-        // Someone else started a group call that does not ring here: "Join" calls in the group, replacing the
-        // chat's earlier call notification.
-        core.emitEvent(u"notify"_s, QJsonObject{{u"thread"_s, group}, {u"message_id"_s, 42}, {u"title"_s, u"Family"_s},
-                                                {u"body"_s, QString()}, {u"kind"_s, u"group_call"_s}, {u"author"_s, u"aci-mia"_s},
-                                                {u"sender_name"_s, u"Mia"_s}});
-        QTRY_COMPARE(server.shown.size(), 12);
-        QTRY_VERIFY(server.closed.contains(server.shown[10].id));
-        const uint started = server.shown[11].id;
-        QCOMPARE(server.shown[11].summary, u"Mia started a group call"_s);
-        server.invoke(started, server.actionId(started, u"Join"_s));
-        QTRY_COMPARE(callBack.size(), 2);
-        QCOMPARE(callBack[1][0].toString(), group);
-        QVERIFY(!callBack[1][1].toBool());
-        QTRY_VERIFY(server.closed.contains(started));
-
-        // Swiped away while it rings: the same call does not ring again (a group call reports every change of who
-        // is in it as "incoming" again).
-        call(u"9"_s, u"incoming"_s);
-        QTRY_COMPARE(server.shown.size(), 13);
-        Q_EMIT server.NotificationClosed(server.shown[12].id, 2);
-        QTest::qWait(50);
-        call(u"9"_s, u"incoming"_s);
-        QTest::qWait(200);
-        QCOMPARE(server.shown.size(), 13);
-        call(u"9"_s, u"ended"_s, u"accepted_elsewhere"_s);
-
-        // Declined or busy on another device of ours: the ringing goes, nothing is missed here (the chat is not on
-        // screen, a missed call would show). Also when the call ends before the server has shown the ringing one.
-        for (const QString &reason : {u"declined_elsewhere"_s, u"busy_elsewhere"_s, u"accepted_elsewhere"_s}) {
-            const int before = server.shown.size();
-            call(reason, u"incoming"_s);
-            call(reason, u"ended"_s, reason);
-            QTRY_COMPARE(server.shown.size(), before + 1);
-            QTRY_VERIFY(server.closed.contains(server.shown[before].id));
-            QTest::qWait(100);
-            QCOMPARE(server.shown.size(), before + 1);
-        }
-
-        bus.unregisterService(u"org.freedesktop.Notifications"_s);
-        bus.unregisterObject(u"/org/freedesktop/Notifications"_s);
-    }
-
-    // A call keeps the system awake (logind block inhibitor) and, for video, the screen on (ScreenSaver.Inhibit).
-    void callInhibitor()
-    {
-        FakeScreenSaver saver;
-        QDBusConnection bus = fakeBus();
-        QVERIFY(bus.registerObject(u"/ScreenSaver"_s, &saver, QDBusConnection::ExportScriptableContents));
-        QVERIFY(bus.registerService(u"org.freedesktop.ScreenSaver"_s));
-
-        QStringList log;
-        FakeSleep sleep(&log);
-        {
-            CallInhibitor inhibitor(&sleep);
-            inhibitor.setKeepAwake(true);
-            inhibitor.setKeepAwake(true);
-            QCOMPARE(sleep.activeBlockers, 1);
-            inhibitor.setKeepScreenOn(true);
-            QTRY_VERIFY(inhibitor.keepsScreenOn());
-            QCOMPARE(saver.active.size(), 1);
-            QCOMPARE(saver.reasons.last(), u"Video call"_s);
-            inhibitor.setKeepScreenOn(false);
-            QTRY_COMPARE(saver.active.size(), 0);
-            QVERIFY(!inhibitor.keepsScreenOn());
-
-            // Switched off before the answer came: released once it is there.
-            inhibitor.setKeepScreenOn(true);
-            inhibitor.setKeepScreenOn(false);
-            QTRY_COMPARE(saver.reasons.size(), 2);
-            QTRY_COMPARE(saver.active.size(), 0);
-            QVERIFY(!inhibitor.keepsScreenOn());
-
-            inhibitor.setKeepAwake(false);
-            QCOMPARE(sleep.activeBlockers, 0);
-            inhibitor.setKeepAwake(true);
-            inhibitor.setKeepScreenOn(true);
-            QTRY_COMPARE(saver.active.size(), 1);
-        }
-        // Gone with the call ended or Teleling quitting.
-        QCOMPARE(sleep.activeBlockers, 0);
-        QTRY_COMPARE(saver.active.size(), 0);
-
-        bus.unregisterService(u"org.freedesktop.ScreenSaver"_s);
-        bus.unregisterObject(u"/ScreenSaver"_s);
-    }
-
-    // The device's orientation comes from the accelerometer, claimed only while needed; lying flat keeps the last one.
-    void deviceOrientation()
-    {
-        FakeSensorProxy proxy;
-        QDBusConnection bus = fakeBus();
-        QVERIFY(bus.registerObject(u"/net/hadess/SensorProxy"_s, &proxy,
-                                   QDBusConnection::ExportScriptableSlots | QDBusConnection::ExportScriptableProperties));
-        QVERIFY(bus.registerService(u"net.hadess.SensorProxy"_s));
-
-        DeviceOrientation orientation(QDBusConnection::sessionBus());
-        QSignalSpy changed(&orientation, &DeviceOrientation::changed);
-        QCOMPARE(orientation.degrees(), 0);
-        proxy.current = u"left-up"_s;
-        orientation.setActive(true);
-        QTRY_COMPARE(proxy.claims, 1);
-        QTRY_COMPARE(orientation.degrees(), 90);
-        proxy.turn(u"bottom-up"_s);
-        QTRY_COMPARE(orientation.degrees(), 180);
-        proxy.turn(u"undefined"_s);
-        proxy.turn(u"right-up"_s);
-        QTRY_COMPARE(orientation.degrees(), 270);
-        QCOMPARE(changed.size(), 3);
-        orientation.setActive(false);
-        QTRY_COMPARE(proxy.claims, 0);
-        proxy.turn(u"normal"_s);
-        QTest::qWait(100);
-        QCOMPARE(orientation.degrees(), 270);
-
-        bus.unregisterService(u"net.hadess.SensorProxy"_s);
-        bus.unregisterObject(u"/net/hadess/SensorProxy"_s);
-        QCOMPARE(DeviceOrientation::degreesOf(u"normal"_s), 0);
-        QCOMPARE(DeviceOrientation::degreesOf(u"undefined"_s), -1);
     }
 
     // ---- TrayIndicator ----
@@ -1073,12 +815,12 @@ private Q_SLOTS:
         QCOMPARE(tray.item()->status(), KStatusNotifierItem::NeedsAttention);
 
         core.queryReply = QJsonArray{
-            QJsonObject{{u"id"_s, u"c:a"_s}, {u"unread"_s, 1}, {u"last_ts"_s, 50}},
-            QJsonObject{{u"id"_s, u"c:b"_s}, {u"unread"_s, 3}, {u"last_ts"_s, 10}},
-            QJsonObject{{u"id"_s, u"c:c"_s}, {u"unread"_s, 3}, {u"last_ts"_s, 20}},
-            QJsonObject{{u"id"_s, u"c:d"_s}, {u"unread"_s, 0}, {u"last_ts"_s, 99}},
+            QJsonObject{{u"id"_s, u"201"_s}, {u"unread"_s, 1}, {u"last_ts"_s, 50}},
+            QJsonObject{{u"id"_s, u"202"_s}, {u"unread"_s, 3}, {u"last_ts"_s, 10}},
+            QJsonObject{{u"id"_s, u"203"_s}, {u"unread"_s, 3}, {u"last_ts"_s, 20}},
+            QJsonObject{{u"id"_s, u"204"_s}, {u"unread"_s, 0}, {u"last_ts"_s, 99}},
         };
-        QCOMPARE(tray.mostUnreadThread(), u"c:c"_s);
+        QCOMPARE(tray.mostUnreadThread(), u"203"_s);
 
         tray.setUnreadCount(0);
         QCOMPARE(tray.item()->status(), KStatusNotifierItem::Passive);

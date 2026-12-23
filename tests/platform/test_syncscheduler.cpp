@@ -733,6 +733,41 @@ private Q_SLOTS:
 
     // ---- medium and fetch on request ----
 
+    // TDLib connects again by itself after a loss: "connecting" without an "offline" is no reason to act.
+    void coreReconnectsByItself()
+    {
+        settlePersistent();
+        core->connection(u"connecting"_s);
+        QCOMPARE(sched->state(), State::Connected);
+        QVERIFY(sched->syncing());
+        clock->advance(3 * Minute);
+        core->connection(u"online"_s);
+        QVERIFY(sched->syncing());
+        const QDateTime before = sched->lastSync();
+        core->emitEvent(u"queue_empty"_s);
+        QVERIFY(!sched->syncing());
+        QVERIFY(sched->lastSync() > before);
+        QVERIFY(!sched->retryAt().isValid());
+        QVERIFY2(!log.contains(u"disconnect"_s) && !log.contains(u"connect:persistent"_s), qPrintable(log.join(u' ')));
+    }
+
+    // Sleep while the core is connecting again: nothing to keep, disconnected as usual, connected anew afterwards.
+    void sleepWhileCoreReconnects()
+    {
+        settleManaged(60'000);
+        core->connection(u"connecting"_s);
+        log.clear();
+        sched->prepareForSleep();
+        QVERIFY(log.contains(u"disconnect"_s));
+        QVERIFY(!log.contains(u"keepalive"_s));
+        core->connection(u"offline"_s);
+        QCOMPARE(sched->state(), State::Asleep);
+        log.clear();
+        clock->sleepFor(Minute);
+        sched->resumed();
+        QVERIFY(log.contains(u"connect:persistent"_s));
+    }
+
     void mediumChangeReconnectsPersistent()
     {
         settlePersistent();

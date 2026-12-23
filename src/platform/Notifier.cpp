@@ -9,11 +9,8 @@
 #include <KLocalizedString>
 #include <KNotification>
 #include <KNotificationReplyAction>
-#include <QDateTime>
 #include <QFileInfo>
-#include <QJsonArray>
 #include <QPixmap>
-#include <QUuid>
 
 using namespace Qt::StringLiterals;
 
@@ -84,7 +81,6 @@ Notifier::Notifier(CoreBackend *core, QObject *parent)
 Notifier::~Notifier()
 {
     // Notifications stay on screen without us, but their actions would be dead.
-    stopRinging();
     clearAll();
 }
 
@@ -157,23 +153,6 @@ QString Notifier::keyFor(const QString &thread) const
     return m_preview == Settings::Preview::Hidden ? HiddenKey : thread;
 }
 
-QString Notifier::titleFor(const QString &thread, const QString &coreTitle) const
-{
-    return m_contacts ? m_contacts->threadTitle(thread, coreTitle) : coreTitle;
-}
-
-QString Notifier::mentionName(const QString &aci) const
-{
-    if (m_core && m_core->query(QJsonObject{{u"q"_s, u"account"_s}}).toObject().value(u"aci").toString() == aci) {
-        const QJsonObject p = m_core->query(QJsonObject{{u"q"_s, u"profile"_s}}).toObject();
-        const QString own = QString(p.value(u"given_name").toString() + u' ' + p.value(u"family_name").toString()).trimmed();
-        if (!own.isEmpty()) {
-            return own;
-        }
-    }
-    return m_contacts ? m_contacts->displayName(aci, {}) : aci;
-}
-
 QString Notifier::senderFor(const QString &author, const QString &coreName) const
 {
     return m_contacts ? m_contacts->displayName(author, coreName) : coreName;
@@ -216,8 +195,6 @@ void Notifier::handleCoreEvent(const QString &type, const QJsonObject &payload)
         show(payload);
     } else if (type == "notify_clear"_L1) {
         clearThread(payload.value("thread"_L1).toString());
-    } else if (type == "call_state"_L1) {
-        showCall(payload);
     } else if (type == "result"_L1 && !m_replies.isEmpty()) {
         const QString thread = m_replies.take(payload.value(u"id").toInteger());
         if (!thread.isEmpty() && !payload.value(u"ok").toBool()) {
@@ -233,27 +210,30 @@ void Notifier::show(const QJsonObject &notify)
     if (!m_enabled || thread.isEmpty() || thread == m_activeThread) {
         return;
     }
-    if (notify.value("kind"_L1).toString() == "group_call"_L1) {
-        showGroupCall(thread, senderFor(notify.value("author"_L1).toString(), notify.value("sender_name"_L1).toString()));
-        return;
-    }
     const QString key = keyFor(thread);
     // A closed notification (by the user or the server) has left m_notes: a fresh summary starts.
     Note &note = m_notes[key];
-    note.title = titleFor(thread, notify.value("title"_L1).toString());
+    QJsonObject info = m_core ? m_core->query(QJsonObject{{u"q"_s, u"thread"_s}, {u"thread"_s, thread}}).toObject() : QJsonObject();
+    info.insert(u"title"_s, notify.value("title"_L1));
+    note.title = m_contacts ? m_contacts->threadTitle(info.toVariantMap()) : info.value("title"_L1).toString();
     note.avatar = notify.value("avatar"_L1).toString();
-    note.group = thread.startsWith("g:"_L1);
+    note.group = info.value("kind"_L1).toString() == "group"_L1;
     Chat &chat = note.chats[thread];
-    chat.lastMessageId = notify.value("message_id"_L1).toInteger();
+    chat.lastMessageId = std::max(chat.lastMessageId, notify.value("message_id"_L1).toInteger());
     ++chat.count;
     note.lastThread = thread;
     // The shared notification of the hidden preview shows no lines, and its count follows the chats alone (a chat
     // read elsewhere leaves it).
     if (key != HiddenKey) {
-        const QString text = MessageText::snippet(notify.value("body"_L1).toString(), notify.value("kind"_L1).toString(),
-                                                  notify.value("mentions"_L1).toArray().toVariantList(),
-                                                  [this](const QString &aci) { return mentionName(aci); });
-        note.entries.append({senderFor(notify.value("author"_L1).toString(), notify.value("sender_name"_L1).toString()), text});
+        const QString sender = senderFor(notify.value("author"_L1).toString(), notify.value("sender_name"_L1).toString());
+        const QString kind = notify.value("kind"_L1).toString();
+        const QString body = notify.value("body"_L1).toString();
+        if (kind == "system"_L1) {
+            // A sentence that names who did it.
+            note.entries.append({QString(), MessageText::systemText(body, false, sender)});
+        } else {
+            note.entries.append({sender, MessageText::snippet(body, kind)});
+        }
         while (note.entries.size() > MaxLines) {
             note.entries.removeFirst();
         }
@@ -337,137 +317,9 @@ void Notifier::present(const QString &key, Note &note, bool alert)
         // A silent change (a counted chat was read elsewhere). Plasma expires a replaced notification about three
         // minutes later unless it has no timeout; its popup has closed by then, so no popup stays on screen.
         n->setFlags(KNotification::Persistent);
+        n->setHint(u"x-kde-silent-update"_s, true);
     }
     // An existing notification updates itself after the setters.
-}
-
-void Notifier::setCaller(KNotification *n, const QString &thread)
-{
-    const bool hidden = m_preview == Settings::Preview::Hidden;
-    const QJsonObject t = m_core && !hidden ? m_core->query(QJsonObject{{u"q"_s, u"thread"_s}, {u"thread"_s, thread}}).toObject() : QJsonObject();
-    n->setText(hidden ? QString() : titleFor(thread, t.value("title"_L1).toString()));
-    const QString aci = thread.startsWith("c:"_L1) ? thread.mid(2) : QString();
-    const QString avatar = m_contacts && !aci.isEmpty() ? m_contacts->avatar(aci, t.value("avatar"_L1).toString()) : t.value("avatar"_L1).toString();
-    if (!hidden && !avatar.isEmpty() && QFileInfo::exists(avatar))
-        n->setPixmap(QPixmap(avatar));
-    else
-        n->setIconName(u"org.teleling.Teleling"_s);
-}
-
-void Notifier::showCall(const QJsonObject &call)
-{
-    const QString callId = call.value("call_id"_L1).toString();
-    const QString thread = call.value("thread"_L1).toString();
-    const QString state = call.value("state"_L1).toString();
-    const bool video = call.value("video"_L1).toBool();
-    if (state == "incoming"_L1) {
-        const QString ringer = call.value("ringer"_L1).toString();
-        ring(callId, thread, video, ringer.isEmpty() ? QString() : senderFor(ringer, {}));
-        return;
-    }
-    if (callId == m_ringCallId)
-        stopRinging();
-    // Rang here and nobody answered: the caller gave up, nobody took it, or it was over before it could ring.
-    const QString reason = call.value("reason"_L1).toString();
-    if (state == "ended"_L1 && call.value("direction"_L1).toString() == "incoming"_L1 && call.value("connected_at"_L1).toInteger() == 0
-        && (reason == "missed"_L1 || reason == "hangup_remote"_L1 || reason == "too_old"_L1)) {
-        showMissedCall(thread, video);
-    }
-}
-
-void Notifier::ring(const QString &callId, const QString &thread, bool video, const QString &ringer)
-{
-    // Rings once per call: also not again after the notification was swiped away (a group call reports every
-    // change of who is in it as "incoming" again).
-    if (!callId.isEmpty() && callId == m_ringCallId)
-        return;
-    stopRinging();
-    m_ringCallId = callId;
-    // No timeout: it rings until the call stops ringing; resident keeps it usable once its popup is gone.
-    auto *n = new KNotification(u"call"_s, KNotification::Persistent | KNotification::LoopSound, this);
-    n->setComponentName(ComponentName);
-    n->setHint(u"resident"_s, true);
-    n->setHint(u"category"_s, u"call.incoming"_s);
-    n->setUrgency(KNotification::CriticalUrgency);
-    if (thread.startsWith("g:"_L1)) {
-        // The group as caller; who lets it ring, as far as the preview shows names.
-        n->setTitle(ringer.isEmpty() || m_preview == Settings::Preview::Hidden
-                        ? i18nc("@title notification", "Incoming group call")
-                        : i18nc("@title notification, %1 is a name", "%1 is calling the group", ringer));
-    } else {
-        n->setTitle(video ? i18nc("@title notification", "Incoming video call") : i18nc("@title notification", "Incoming call"));
-    }
-    setCaller(n, thread);
-    KNotificationAction *open = n->addDefaultAction(i18nc("@action show the call", "Show"));
-    connect(open, &KNotificationAction::activated, this, [this, n] {
-        Q_EMIT openCallRequested(n->xdgActivationToken());
-    });
-    KNotificationAction *accept = n->addAction(i18nc("@action take the call", "Accept"));
-    connect(accept, &KNotificationAction::activated, this, [this, n, callId, video] {
-        Q_EMIT acceptCallRequested(callId, video, n->xdgActivationToken());
-    });
-    KNotificationAction *decline = n->addAction(i18nc("@action turn the call down", "Decline"));
-    connect(decline, &KNotificationAction::activated, this, [this, callId] {
-        Q_EMIT declineCallRequested(callId);
-    });
-    m_ring = n;
-    qCInfo(lcNotify) << "ringing, video:" << video;
-    n->sendEvent();
-}
-
-void Notifier::stopRinging()
-{
-    m_ringCallId.clear();
-    if (m_ring) {
-        qCInfo(lcNotify) << "ringing stopped";
-        closeReliably(std::exchange(m_ring, nullptr));
-    }
-}
-
-void Notifier::showMissedCall(const QString &thread, bool video)
-{
-    // Like a message (Signal): not while message notifications are off or the chat is on screen.
-    if (!m_enabled || thread.isEmpty() || thread == m_activeThread)
-        return;
-    const QString title = thread.startsWith("g:"_L1) ? i18nc("@title notification", "Missed group call")
-        : video                                     ? i18nc("@title notification", "Missed video call")
-                                                    : i18nc("@title notification", "Missed call");
-    showCallNote(u"callMissed"_s, thread, title, i18nc("@action call the person back", "Call back"), video);
-    qCInfo(lcNotify) << "missed call notification shown, video:" << video;
-}
-
-void Notifier::showGroupCall(const QString &thread, const QString &starter)
-{
-    const QString title = starter.isEmpty() || m_preview == Settings::Preview::Hidden
-        ? i18nc("@title notification", "A group call started")
-        : i18nc("@title notification, %1 is a name", "%1 started a group call", starter);
-    showCallNote(u"groupCall"_s, thread, title, i18nc("@action join the group call", "Join"), false);
-    qCInfo(lcNotify) << "group call notification shown";
-}
-
-void Notifier::showCallNote(const QString &event, const QString &thread, const QString &title, const QString &callText, bool video)
-{
-    if (auto old = m_callNotes.take(thread))
-        closeReliably(old);
-    auto *n = createResident(event, this);
-    n->setTitle(title);
-    setCaller(n, thread);
-    KNotificationAction *open = n->addDefaultAction(i18nc("@action open the chat", "Open"));
-    connect(open, &KNotificationAction::activated, this, [this, thread, n] {
-        Q_EMIT openThread(thread, n->xdgActivationToken());
-        n->close();
-    });
-    KNotificationAction *call = n->addAction(callText);
-    connect(call, &KNotificationAction::activated, this, [this, thread, video, n] {
-        Q_EMIT callBackRequested(thread, video, n->xdgActivationToken());
-        n->close();
-    });
-    connect(n, &KNotification::closed, this, [this, thread, n] {
-        if (m_callNotes.value(thread) == n)
-            m_callNotes.remove(thread);
-    });
-    m_callNotes.insert(thread, n);
-    n->sendEvent();
 }
 
 void Notifier::showProblem(const QString &title, const QString &text)
@@ -512,7 +364,6 @@ void Notifier::reply(const QString &key, const QString &text)
             {u"cmd"_s, u"send"_s},
             {u"thread"_s, thread},
             {u"body"_s, text},
-            {u"local_id"_s, QUuid::createUuid().toString(QUuid::WithoutBraces)},
         });
         m_replies.insert(id, thread);
     }
@@ -550,16 +401,7 @@ void Notifier::markRead(const QString &key)
         if (!m_core) {
             break;
         }
-        // Read receipts refer to the timestamp of the newest message; without it everything up to now is read.
-        qint64 upTo = 0;
-        if (c->lastMessageId > 0) {
-            const QJsonValue msg = m_core->query(QJsonObject{{u"q"_s, u"message"_s}, {u"id"_s, c->lastMessageId}});
-            upTo = msg.toObject().value("ts"_L1).toInteger();
-        }
-        if (upTo <= 0) {
-            upTo = QDateTime::currentMSecsSinceEpoch();
-        }
-        m_core->command(QJsonObject{{u"cmd"_s, u"mark_read"_s}, {u"thread"_s, c.key()}, {u"up_to_ts"_s, upTo}});
+        m_core->command(QJsonObject{{u"cmd"_s, u"mark_read"_s}, {u"thread"_s, c.key()}, {u"up_to_id"_s, c->lastMessageId}});
     }
     qCDebug(lcNotify) << "marked read from notification:" << chats.size() << "chat(s)";
     QPointer<KNotification> n = it->notification;
@@ -571,8 +413,6 @@ void Notifier::markRead(const QString &key)
 
 void Notifier::clearThread(const QString &thread)
 {
-    if (auto note = m_callNotes.take(thread))
-        closeReliably(note);
     const QString key = keyFor(thread);
     auto it = m_notes.find(key);
     if (it == m_notes.end() || !it->chats.contains(thread)) {
@@ -599,10 +439,6 @@ void Notifier::clearThread(const QString &thread)
 
 void Notifier::clearAll()
 {
-    for (const auto &note : std::exchange(m_callNotes, {})) {
-        if (note)
-            closeReliably(note);
-    }
     const auto notes = std::exchange(m_notes, {});
     for (const Note &note : notes) {
         if (note.notification) {
