@@ -77,6 +77,16 @@ CoreBoot::State CoreBoot::classify(const QString &startError)
     return State::StartFailed;
 }
 
+bool CoreBoot::stopAndWait(const std::function<bool()> &shutdown)
+{
+    for (int attempt = 0; attempt < 3; ++attempt) {
+        if (shutdown()) {
+            return true;
+        }
+    }
+    return false;
+}
+
 void CoreBoot::fail(State state, const QString &message)
 {
     m_error = message;
@@ -150,7 +160,7 @@ void CoreBoot::resetData()
         Q_EMIT attemptFinished();
     };
     // Nothing may write into the directory while it is moved, and nothing may come up in the old one afterwards.
-    if (m_core.shutdown && !m_core.shutdown()) {
+    if (m_core.shutdown && !stopAndWait(m_core.shutdown)) {
         refuse(i18n("Teleling is still closing the old data. Please try again in a moment."));
         return;
     }

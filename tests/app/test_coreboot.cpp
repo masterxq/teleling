@@ -33,7 +33,8 @@ struct FakeCore {
     QStringList keys;
     QString error;
     int shutdowns = 0;
-    bool stops = true;
+    // The call of shutdown (counted from 1) that finds the core ended.
+    int stopsAt = 1;
 
     CoreBoot::Core hooks()
     {
@@ -43,7 +44,7 @@ struct FakeCore {
                 },
                 [this] {
                     ++shutdowns;
-                    return stops;
+                    return shutdowns >= stopsAt;
                 }};
     }
 };
@@ -324,6 +325,40 @@ private Q_SLOTS:
         QVERIFY(QFile::exists(dir + u"/database.key"_s));
     }
 
+    // TDLib needs longer to close than one shutdown() waits: it is waited for again, but not forever.
+    void stopWaitsAgain()
+    {
+        FakeCore core;
+        core.stopsAt = 2;
+        QVERIFY(CoreBoot::stopAndWait(core.hooks().shutdown));
+        QCOMPARE(core.shutdowns, 2);
+
+        FakeCore stuck;
+        stuck.stopsAt = 100;
+        QVERIFY(!CoreBoot::stopAndWait(stuck.hooks().shutdown));
+        QCOMPARE(stuck.shutdowns, 3);
+    }
+
+    // Starting over waits the same way before it moves the directory.
+    void resetWaitsForCore()
+    {
+        QTemporaryDir tmp;
+        const QString dir = tmp.filePath(u"teleling"_s);
+        FakeCore core;
+        core.error = u"db_corrupt: malformed"_s;
+        core.stopsAt = 2;
+        CoreBoot boot(dir, false, core.hooks());
+        Failures db(&boot, CoreBoot::State::DatabaseFailed);
+        boot.start();
+        QTRY_COMPARE(db.count(), 1);
+        core.error.clear();
+        QSignalSpy started(&boot, &CoreBoot::coreStarted);
+        boot.resetData();
+        QTRY_COMPARE(started.count(), 1);
+        QCOMPARE(core.shutdowns, 2);
+        QCOMPARE(QDir(tmp.path()).entryList({u"teleling.backup-*"_s}, QDir::Dirs).size(), 1);
+    }
+
     // The core does not end in time: the directory stays where it is.
     void resetWhileCoreRuns()
     {
@@ -331,18 +366,17 @@ private Q_SLOTS:
         const QString dir = tmp.filePath(u"teleling"_s);
         FakeCore core;
         core.error = u"wrong_key: file is not a database"_s;
-        core.stops = false;
+        core.stopsAt = 4;
         CoreBoot boot(dir, false, core.hooks());
         Failures db(&boot, CoreBoot::State::DatabaseFailed);
         boot.start();
         QTRY_COMPARE(db.count(), 1);
         boot.resetData();
         QTRY_COMPARE(db.count(), 2);
-        QCOMPARE(core.shutdowns, 1);
+        QCOMPARE(core.shutdowns, 3);
         QCOMPARE(core.keys.size(), 1);
         QVERIFY(QDir(tmp.path()).entryList({u"teleling.backup-*"_s}, QDir::Dirs).isEmpty());
         // Once it has ended, starting over works.
-        core.stops = true;
         boot.resetData();
         QTRY_COMPARE(core.keys.size(), 2);
         QCOMPARE(QDir(tmp.path()).entryList({u"teleling.backup-*"_s}, QDir::Dirs).size(), 1);

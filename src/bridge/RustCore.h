@@ -24,7 +24,8 @@ public:
     static void initLogging();
 
     // Opens the databases in dataDir with the given key and starts the core thread. Returns an empty string on
-    // success, otherwise the error; it starts with a code: wrong_key, db_corrupt, storage_full, io, core_running.
+    // success, otherwise the error; it starts with a code: wrong_key, db_corrupt, storage_full, io, core_running,
+    // no_api_credentials, tdlib_missing.
     // A core that did not end on shutdown() is stopped first (waiting once more); if it still runs, the error
     // starts with "core_running".
     QString start(const QString &dataDir, const QString &dbKey);

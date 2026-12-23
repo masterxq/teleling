@@ -49,6 +49,11 @@ public:
     void resetData();
     QString error() const;
 
+    // Stops a core and waits for its databases to close: each call of shutdown waits up to 2 s, tried three times.
+    // False when the core still runs after that. The process must then not end through exit(): TDLib aborts when its
+    // static destructors run while it is open.
+    static bool stopAndWait(const std::function<bool()> &shutdown);
+
     // State for a start error of RustCore::start ("wrong_key: ...", "io: ...").
     static State classify(const QString &startError);
 

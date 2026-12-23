@@ -32,6 +32,8 @@
 #include <functional>
 #include <memory>
 
+#include <unistd.h>
+
 Q_IMPORT_QML_PLUGIN(org_teleling_uiPlugin)
 
 using namespace Qt::StringLiterals;
@@ -316,7 +318,13 @@ int main(int argc, char *argv[])
     while (core->busyCommands().contains(u"set_draft"_s) && waited.elapsed() < 2000) {
         QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents, 50);
     }
-    core->shutdown();
+    if (!CoreBoot::stopAndWait([core] {
+            return core->shutdown();
+        })) {
+        // Settings are stored at every change and the log is flushed per line: nothing is left to write.
+        qCWarning(lcMain) << "core still running, exiting without cleaning up";
+        ::_exit(rc);
+    }
     qCInfo(lcMain) << "core stopped, exiting";
     return rc;
 }
