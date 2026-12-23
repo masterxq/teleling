@@ -1,17 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
-<!-- Teleling app icon: blue speech bubble with a white sigma. -->
+<!-- Teleling app icon: plum speech bubble with a white t. -->
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
   <defs>
     <linearGradient id="bubble" gradientUnits="userSpaceOnUse" x1="40" y1="6" x2="88" y2="120">
-      <stop offset="0" stop-color="#5b93ff"/>
-      <stop offset="1" stop-color="#2a5cd6"/>
+      <stop offset="0" stop-color="#c94a9c"/>
+      <stop offset="1" stop-color="#7f1f66"/>
     </linearGradient>
   </defs>
-  <circle cx="66" cy="60" r="54" fill="url(#bubble)"/>
-  <path d="M27 84 L10 121 L52 107 Z" fill="url(#bubble)"/>
-  <g fill="none" stroke="#ffffff" stroke-width="12" stroke-linecap="round">
-    <circle cx="61" cy="67" r="20"/>
-    <path d="M61 47 H93"/>
+  <path d="M46 8 H82 A38 38 0 0 1 120 46 V62 A38 38 0 0 1 82 100 H60 L36 122 Q32 125 32 119 V97.5 A38 38 0 0 1 8 62 V46 A38 38 0 0 1 46 8 Z" fill="url(#bubble)"/>
+  <g fill="none" stroke="#ffffff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M60 25 V66 Q60 81 75 81 H82"/>
+    <path d="M42 43 H82"/>
   </g>
 </svg>

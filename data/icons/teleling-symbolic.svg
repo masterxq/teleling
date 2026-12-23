@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
-<!-- Monochrome tray icon: outlined speech bubble with a sigma. -->
+<!-- Monochrome tray icon: outlined speech bubble with a t. -->
 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
   <style type="text/css" id="current-color-scheme">.ColorScheme-Text { color:#232629; }</style>
   <g class="ColorScheme-Text" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
-    <path stroke-width="1.4" d="M8.6 1.2 A6.4 6.4 0 1 1 5.6 13.2 L1.4 14.6 L2.9 10.9 A6.4 6.4 0 0 1 8.6 1.2 Z"/>
-    <circle stroke-width="1.6" cx="8" cy="8.4" r="2.1"/>
-    <path stroke-width="1.6" d="M8 6.3 H11.1"/>
+    <path stroke-width="1.4" d="M5.6 1.4 H10.4 A4.2 4.2 0 0 1 14.6 5.6 V7.6 A4.2 4.2 0 0 1 10.4 11.8 H8.2 L4.8 14.8 V11.7 A4.2 4.2 0 0 1 1.4 7.6 V5.6 A4.2 4.2 0 0 1 5.6 1.4 Z"/>
+    <path stroke-width="1.6" d="M7.5 3.9 V7.8 Q7.5 9.3 9 9.3 H9.6"/>
+    <path stroke-width="1.6" d="M5.7 5.7 H9.8"/>
   </g>
 </svg>

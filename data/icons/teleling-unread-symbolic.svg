@@ -4,9 +4,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
   <style type="text/css" id="current-color-scheme">.ColorScheme-Text { color:#232629; }</style>
   <g class="ColorScheme-Text" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
-    <path stroke-width="1.4" d="M7 3.3 A5.6 5.6 0 1 1 4.6 13.6 L1 14.8 L2.3 11.6 A5.6 5.6 0 0 1 7 3.3 Z"/>
-    <circle stroke-width="1.5" cx="6.6" cy="9.1" r="1.8"/>
-    <path stroke-width="1.5" d="M6.6 7.3 H9.3"/>
+    <path stroke-width="1.4" d="M8.6 3.4 H5 A3.8 3.8 0 0 0 1.2 7.2 V8.6 A3.8 3.8 0 0 0 4.3 12.3 V15 L7.4 12.4 H9.2 A3.8 3.8 0 0 0 13 8.6 V7.6"/>
+    <path stroke-width="1.5" d="M6.7 5.6 V8.8 Q6.7 10.1 8 10.1 H8.5"/>
+    <path stroke-width="1.5" d="M5.1 7.1 H8.7"/>
   </g>
   <circle class="ColorScheme-Text" fill="currentColor" cx="13.1" cy="2.9" r="2.6"/>
 </svg>
