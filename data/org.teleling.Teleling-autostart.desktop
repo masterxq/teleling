@@ -4,8 +4,8 @@
 [Desktop Entry]
 Type=Application
 Name=Teleling
-Comment=Receives Signal messages in the background
-Comment[de]=Empfängt Signal-Nachrichten im Hintergrund
+Comment=Receives Telegram messages in the background
+Comment[de]=Empfängt Telegram-Nachrichten im Hintergrund
 Icon=org.teleling.Teleling
 Exec=teleling --background
 TryExec=teleling

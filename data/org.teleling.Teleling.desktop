@@ -2,10 +2,10 @@
 [Desktop Entry]
 Type=Application
 Name=Teleling
-GenericName=Signal messenger
-GenericName[de]=Messenger für Signal
-Comment=Unofficial messenger for the Signal network
-Comment[de]=Inoffizieller Messenger für das Signal-Netz
+GenericName=Messenger for Telegram
+GenericName[de]=Messenger für Telegram
+Comment=Unofficial messenger, uses the Telegram API
+Comment[de]=Inoffizieller Messenger, nutzt die Telegram-API
 Icon=org.teleling.Teleling
 Exec=teleling %u
 TryExec=teleling
@@ -13,9 +13,9 @@ DBusActivatable=true
 StartupNotify=true
 Terminal=false
 Categories=Network;InstantMessaging;Chat;Qt;KDE;
-Keywords=signal;chat;messenger;message;sms;
-Keywords[de]=signal;chat;messenger;nachricht;sms;
-MimeType=x-scheme-handler/sgnl;x-scheme-handler/signalcaptcha;
+Keywords=telegram;chat;messenger;message;channel;
+Keywords[de]=telegram;chat;messenger;nachricht;kanal;
+MimeType=x-scheme-handler/tg;
 SingleMainWindow=true
 X-KDE-FormFactor=handset;tablet;desktop;
 X-Purism-FormFactor=Workstation;Mobile;
