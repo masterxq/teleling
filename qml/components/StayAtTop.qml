@@ -8,6 +8,12 @@ QtObject {
 
     required property ListView view
     property bool wanted: false
+    // A heading that gets its height late (wrapped text) grows upwards, out of sight.
+    readonly property real headerHeight: view.headerItem ? view.headerItem.height : 0
+    onHeaderHeightChanged: {
+        if (!view.moving && !view.dragging && view.contentY - view.originY <= headerHeight)
+            restart();
+    }
 
     function check() {
         if (view.atYBeginning && !view.moving && !view.dragging)
