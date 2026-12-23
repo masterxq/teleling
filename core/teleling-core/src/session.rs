@@ -111,13 +111,18 @@ fn language() -> String {
     if lang.is_empty() || lang == "C" || lang == "POSIX" { "en".into() } else { lang }
 }
 
+/// TELELING_TEST_DC=1 connects to the test servers of Telegram, which have accounts of their own (for development).
+fn test_servers() -> bool {
+    std::env::var("TELELING_TEST_DC").is_ok_and(|v| v == "1")
+}
+
 fn parameters(core: &Core) -> Result<Value> {
     // The demo has no use for them.
     let credentials = if core.demo { Credentials { id: 1, hash: "demo".into() } } else { Credentials::find()? };
     let key = base64::engine::general_purpose::STANDARD.encode(&core.config.db_key);
     Ok(json!({
         "@type": "setTdlibParameters",
-        "use_test_dc": false,
+        "use_test_dc": test_servers(),
         "database_directory": core.config.database_dir(),
         "files_directory": core.config.files_dir(),
         "database_encryption_key": key,

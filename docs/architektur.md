@@ -20,6 +20,8 @@ TDLib (libtdjson.so.1)      Netz, Verschlüsselung, Datenbank, Reihenfolge der U
 - Die Oberfläche kennt weder TDLib noch dessen Typen, nur `docs/schnittstelle.md`.
 - `api_id`/`api_hash` kommen aus der Umgebung des Baus (`TELELING_API_ID`, `TELELING_API_HASH`), zur Laufzeit durch
   dieselben Variablen ersetzbar. Ohne sie läuft nur der Demo-Modus.
+- `TELELING_TEST_DC=1` verbindet zur Laufzeit mit Telegrams Testservern (eigene Konten, für die Entwicklung). Konten dort
+  lassen sich nur noch mit einer offiziellen Mobil-App anlegen, die festen Codes der Nummern 99966… gelten nicht mehr.
 
 ## Vorgaben von Telegram
 - Lesestatus, Online-Status und Tippanzeige verhalten sich wie bei offiziellen Clients; keine Schalter, die sie verfälschen.
