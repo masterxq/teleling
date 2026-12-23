@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+[Global]
+IconName=org.teleling.Teleling
+DesktopEntry=org.teleling.Teleling
+Name=Teleling
+Comment=Teleling
+Comment[de]=Teleling
+
+[Event/message]
+Name=New message
+Name[de]=Neue Nachricht
+Comment=A new message arrived
+Comment[de]=Eine neue Nachricht ist eingetroffen
+Action=Popup
+Urgency=Normal
+
+[Event/call]
+Name=Incoming call
+Name[de]=Eingehender Anruf
+Comment=Someone is calling; the ringtone plays until the call is answered or ends
+Comment[de]=Jemand ruft an; der Klingelton spielt, bis der Anruf angenommen wird oder endet
+Action=Popup|Sound
+Sound=phone-incoming-call
+Urgency=Critical
+
+[Event/callMissed]
+Name=Missed call
+Name[de]=Verpasster Anruf
+Comment=Someone called and nobody answered
+Comment[de]=Jemand hat angerufen und niemand hat abgenommen
+Action=Popup
+Urgency=Normal
+
+[Event/groupCall]
+Name=Group call started
+Name[de]=Gruppenanruf begonnen
+Comment=Someone started a call in a group
+Comment[de]=Jemand hat in einer Gruppe einen Anruf begonnen
+Action=Popup
+Urgency=Normal
+
+[Event/identityChanged]
+Name=Safety number changed
+Name[de]=Sicherheitsnummer geändert
+Comment=The safety number of a contact changed
+Comment[de]=Die Sicherheitsnummer eines Kontakts hat sich geändert
+Action=Popup
+
+[Event/error]
+Name=Problem
+Name[de]=Problem
+Comment=Teleling needs attention, e.g. the account was unlinked
+Comment[de]=Teleling braucht Aufmerksamkeit, z. B. weil das Konto entkoppelt wurde
+Action=Popup
+Urgency=High

@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# The car user interface of linauto calls this name for the chats: starts Teleling without a window if it does not run.
+[D-BUS Service]
+Name=org.teleling.Teleling.Car
+Exec=@KDE_INSTALL_FULL_BINDIR@/teleling --background
