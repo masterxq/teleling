@@ -116,5 +116,6 @@ export XDG_CONFIG_HOME="$WORK/config" XDG_DATA_HOME="$WORK/data" XDG_CACHE_HOME=
 export XDG_RUNTIME_DIR="$WORK/runtime"
 export QT_QPA_PLATFORM=offscreen
 export QT_LOGGING_RULES="teleling.*.debug=true"
+export DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent PIPEWIRE_REMOTE=nonexistent PULSE_SERVER=unix:/nonexistent
 unset WAYLAND_DISPLAY DISPLAY DBUS_SESSION_BUS_ADDRESS
 exec dbus-run-session --config-file="$WORK/bus.conf" -- /bin/sh "$0" --inner "$TELELING" "$WORK"

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "OwnLocation.h"
 
+#include "RealDevices.h"
 #include "log/LogCategories.h"
 
 #include <QDBusConnection>
@@ -93,7 +94,9 @@ void OwnLocation::take(double lat, double lon, double accuracy)
 
 void OwnLocation::ask()
 {
-    const QString source = qEnvironmentVariable("TELELING_LOCATION_SOURCE");
+    QString source = qEnvironmentVariable("TELELING_LOCATION_SOURCE");
+    if (source.isEmpty() && !RealDevices::allowed())
+        source = u"51.79911,10.61563,25"_s;
     if (!source.isEmpty()) {
         QTimer::singleShot(200, this, [this, source] {
             const auto parts = source.split(u',');

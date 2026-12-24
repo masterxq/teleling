@@ -19,7 +19,8 @@ class QTimer;
 // while recording throws the recording away as well.
 //
 // Without a microphone at hand (tests, a PC without one) the environment variable TELELING_VOICE_SOURCE=tone records a
-// generated tone instead, through the same encoder; the audio devices are not touched then.
+// generated tone instead, through the same encoder; the audio devices are not touched then. So it is without
+// RealDevices::allow().
 class VoiceRecorder : public QObject
 {
     Q_OBJECT

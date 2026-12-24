@@ -24,7 +24,7 @@ typedef struct _GstElement GstElement;
 //
 // TELELING_CAMERA_SOURCE=test stands in two generated cameras (front and back, test patterns) for tests and
 // screenshots; =none has no camera; =file:<path> plays a file of raw I420 frames, 640x480, once. None of them touches
-// the portal or a device.
+// the portal or a device. Without RealDevices::allow() it is "test".
 class CameraCapture : public QObject
 {
     Q_OBJECT

@@ -5,6 +5,7 @@
 #include "app/UiSettings.h"
 #include "bridge/RustCore.h"
 #include "log/LogCategories.h"
+#include "models/RealDevices.h"
 #include "models/TelelingApi.h"
 #include "models/TelelingModels.h"
 #include "platform/AddressBook.h"
@@ -13,6 +14,7 @@
 
 #include <KSharedConfig>
 #include <QAbstractItemModel>
+#include <QCoreApplication>
 #include <QDir>
 #include <QJsonArray>
 #include <QUrl>
@@ -25,6 +27,9 @@ DemoSession::DemoSession(const Options &options, QObject *parent)
     , m_settings(new Settings(KSharedConfig::openConfig(m_dir.filePath(u"telelingrc"_s), KConfig::SimpleConfig), this))
     , m_phoneBook(DemoPhoneBook::create(this))
 {
+    // Sample data, sample devices; and no file dialog of the desktop, which would come from its portal.
+    RealDevices::forbid();
+    QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
     m_settings->setAutostartDirectory(m_dir.filePath(u"autostart"_s));
     const QString coreDir = m_dir.filePath(u"core"_s);
     QDir().mkpath(coreDir);

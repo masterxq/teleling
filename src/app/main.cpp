@@ -9,6 +9,7 @@
 #include "log/LogCategories.h"
 #include "models/TelelingApi.h"
 #include "models/PerfDiagnostics.h"
+#include "models/RealDevices.h"
 #include "models/TelelingModels.h"
 #include "platform/AddressBook.h"
 #include "platform/Settings.h"
@@ -163,6 +164,11 @@ int main(int argc, char *argv[])
     Log::setLevel(settings->logLevel());
     Log::setFileEnabled(settings->logToFile());
     qCInfo(lcMain) << "Teleling" << TELELING_VERSION << "starting" << (options.background ? "in the background" : "");
+
+    // Nothing else allows them: tests and the demo mode never touch the camera, the microphone or the position.
+    if (!demo) {
+        RealDevices::allow();
+    }
 
     // Backend: the demo session's core, or the core on the user's data (started by CoreBoot below).
     RustCore *rustCore = demo ? nullptr : new RustCore(&qapp);

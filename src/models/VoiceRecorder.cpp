@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "VoiceRecorder.h"
 
+#include "RealDevices.h"
 #include "TelelingApi.h"
 #include "log/LogCategories.h"
 
@@ -34,7 +35,7 @@ constexpr double ToneHz = 440.0;
 
 bool toneSource()
 {
-    return qEnvironmentVariable("TELELING_VOICE_SOURCE") == QLatin1String("tone");
+    return !RealDevices::allowed() || qEnvironmentVariable("TELELING_VOICE_SOURCE") == QLatin1String("tone");
 }
 }
 

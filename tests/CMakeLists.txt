@@ -1,10 +1,30 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Each track adds its tests in a subdirectory here.
+
+# Tests that build pages or talk to a bus: add_test(NAME ... COMMAND ${TELELING_ON_TEST_BUS} $<TARGET_FILE:...>).
+set(TELELING_ON_TEST_BUS /bin/sh ${CMAKE_CURRENT_SOURCE_DIR}/on-test-bus.sh)
+
 file(GLOB _test_dirs LIST_DIRECTORIES true RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/*)
 foreach(_d ${_test_dirs})
     if(IS_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/${_d} AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${_d}/CMakeLists.txt)
         add_subdirectory(${_d})
         list(APPEND _subdirs ${_d})
+    endif()
+endforeach()
+
+# No test program reaches the user's session, also when started by hand. The probe is meant to (PowerDevil).
+foreach(_d ${_subdirs})
+    get_property(_targets DIRECTORY ${_d} PROPERTY BUILDSYSTEM_TARGETS)
+    foreach(_t ${_targets})
+        get_target_property(_type ${_t} TYPE)
+        if(_type STREQUAL "EXECUTABLE" AND NOT _t STREQUAL "probe_powerdevil")
+            target_sources(${_t} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/isolate.cpp)
+        endif()
+    endforeach()
+    # on-test-bus.sh without a bus
+    get_property(_tests DIRECTORY ${_d} PROPERTY TESTS)
+    if(_tests)
+        set_property(TEST ${_tests} DIRECTORY ${_d} PROPERTY SKIP_RETURN_CODE 77)
     endif()
 endforeach()
 

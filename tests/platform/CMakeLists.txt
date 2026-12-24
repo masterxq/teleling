@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Tests for src/sync and src/platform. Nothing here talks to the user's session: D-Bus tests run under
-# dbus-run-session with fake services, everything else uses fakes.
+# Tests for src/sync and src/platform. Nothing here talks to the user's session: D-Bus tests run on
+# the test bus (on-test-bus.sh) with fake services, everything else uses fakes.
 include(ECMAddTests)
 
 # Fakes (FakeCore and friends) on top of the core interface.
@@ -52,7 +52,7 @@ add_executable(test_platformdbus test_platformdbus.cpp)
 target_link_libraries(test_platformdbus teleling_platform teleling_test_corebackend Qt6::Test Qt6::DBus Qt6::Widgets
                       KF6::Notifications KF6::StatusNotifierItem)
 if(DBUS_RUN_SESSION)
-    add_test(NAME platform-test_platformdbus COMMAND ${DBUS_RUN_SESSION} -- $<TARGET_FILE:test_platformdbus>)
+    add_test(NAME platform-test_platformdbus COMMAND ${TELELING_ON_TEST_BUS} $<TARGET_FILE:test_platformdbus>)
     set_tests_properties(platform-test_platformdbus PROPERTIES ENVIRONMENT "${_env};TELELING_PRIVATE_BUS=1")
 endif()
 

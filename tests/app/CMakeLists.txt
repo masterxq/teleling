@@ -9,13 +9,19 @@ if(DBUS_RUN_SESSION AND GDBUS)
     set_tests_properties(app-dbus-activation PROPERTIES TIMEOUT 120)
 endif()
 
+# The program itself uses the real camera, microphone and position, its demo mode never; tests/isolate.cpp is not in it.
+add_test(NAME app-real-devices
+         COMMAND ${TELELING_ON_TEST_BUS} /bin/sh ${CMAKE_CURRENT_SOURCE_DIR}/real_devices.sh $<TARGET_FILE:teleling>
+                 $<TARGET_FILE:test_application> ${CMAKE_CURRENT_BINARY_DIR}/real-devices)
+set_tests_properties(app-real-devices PROPERTIES TIMEOUT 120)
+
 # Window life cycle with the real QML on sample data.
 add_executable(test_application test_application.cpp)
 target_include_directories(test_application PRIVATE ${PROJECT_SOURCE_DIR}/src/app)
 target_link_libraries(test_application PRIVATE
     teleling_app teleling_demo teleling_models teleling_qmlplugin
     Qt6::Test Qt6::Widgets Qt6::Quick KF6::I18n KF6::I18nQml)
-add_test(NAME app-application COMMAND test_application)
+add_test(NAME app-application COMMAND ${TELELING_ON_TEST_BUS} $<TARGET_FILE:test_application>)
 set_tests_properties(app-application PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_MOBILE=1;QT_LOGGING_RULES=teleling.*.debug=false"
     TIMEOUT 120)
@@ -44,7 +50,7 @@ if(DBUS_RUN_SESSION)
     add_executable(test_services test_services.cpp)
     target_include_directories(test_services PRIVATE ${PROJECT_SOURCE_DIR}/src/app)
     target_link_libraries(test_services PRIVATE teleling_app teleling_demo teleling_test_corebackend Qt6::Test Qt6::Widgets Qt6::DBus KF6::ConfigCore)
-    add_test(NAME app-services COMMAND ${DBUS_RUN_SESSION} -- $<TARGET_FILE:test_services>)
+    add_test(NAME app-services COMMAND ${TELELING_ON_TEST_BUS} $<TARGET_FILE:test_services>)
     set(_xdg ${CMAKE_CURRENT_BINARY_DIR}/xdg)
     configure_file(${PROJECT_SOURCE_DIR}/data/teleling.notifyrc ${_xdg}/data/knotifications6/teleling.notifyrc COPYONLY)
     set_tests_properties(app-services PROPERTIES TIMEOUT 60 ENVIRONMENT

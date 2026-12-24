@@ -10,6 +10,7 @@ add_library(teleling_models STATIC
     CodeCamera.cpp CodeCamera.h
     LottieFile.cpp
     OwnLocation.cpp OwnLocation.h
+    RealDevices.cpp RealDevices.h
     StickerAnimation.cpp StickerAnimation.h
     StickerFile.cpp StickerFile.h
     NavigationTiming.cpp NavigationTiming.h

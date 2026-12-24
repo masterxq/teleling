@@ -10,6 +10,7 @@
 // ends the session as soon as that is good, after half a minute or when switched off. The position is never logged.
 //
 // TELELING_LOCATION_SOURCE (tests, preview): "<lat>,<lon>,<accuracy>" is found at once, "denied" and "none" fail.
+// Without RealDevices::allow() the portal is never asked; a made-up place stands in.
 class OwnLocation : public QObject
 {
     Q_OBJECT

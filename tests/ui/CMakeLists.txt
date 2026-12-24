@@ -26,23 +26,23 @@ if(TARGET teleling-ui-preview-mo)
     target_link_libraries(tst_catalog PRIVATE teleling_demo teleling_models teleling_platform Qt6::Test KF6::I18n)
     target_compile_definitions(tst_catalog PRIVATE TELELING_LOCALE_DIR="${CMAKE_CURRENT_BINARY_DIR}/locale")
     add_dependencies(tst_catalog teleling-ui-preview-mo)
-    add_test(NAME catalog-domain COMMAND tst_catalog)
+    add_test(NAME catalog-domain COMMAND ${TELELING_ON_TEST_BUS} $<TARGET_FILE:tst_catalog>)
     set_tests_properties(catalog-domain PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
 
 # Loads every page once offscreen and fails on QML warnings.
-add_test(NAME ui-smoke COMMAND teleling-ui-preview --check)
+add_test(NAME ui-smoke COMMAND ${TELELING_ON_TEST_BUS} $<TARGET_FILE:teleling-ui-preview> --check)
 set_tests_properties(ui-smoke PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_MOBILE=1" TIMEOUT 600)
 
 add_executable(tst_models tst_models.cpp)
 target_link_libraries(tst_models PRIVATE teleling_demo teleling_models teleling_platform Qt6::Test Qt6::Gui)
-add_test(NAME ui-models COMMAND tst_models)
+add_test(NAME ui-models COMMAND ${TELELING_ON_TEST_BUS} $<TARGET_FILE:tst_models>)
 set_tests_properties(ui-models PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
 # The message and chat list models against a stand-in core: loading older pages, albums, changed ids, order.
 add_executable(tst_history tst_history.cpp)
 target_link_libraries(tst_history PRIVATE teleling_models teleling_platform Qt6::Test Qt6::Gui)
-add_test(NAME ui-history COMMAND tst_history)
+add_test(NAME ui-history COMMAND ${TELELING_ON_TEST_BUS} $<TARGET_FILE:tst_history>)
 set_tests_properties(ui-history PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
 # Touch input on the real pages: a tap opens a chat without a menu, long press and right click open it.
@@ -50,7 +50,7 @@ add_executable(tst_touch tst_touch.cpp)
 target_link_libraries(tst_touch PRIVATE
     teleling_demo teleling_models teleling_platform teleling_qmlplugin
     Qt6::Quick Qt6::QuickControls2 Qt6::Test KF6::I18n KF6::I18nQml)
-add_test(NAME ui-touch COMMAND tst_touch)
+add_test(NAME ui-touch COMMAND ${TELELING_ON_TEST_BUS} $<TARGET_FILE:tst_touch>)
 set_tests_properties(ui-touch PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_MOBILE=1" TIMEOUT 600)
 
 # Voice messages by touch: hold, slide to cancel, tap. A generated tone stands in for the microphone; the audio
@@ -59,7 +59,7 @@ add_executable(tst_voice tst_voice.cpp)
 target_link_libraries(tst_voice PRIVATE
     teleling_demo teleling_models teleling_platform teleling_qmlplugin
     Qt6::Quick Qt6::QuickControls2 Qt6::Test KF6::I18n KF6::I18nQml)
-add_test(NAME ui-voice COMMAND tst_voice)
+add_test(NAME ui-voice COMMAND ${TELELING_ON_TEST_BUS} $<TARGET_FILE:tst_voice>)
 set_tests_properties(ui-voice PROPERTIES ENVIRONMENT
     "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_MOBILE=1;TELELING_VOICE_SOURCE=tone;PULSE_SERVER=unix:/nonexistent;PIPEWIRE_REMOTE=nonexistent"
     TIMEOUT 120)
@@ -69,7 +69,7 @@ add_executable(tst_account tst_account.cpp)
 target_link_libraries(tst_account PRIVATE
     teleling_demo teleling_models teleling_platform teleling_qmlplugin
     Qt6::Quick Qt6::QuickControls2 Qt6::Test KF6::I18n KF6::I18nQml)
-add_test(NAME ui-account COMMAND tst_account)
+add_test(NAME ui-account COMMAND ${TELELING_ON_TEST_BUS} $<TARGET_FILE:tst_account>)
 set_tests_properties(ui-account PROPERTIES ENVIRONMENT
     "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_MOBILE=1;PIPEWIRE_REMOTE=nonexistent" TIMEOUT 600)
 
@@ -78,7 +78,7 @@ add_executable(tst_send tst_send.cpp)
 target_link_libraries(tst_send PRIVATE
     teleling_demo teleling_models teleling_platform teleling_qmlplugin
     Qt6::Quick Qt6::QuickControls2 Qt6::Test KF6::I18n KF6::I18nQml)
-add_test(NAME ui-send COMMAND tst_send)
+add_test(NAME ui-send COMMAND ${TELELING_ON_TEST_BUS} $<TARGET_FILE:tst_send>)
 set_tests_properties(ui-send PROPERTIES ENVIRONMENT
     "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_MOBILE=1;PIPEWIRE_REMOTE=nonexistent" TIMEOUT 600)
 
@@ -86,11 +86,20 @@ set_tests_properties(ui-send PROPERTIES ENVIRONMENT
 add_executable(tst_sticker tst_sticker.cpp)
 target_link_libraries(tst_sticker PRIVATE teleling_models Qt6::Quick Qt6::Test)
 target_compile_definitions(tst_sticker PRIVATE TELELING_WEBM="${CMAKE_SOURCE_DIR}/core/teleling-core/src/demo/media/sticker.webm")
-add_test(NAME ui-sticker COMMAND tst_sticker)
+add_test(NAME ui-sticker COMMAND ${TELELING_ON_TEST_BUS} $<TARGET_FILE:tst_sticker>)
 set_tests_properties(ui-sticker PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 600)
 
+# Nothing above reaches the camera, the portals or notifications of the session.
+add_executable(tst_isolation tst_isolation.cpp)
+target_link_libraries(tst_isolation PRIVATE teleling_demo teleling_models teleling_platform Qt6::Test Qt6::DBus Qt6::Multimedia)
+add_dependencies(tst_isolation teleling-ui-preview tst_account)
+target_compile_definitions(tst_isolation PRIVATE
+    TELELING_PREVIEW="$<TARGET_FILE:teleling-ui-preview>" TELELING_TST_ACCOUNT="$<TARGET_FILE:tst_account>")
+add_test(NAME ui-isolation COMMAND ${TELELING_ON_TEST_BUS} $<TARGET_FILE:tst_isolation>)
+set_tests_properties(ui-isolation PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_MOBILE=1" TIMEOUT 600)
+
 # The onboarding pages (welcome, login) without an account.
-add_test(NAME ui-smoke-onboarding COMMAND teleling-ui-preview --check --unregistered)
+add_test(NAME ui-smoke-onboarding COMMAND ${TELELING_ON_TEST_BUS} $<TARGET_FILE:teleling-ui-preview> --check --unregistered)
 set_tests_properties(ui-smoke-onboarding PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_MOBILE=1" TIMEOUT 600)
 
 # Timings with a large phone book; run by hand.

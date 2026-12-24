@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "CameraCapture.h"
 
+#include "RealDevices.h"
 #include "log/LogCategories.h"
 
 #include <QDBusConnection>
@@ -58,7 +59,9 @@ QString valueText(const GstStructure *s, const char *field)
 CameraCapture::CameraCapture(QObject *parent)
     : QObject(parent)
 {
-    const QByteArray source = qgetenv("TELELING_CAMERA_SOURCE");
+    QByteArray source = qgetenv("TELELING_CAMERA_SOURCE");
+    if (source.isEmpty() && !RealDevices::allowed())
+        source = "test";
     if (source == "test") {
         m_source = Source::Test;
         m_devices = {{u"Test front"_s, {}, true}, {u"Test back"_s, {}, false}};
