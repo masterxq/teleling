@@ -48,9 +48,10 @@ Kirigami.ScrollablePage {
             Layout.fillWidth: true
             Layout.maximumWidth: Kirigami.Units.gridUnit * 22
             Layout.alignment: Qt.AlignHCenter
-            visible: Teleling.accountReason === "session_ended"
-            type: Kirigami.MessageType.Warning
-            text: i18n("This device was logged out from another one, or Telegram ended the session. Your chats are still on Telegram's servers; log in to see them again.")
+            visible: ["session_ended", "deleted"].includes(Teleling.accountReason)
+            type: Teleling.accountReason === "deleted" ? Kirigami.MessageType.Information : Kirigami.MessageType.Warning
+            text: Teleling.accountReason === "deleted" ? i18n("Your Telegram account was deleted.")
+                : i18n("This device was logged out from another one, or Telegram ended the session. Your chats are still on Telegram's servers; log in to see them again.")
         }
 
         QQC2.Button {

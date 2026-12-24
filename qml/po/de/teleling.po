@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: teleling\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-23 23:08+0100\n"
+"POT-Creation-Date: 2026-12-24 01:21+0100\n"
 "PO-Revision-Date: 2026-11-26 12:00+0100\n"
 "Last-Translator: Teleling contributors\n"
 "Language-Team: German\n"
@@ -14,6 +14,13 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: components/AccountPage.qml:99 pages/BlockedPage.qml:92
+#: pages/ChatPage.qml:686 pages/LinkDevicePage.qml:110 pages/StartPage.qml:38
+#, kde-format
+msgctxt "@action:button"
+msgid "Try Again"
+msgstr "Erneut versuchen"
 
 #: components/AudioAttachment.qml:59
 #, kde-format
@@ -107,6 +114,106 @@ msgctxt "@info:status"
 msgid "Working…"
 msgstr "Wird bearbeitet…"
 
+#: components/CodeEntry.qml:55 pages/LoginPage.qml:332
+#, kde-format
+msgid "Telegram sent a code to %1."
+msgstr "Telegram hat einen Code an %1 geschickt."
+
+#: components/CodeEntry.qml:55 pages/LoginPage.qml:332
+#, kde-format
+msgid "Telegram sent a code to your e-mail address."
+msgstr "Telegram hat einen Code an deine E-Mail-Adresse gesendet."
+
+#: components/CodeEntry.qml:57
+#, kde-format
+msgid "Telegram sent the code as a message to the devices where you are already logged in with %1."
+msgstr "Telegram hat den Code als Nachricht an die Geräte gesendet, auf denen du schon mit %1 angemeldet bist."
+
+#: components/CodeEntry.qml:58
+#, kde-format
+msgid "Telegram sent the code by SMS to %1."
+msgstr "Telegram hat den Code per SMS an %1 gesendet."
+
+#: components/CodeEntry.qml:59
+#, kde-format
+msgid "Telegram is calling %1. A voice reads the code to you."
+msgstr "Telegram ruft %1 an. Eine Stimme liest dir den Code vor."
+
+#: components/CodeEntry.qml:60
+#, kde-format
+msgid "Telegram is calling %1. The code is the number of the caller."
+msgstr "Telegram ruft %1 an. Der Code ist die Nummer des Anrufers."
+
+#: components/CodeEntry.qml:61
+#, kde-format
+msgid "Telegram is calling %1 briefly. The code is the last digits of the caller's number."
+msgstr "Telegram ruft %1 kurz an. Der Code sind die letzten Ziffern der Nummer des Anrufers."
+
+#: components/CodeEntry.qml:62
+#, kde-format
+msgid "The code for %1 is on fragment.com, in the account that owns the number."
+msgstr "Der Code für %1 steht auf fragment.com in dem Konto, dem die Nummer gehört."
+
+#: components/CodeEntry.qml:63
+#, kde-format
+msgid "Telegram sent an SMS to %1. Enter the word from it."
+msgstr "Telegram hat eine SMS an %1 gesendet. Gib das Wort daraus ein."
+
+#: components/CodeEntry.qml:64
+#, kde-format
+msgid "Telegram sent an SMS to %1. Enter the phrase from it."
+msgstr "Telegram hat eine SMS an %1 gesendet. Gib den Satz daraus ein."
+
+#: components/CodeEntry.qml:66
+#, kde-format
+msgid "Telegram sent a code for %1."
+msgstr "Telegram hat einen Code für %1 gesendet."
+
+#: components/CodeEntry.qml:76 pages/LoginPage.qml:336
+#: pages/PasswordFormPage.qml:99
+#, kde-format
+msgctxt "@label:textbox"
+msgid "Code"
+msgstr "Code"
+
+#: components/CodeEntry.qml:85 components/DeleteAccountDialog.qml:41
+#: pages/LoginPage.qml:166 pages/LoginPage.qml:258
+#: pages/PasswordFormPage.qml:120 pages/PhoneChangePage.qml:43
+#, kde-format
+msgctxt "@action:button"
+msgid "Continue"
+msgstr "Weiter"
+
+#: components/CodeEntry.qml:92
+#, kde-format
+msgctxt "@action:button"
+msgid "Send the code again"
+msgstr "Code erneut senden"
+
+#: components/CodeEntry.qml:93
+#, kde-format
+msgctxt "@action:button"
+msgid "Send the code by SMS"
+msgstr "Code per SMS senden"
+
+#: components/CodeEntry.qml:94
+#, kde-format
+msgctxt "@action:button"
+msgid "Call me instead"
+msgstr "Stattdessen anrufen lassen"
+
+#: components/CodeEntry.qml:95
+#, kde-format
+msgctxt "@action:button"
+msgid "Send the code another way"
+msgstr "Code auf anderem Weg senden"
+
+#: components/CodeEntry.qml:96
+#, kde-format
+msgctxt "%1 action, %2 time left"
+msgid "%1 (%2)"
+msgstr "%1 (%2)"
+
 #: components/Composer.qml:207
 #, kde-format
 msgctxt "@title:window"
@@ -148,32 +255,32 @@ msgctxt "@action:button take a chosen file out of the message"
 msgid "Remove %1"
 msgstr "%1 entfernen"
 
-#: components/Composer.qml:438
+#: components/Composer.qml:441
 #, kde-format
 msgctxt "@action:button"
 msgid "Attach files"
 msgstr "Dateien anhängen"
 
-#: components/Composer.qml:455
+#: components/Composer.qml:458
 #, kde-format
 msgctxt "@info:placeholder"
 msgid "Message"
 msgstr "Nachricht"
 
-#: components/Composer.qml:509
+#: components/Composer.qml:512
 #, kde-format
 msgctxt "@action:button"
 msgid "Emojis"
 msgstr "Emojis"
 
-#: components/Composer.qml:527 pages/ProfilePage.qml:35
-#: pages/ProfilePage.qml:87
+#: components/Composer.qml:530 pages/PasswordFormPage.qml:120
+#: pages/ProfilePage.qml:35 pages/ProfilePage.qml:87 pages/UsernamePage.qml:91
 #, kde-format
 msgctxt "@action:button"
 msgid "Save"
 msgstr "Speichern"
 
-#: components/Composer.qml:527
+#: components/Composer.qml:530
 #, kde-format
 msgctxt "@action:button"
 msgid "Send"
@@ -198,6 +305,74 @@ msgstr "Gib eine Telefonnummer mit Ländervorwahl oder einen Benutzernamen wie @
 #, kde-format
 msgid "The contacts of your Telegram account appear here. Enter a phone number or a username above to find someone."
 msgstr "Hier erscheinen die Kontakte deines Telegram-Kontos. Gib oben eine Telefonnummer oder einen Benutzernamen ein, um jemanden zu finden."
+
+#: components/DaysComboBox.qml:21
+#, kde-format
+msgid "1 year"
+msgid_plural "%1 years"
+msgstr[0] "1 Jahr"
+msgstr[1] "%1 Jahre"
+
+#: components/DaysComboBox.qml:23
+#, kde-format
+msgid "1 month"
+msgid_plural "%1 months"
+msgstr[0] "1 Monat"
+msgstr[1] "%1 Monate"
+
+#: components/DaysComboBox.qml:24
+#, kde-format
+msgid "1 week"
+msgid_plural "%1 weeks"
+msgstr[0] "1 Woche"
+msgstr[1] "%1 Wochen"
+
+#: components/DaysComboBox.qml:24
+#, kde-format
+msgid "1 day"
+msgid_plural "%1 days"
+msgstr[0] "1 Tag"
+msgstr[1] "%1 Tage"
+
+#: components/DeleteAccountDialog.qml:16
+#, kde-format
+msgctxt "typed to confirm that the account is deleted; capital letters"
+msgid "DELETE"
+msgstr "LÖSCHEN"
+
+#: components/DeleteAccountDialog.qml:30
+#, kde-format
+msgctxt "@title:dialog"
+msgid "Really delete the account?"
+msgstr "Konto wirklich löschen?"
+
+#: components/DeleteAccountDialog.qml:30
+#, kde-format
+msgctxt "@title:dialog"
+msgid "Delete the account?"
+msgstr "Konto löschen?"
+
+#: components/DeleteAccountDialog.qml:51
+#, kde-format
+msgctxt "@action:button"
+msgid "Delete account"
+msgstr "Konto löschen"
+
+#: components/DeleteAccountDialog.qml:61
+#, kde-format
+msgid "This cannot be undone. Type %1 to confirm."
+msgstr "Das lässt sich nicht rückgängig machen. Tippe %1 ein, um es zu bestätigen."
+
+#: components/DeleteAccountDialog.qml:62
+#, kde-format
+msgid "Your Telegram account is deleted for good, on all devices: your messages, chats and contacts. Groups and channels you made stay without you. Logging in again with the number starts a new, empty account."
+msgstr "Dein Telegram-Konto wird endgültig gelöscht, auf allen Geräten: deine Nachrichten, Chats und Kontakte. Gruppen und Kanäle, die du angelegt hast, bleiben ohne dich bestehen. Wenn du dich mit der Nummer wieder anmeldest, beginnt ein neues, leeres Konto."
+
+#: components/DeleteAccountDialog.qml:76 pages/LoginPage.qml:273
+#, kde-format
+msgctxt "@info:placeholder"
+msgid "Password"
+msgstr "Passwort"
 
 #: components/MediaAttachment.qml:40
 #, kde-format
@@ -290,7 +465,7 @@ msgctxt "shared contact without name"
 msgid "Contact"
 msgstr "Kontakt"
 
-#: components/MessageDelegate.qml:623 Main.qml:642
+#: components/MessageDelegate.qml:623 Main.qml:749
 #: pages/ChatDetailsPage.qml:174 pages/ChatPage.qml:151 pages/ChatPage.qml:1029
 #, kde-format
 msgid "Copied"
@@ -362,7 +537,7 @@ msgstr "%1 %2"
 msgid "Who reacted is not visible in this chat."
 msgstr "In diesem Chat ist nicht zu sehen, wer reagiert hat."
 
-#: components/MessageFocus.qml:479
+#: components/MessageFocus.qml:482
 #, kde-format
 msgctxt "own reaction in the list of who reacted"
 msgid "Tap to remove"
@@ -409,6 +584,87 @@ msgstr "Für 1 Woche"
 msgctxt "@action"
 msgid "Always"
 msgstr "Immer"
+
+#: components/NewPasswordFields.qml:32
+#, kde-format
+msgctxt "@info:placeholder"
+msgid "New password"
+msgstr "Neues Passwort"
+
+#: components/NewPasswordFields.qml:38
+#, kde-format
+msgctxt "@info:placeholder"
+msgid "Repeat the new password"
+msgstr "Neues Passwort wiederholen"
+
+#: components/NewPasswordFields.qml:44
+#, kde-format
+msgctxt "@info:placeholder"
+msgid "Hint (optional)"
+msgstr "Hinweis (optional)"
+
+#: components/NewPasswordFields.qml:54
+#, kde-format
+msgid "The hint must not be the password: it is shown to everyone who tries to log in."
+msgstr "Der Hinweis darf nicht das Passwort sein: Jeder, der sich anzumelden versucht, bekommt ihn zu sehen."
+
+#: components/NewPasswordFields.qml:55
+#, kde-format
+msgid "The two passwords are not the same."
+msgstr "Die beiden Passwörter sind nicht gleich."
+
+#: components/NewSessionBanner.qml:22
+#, kde-format
+msgid "Login confirmed"
+msgstr "Anmeldung bestätigt"
+
+#: components/NewSessionBanner.qml:40
+#, kde-format
+msgid "New login to your account. Was this you?"
+msgstr "Neue Anmeldung bei deinem Konto. Warst du das?"
+
+#: components/NewSessionBanner.qml:47
+#, kde-format
+msgid "One more new login is waiting."
+msgid_plural "%1 more new logins are waiting."
+msgstr[0] "Eine weitere neue Anmeldung wartet."
+msgstr[1] "%1 weitere neue Anmeldungen warten."
+
+#: components/NewSessionBanner.qml:58
+#, kde-format
+msgctxt "@action:button"
+msgid "Yes, it was me"
+msgstr "Ja, das war ich"
+
+#: components/NewSessionBanner.qml:68
+#, kde-format
+msgctxt "@action:button"
+msgid "No, log it out"
+msgstr "Nein, abmelden"
+
+#: components/NewSessionBanner.qml:77
+#, kde-format
+msgctxt "@title:dialog"
+msgid "The device was logged out"
+msgstr "Das Gerät wurde abgemeldet"
+
+#: components/NewSessionBanner.qml:78
+#, kde-format
+msgid "Somebody else had the code to your account. Never pass on codes from Telegram. Set a password, or change it if you have one, so that a code alone is not enough."
+msgstr "Jemand anderes hatte den Code für dein Konto. Gib Codes von Telegram nie weiter. Lege ein Passwort fest oder ändere es, wenn du schon eins hast, damit ein Code allein nicht reicht."
+
+#: components/NewSessionBanner.qml:83 pages/PasswordPage.qml:17
+#: pages/SettingsPage.qml:233
+#, kde-format
+msgctxt "@title"
+msgid "Password and e-mail"
+msgstr "Passwort und E-Mail"
+
+#: components/PhoneNumberField.qml:43
+#, kde-format
+msgctxt "@info:placeholder"
+msgid "Phone number"
+msgstr "Telefonnummer"
 
 #: components/PollView.qml:45
 #, kde-format
@@ -484,7 +740,7 @@ msgctxt "@title:dialog"
 msgid "Votes"
 msgstr "Stimmen"
 
-#: components/PollView.qml:197
+#: components/PollView.qml:200
 #, kde-format
 msgctxt "poll voter is the user"
 msgid "You"
@@ -551,7 +807,7 @@ msgid "Tap to fetch now."
 msgstr "Tippen, um jetzt abzurufen."
 
 #: components/ThreadDelegate.qml:83 ../src/models/GroupMemberModel.cpp:83
-#: ../src/models/TelelingApi.cpp:984
+#: ../src/models/TelelingApi.cpp:1118
 #, kde-format
 msgctxt "person"
 msgid "online"
@@ -713,18 +969,18 @@ msgstr "Für beide löschen"
 msgid "Log in to Teleling first, then open the link again."
 msgstr "Melde dich zuerst in Teleling an und öffne den Link dann erneut."
 
-#: Main.qml:429
+#: Main.qml:436
 #, kde-format
 msgid "Teleling cannot open this kind of link."
 msgstr "Diese Art von Link kann Teleling nicht öffnen."
 
-#: Main.qml:437
+#: Main.qml:444
 #, kde-format
 msgctxt "@title:dialog"
 msgid "Join?"
 msgstr "Beitreten?"
 
-#: Main.qml:439
+#: Main.qml:446
 #, kde-format
 msgctxt "%2 a group or channel"
 msgid "“%2”, %1 member"
@@ -732,17 +988,110 @@ msgid_plural "“%2”, %1 members"
 msgstr[0] "„%2“, %1 Mitglied"
 msgstr[1] "„%2“, %1 Mitglieder"
 
-#: Main.qml:440
+#: Main.qml:447
 #, kde-format
 msgctxt "name of a group or channel"
 msgid "“%1”"
 msgstr "„%1“"
 
-#: Main.qml:444
+#: Main.qml:451
 #, kde-format
 msgctxt "@action:button"
 msgid "Join"
 msgstr "Beitreten"
+
+#: Main.qml:471
+#, kde-format
+msgctxt "@title:dialog"
+msgid "This link logs somebody in"
+msgstr "Dieser Link meldet jemanden an"
+
+#: Main.qml:472
+#, kde-format
+msgid "Whoever gave you this link would get full access to your account. Teleling does not open it. To log in a device of your own, scan the code it shows under Settings, Devices."
+msgstr "Wer dir diesen Link gegeben hat, bekäme vollen Zugriff auf dein Konto. Teleling öffnet ihn nicht. Um ein eigenes Gerät anzumelden, scanne den Code, den es anzeigt, unter Einstellungen, Geräte."
+
+#: Main.qml:483
+#, kde-format
+msgctxt "@title:dialog"
+msgid "New terms of service"
+msgstr "Neue Nutzungsbedingungen"
+
+#: Main.qml:498 pages/LoginPage.qml:385
+#, kde-format
+msgctxt "@option:check"
+msgid "I am at least %1 year old"
+msgid_plural "I am at least %1 years old"
+msgstr[0] "Ich bin mindestens %1 Jahr alt"
+msgstr[1] "Ich bin mindestens %1 Jahre alt"
+
+#: Main.qml:503
+#, kde-format
+msgctxt "@action:button"
+msgid "I do not agree…"
+msgstr "Ich stimme nicht zu …"
+
+#: Main.qml:513
+#, kde-format
+msgctxt "@action:button"
+msgid "Later"
+msgstr "Später"
+
+#: Main.qml:519
+#, kde-format
+msgctxt "@action:button"
+msgid "Agree"
+msgstr "Zustimmen"
+
+#: Main.qml:538
+#, kde-format
+msgctxt "@title:dialog"
+msgid "Message from Telegram"
+msgstr "Mitteilung von Telegram"
+
+#: Main.qml:723 pages/PrivacyPage.qml:21
+#, kde-format
+msgctxt "privacy: who sees it"
+msgid "Last seen and online"
+msgstr "Zuletzt online"
+
+#: pages/BlockedPage.qml:18
+#, kde-format
+msgctxt "@title"
+msgid "Blocked people"
+msgstr "Blockierte Personen"
+
+#: pages/BlockedPage.qml:86
+#, kde-format
+msgid "Nobody is blocked"
+msgstr "Niemand ist blockiert"
+
+#: pages/BlockedPage.qml:86
+#, kde-format
+msgid "The list could not be loaded"
+msgstr "Die Liste konnte nicht geladen werden"
+
+#: pages/BlockedPage.qml:87
+#, kde-format
+msgid "You can block somebody in the details of the chat."
+msgstr "Blockieren kannst du jemanden in den Details des Chats."
+
+#: pages/BlockedPage.qml:102
+#, kde-format
+msgctxt "@title:dialog"
+msgid "Unblock %1?"
+msgstr "%1 freigeben?"
+
+#: pages/BlockedPage.qml:103
+#, kde-format
+msgid "This person can write to you again."
+msgstr "Diese Person kann dir wieder schreiben."
+
+#: pages/BlockedPage.qml:104 pages/ChatPage.qml:769
+#, kde-format
+msgctxt "@action:button"
+msgid "Unblock"
+msgstr "Blockierung aufheben"
 
 #: pages/ChatDetailsPage.qml:37
 #, kde-format
@@ -788,7 +1137,7 @@ msgid_plural "Channel with %1 subscribers"
 msgstr[0] "Kanal mit %1 Abonnent"
 msgstr[1] "Kanal mit %1 Abonnenten"
 
-#: pages/ChatDetailsPage.qml:111 pages/ChatListPage.qml:422
+#: pages/ChatDetailsPage.qml:111 pages/ChatListPage.qml:427
 #: pages/ChatPage.qml:481
 #, kde-format
 msgctxt "kind of chat"
@@ -801,7 +1150,7 @@ msgctxt "@action:button"
 msgid "Send message"
 msgstr "Nachricht schreiben"
 
-#: pages/ChatDetailsPage.qml:151 pages/ProfilePage.qml:99
+#: pages/ChatDetailsPage.qml:151 pages/ProfilePage.qml:100
 #, kde-format
 msgctxt "@label"
 msgid "Phone number"
@@ -813,7 +1162,8 @@ msgctxt "@label"
 msgid "Public link"
 msgstr "Öffentlicher Link"
 
-#: pages/ChatDetailsPage.qml:160 pages/ProfilePage.qml:105
+#: pages/ChatDetailsPage.qml:160 pages/ProfilePage.qml:108
+#: pages/SettingsPage.qml:249
 #, kde-format
 msgctxt "@label"
 msgid "Username"
@@ -1002,7 +1352,7 @@ msgctxt "@action"
 msgid "Back to chats"
 msgstr "Zurück zu den Chats"
 
-#: pages/ChatListPage.qml:190 pages/ChatListPage.qml:378
+#: pages/ChatListPage.qml:190 pages/ChatListPage.qml:383
 #, kde-format
 msgctxt "@action"
 msgid "Archived chats (%1)"
@@ -1068,97 +1418,97 @@ msgctxt "@action"
 msgid "Delete chat…"
 msgstr "Chat löschen…"
 
-#: pages/ChatListPage.qml:302
+#: pages/ChatListPage.qml:307
 #, kde-format
 msgid "Connecting…"
 msgstr "Verbinde…"
 
-#: pages/ChatListPage.qml:303
+#: pages/ChatListPage.qml:308
 #, kde-format
 msgid "Fetching messages…"
 msgstr "Nachrichten werden abgerufen…"
 
-#: pages/ChatListPage.qml:304
+#: pages/ChatListPage.qml:309
 #, kde-format
 msgid "Offline: %1"
 msgstr "Offline: %1"
 
-#: pages/ChatListPage.qml:305
+#: pages/ChatListPage.qml:310
 #, kde-format
 msgid "Offline. Messages will be sent when the connection is back."
 msgstr "Offline. Nachrichten werden gesendet, sobald die Verbindung wieder steht."
 
-#: pages/ChatListPage.qml:313
+#: pages/ChatListPage.qml:318
 #, kde-format
 msgctxt "@action:button"
 msgid "Fetch now"
 msgstr "Jetzt abrufen"
 
-#: pages/ChatListPage.qml:365
+#: pages/ChatListPage.qml:370
 #, kde-format
 msgctxt "@title:group search results"
 msgid "Chats"
 msgstr "Chats"
 
-#: pages/ChatListPage.qml:387
+#: pages/ChatListPage.qml:392
 #, kde-format
 msgctxt "@title:group search results"
 msgid "Contacts"
 msgstr "Kontakte"
 
-#: pages/ChatListPage.qml:407
+#: pages/ChatListPage.qml:412
 #, kde-format
 msgctxt "@title:group search results: chats found on the server"
 msgid "Public"
 msgstr "Öffentlich"
 
-#: pages/ChatListPage.qml:420 pages/ChatPage.qml:479
+#: pages/ChatListPage.qml:425 pages/ChatPage.qml:479
 #, kde-format
 msgid "%1 subscriber"
 msgid_plural "%1 subscribers"
 msgstr[0] "%1 Abonnent"
 msgstr[1] "%1 Abonnenten"
 
-#: pages/ChatListPage.qml:421 pages/ChatPage.qml:477
+#: pages/ChatListPage.qml:426 pages/ChatPage.qml:477
 #, kde-format
 msgid "%1 member"
 msgid_plural "%1 members"
 msgstr[0] "%1 Mitglied"
 msgstr[1] "%1 Mitglieder"
 
-#: pages/ChatListPage.qml:431
+#: pages/ChatListPage.qml:436
 #, kde-format
 msgctxt "@title:group search results"
 msgid "Messages"
 msgstr "Nachrichten"
 
-#: pages/ChatListPage.qml:456 pages/ForwardPage.qml:80
+#: pages/ChatListPage.qml:461 pages/ForwardPage.qml:80
 #, kde-format
 msgid "No matches"
 msgstr "Keine Treffer"
 
-#: pages/ChatListPage.qml:456
+#: pages/ChatListPage.qml:461
 #, kde-format
 msgid "No archived chats"
 msgstr "Keine archivierten Chats"
 
-#: pages/ChatListPage.qml:456
+#: pages/ChatListPage.qml:461
 #, kde-format
 msgid "No chats yet"
 msgstr "Noch keine Chats"
 
-#: pages/ChatListPage.qml:458
+#: pages/ChatListPage.qml:463
 #, kde-format
 msgid "Start a conversation with the pencil button."
 msgstr "Starte eine Unterhaltung mit dem Stift-Knopf."
 
-#: pages/ChatListPage.qml:481 pages/ChatPage.qml:412
+#: pages/ChatListPage.qml:486 pages/ChatPage.qml:412
 #, kde-format
 msgctxt "@action:button"
 msgid "Show chat list"
 msgstr "Chatliste zeigen"
 
-#: pages/ChatListPage.qml:558
+#: pages/ChatListPage.qml:563
 #, kde-format
 msgctxt "@action:button"
 msgid "New chat"
@@ -1272,12 +1622,6 @@ msgstr "Ältere Nachrichten konnten nicht geladen werden (%1). Erneut versuchen"
 msgid "Messages could not be loaded"
 msgstr "Nachrichten konnten nicht geladen werden"
 
-#: pages/ChatPage.qml:686 pages/StartPage.qml:38
-#, kde-format
-msgctxt "@action:button"
-msgid "Try Again"
-msgstr "Erneut versuchen"
-
 #: pages/ChatPage.qml:695
 #, kde-format
 msgid "Saved messages"
@@ -1318,12 +1662,6 @@ msgstr "In diesem Chat kannst du nicht schreiben."
 #, kde-format
 msgid "You are not a member of this group."
 msgstr "Du bist kein Mitglied dieser Gruppe."
-
-#: pages/ChatPage.qml:769
-#, kde-format
-msgctxt "@action:button"
-msgid "Unblock"
-msgstr "Blockierung aufheben"
 
 #: pages/ChatPage.qml:780
 #, kde-format
@@ -1502,6 +1840,178 @@ msgstr "Bearbeitet:"
 msgid "Yes"
 msgstr "Ja"
 
+#: pages/DeleteAccountPage.qml:18 pages/SettingsPage.qml:265
+#, kde-format
+msgctxt "@title"
+msgid "Delete account"
+msgstr "Konto löschen"
+
+#: pages/DeleteAccountPage.qml:34
+#, kde-format
+msgid "Without agreeing to its terms of service, Telegram does not let you keep the account. You can also decide later: go back to go on using it."
+msgstr "Ohne Zustimmung zu den Nutzungsbedingungen lässt Telegram dich das Konto nicht behalten. Du kannst auch später entscheiden: Geh zurück, um es weiter zu verwenden."
+
+#: pages/DeleteAccountPage.qml:38
+#, kde-format
+msgctxt "@title:group"
+msgid "If you stop using Telegram"
+msgstr "Wenn du Telegram nicht mehr verwendest"
+
+#: pages/DeleteAccountPage.qml:43
+#, kde-format
+msgctxt "@label:listbox"
+msgid "Delete my account after"
+msgstr "Mein Konto löschen nach"
+
+#: pages/DeleteAccountPage.qml:44
+#, kde-format
+msgid "Counted from the last time you used it on any device."
+msgstr "Gerechnet ab der letzten Verwendung auf irgendeinem Gerät."
+
+#: pages/DeleteAccountPage.qml:52
+#, kde-format
+msgctxt "@title:group"
+msgid "Delete now"
+msgstr "Jetzt löschen"
+
+#: pages/DeleteAccountPage.qml:59
+#, kde-format
+msgctxt "@action"
+msgid "Delete my account…"
+msgstr "Mein Konto löschen …"
+
+#: pages/DeleteAccountPage.qml:60
+#, kde-format
+msgid "Deletes your messages, chats and contacts on Telegram for good. To leave only this device, log out instead."
+msgstr "Löscht deine Nachrichten, Chats und Kontakte bei Telegram endgültig. Wenn du nur dieses Gerät verlassen willst, melde dich stattdessen ab."
+
+#: pages/DevicesPage.qml:18 pages/SettingsPage.qml:225
+#, kde-format
+msgctxt "@title"
+msgid "Devices"
+msgstr "Geräte"
+
+#: pages/DevicesPage.qml:22
+#, kde-format
+msgid "Unknown app"
+msgstr "Unbekannte App"
+
+#: pages/DevicesPage.qml:48
+#, kde-format
+msgctxt "a device"
+msgid "This device"
+msgstr "Dieses Gerät"
+
+#: pages/DevicesPage.qml:48 pages/DevicesPage.qml:138
+#, kde-format
+msgid "Last used: %1"
+msgstr "Zuletzt verwendet: %1"
+
+#: pages/DevicesPage.qml:51
+#, kde-format
+msgid "New: was this you?"
+msgstr "Neu: Warst du das?"
+
+#: pages/DevicesPage.qml:53
+#, kde-format
+msgid "Has not entered the password yet"
+msgstr "Hat das Passwort noch nicht eingegeben"
+
+#: pages/DevicesPage.qml:67
+#, kde-format
+msgctxt "@action"
+msgid "Link a device"
+msgstr "Gerät koppeln"
+
+#: pages/DevicesPage.qml:68
+#, kde-format
+msgid "Log in to Telegram on a computer or another phone by scanning its code."
+msgstr "Telegram auf einem Computer oder einem anderen Telefon anmelden, indem du dessen Code scannst."
+
+#: pages/DevicesPage.qml:75
+#, kde-format
+msgctxt "@title:group"
+msgid "This device"
+msgstr "Dieses Gerät"
+
+#: pages/DevicesPage.qml:86
+#, kde-format
+msgctxt "@title:group"
+msgid "Other devices"
+msgstr "Andere Geräte"
+
+#: pages/DevicesPage.qml:102
+#, kde-format
+msgctxt "@action"
+msgid "Log out all other devices"
+msgstr "Alle anderen Geräte abmelden"
+
+#: pages/DevicesPage.qml:109
+#, kde-format
+msgid "No other device is logged in to your account."
+msgstr "Kein anderes Gerät ist bei deinem Konto angemeldet."
+
+#: pages/DevicesPage.qml:114
+#, kde-format
+msgctxt "@title:group"
+msgid "Unused devices"
+msgstr "Ungenutzte Geräte"
+
+#: pages/DevicesPage.qml:119
+#, kde-format
+msgctxt "@label:listbox"
+msgid "Log out automatically after"
+msgstr "Automatisch abmelden nach"
+
+#: pages/DevicesPage.qml:134 pages/SettingsPage.qml:325
+#, kde-format
+msgid "Not an official Telegram app"
+msgstr "Keine offizielle Telegram-App"
+
+#: pages/DevicesPage.qml:135
+#, kde-format
+msgid "Place, from the address: %1"
+msgstr "Ort, aus der Adresse ermittelt: %1"
+
+#: pages/DevicesPage.qml:136
+#, kde-format
+msgid "Address: %1"
+msgstr "Adresse: %1"
+
+#: pages/DevicesPage.qml:137
+#, kde-format
+msgid "Logged in: %1"
+msgstr "Angemeldet: %1"
+
+#: pages/DevicesPage.qml:144
+#, kde-format
+msgctxt "@action:button"
+msgid "This was me"
+msgstr "Das war ich"
+
+#: pages/DevicesPage.qml:153
+#, kde-format
+msgctxt "@action:button another device"
+msgid "Log out device"
+msgstr "Gerät abmelden"
+
+#: pages/DevicesPage.qml:164
+#, kde-format
+msgctxt "@title:dialog"
+msgid "Log out all other devices?"
+msgstr "Alle anderen Geräte abmelden?"
+
+#: pages/DevicesPage.qml:165
+#, kde-format
+msgid "Only this device stays logged in. The others need a new code to log in again."
+msgstr "Nur dieses Gerät bleibt angemeldet. Die anderen brauchen einen neuen Code, um sich wieder anzumelden."
+
+#: pages/DevicesPage.qml:166
+#, kde-format
+msgctxt "@action:button"
+msgid "Log out all"
+msgstr "Alle abmelden"
+
 #: pages/ForwardPage.qml:18
 #, kde-format
 msgctxt "@title"
@@ -1555,247 +2065,337 @@ msgstr "Öffnen mit…"
 msgid "This video cannot be played here."
 msgstr "Dieses Video kann hier nicht abgespielt werden."
 
-#: pages/LoginPage.qml:28
+#: pages/LinkDevicePage.qml:24
+#, kde-format
+msgctxt "@title"
+msgid "Link a device"
+msgstr "Gerät koppeln"
+
+#: pages/LinkDevicePage.qml:33
+#, kde-format
+msgid "This is not a login code of Telegram."
+msgstr "Das ist kein Anmeldecode von Telegram."
+
+#: pages/LinkDevicePage.qml:62
+#, kde-format
+msgid "Open Telegram on the other device, choose to log in with a QR code, and point the camera at it."
+msgstr "Öffne Telegram auf dem anderen Gerät, wähle dort die Anmeldung per QR-Code und richte die Kamera darauf."
+
+#: pages/LinkDevicePage.qml:97
+#, kde-format
+msgid "Logging in the other device…"
+msgstr "Das andere Gerät wird angemeldet …"
+
+#: pages/LinkDevicePage.qml:99
+#, kde-format
+msgid "Starting the camera. If you are asked, allow Teleling to use it."
+msgstr "Die Kamera startet. Wenn du gefragt wirst, erlaube Teleling den Zugriff."
+
+#: pages/LinkDevicePage.qml:100
+#, kde-format
+msgid "Teleling may not use the camera. Allow it in the system settings to read the code."
+msgstr "Teleling darf die Kamera nicht verwenden. Erlaube es in den Systemeinstellungen, um den Code zu lesen."
+
+#: pages/LinkDevicePage.qml:101
+#, kde-format
+msgid "No camera can be used here. Log in on the other device with your phone number instead; the code arrives here as a message."
+msgstr "Hier lässt sich keine Kamera verwenden. Melde dich auf dem anderen Gerät stattdessen mit deiner Telefonnummer an; der Code kommt hier als Nachricht an."
+
+#: pages/LinkDevicePage.qml:110
+#, kde-format
+msgctxt "@action:button"
+msgid "Scan again"
+msgstr "Erneut scannen"
+
+#: pages/LinkDevicePage.qml:128
+#, kde-format
+msgctxt "@action:button"
+msgid "Other camera"
+msgstr "Andere Kamera"
+
+#: pages/LinkDevicePage.qml:139
+#, kde-format
+msgid "The device is logged in"
+msgstr "Das Gerät ist angemeldet"
+
+#: pages/LinkDevicePage.qml:148
+#, kde-format
+msgctxt "@title:dialog"
+msgid "Log in this device?"
+msgstr "Dieses Gerät anmelden?"
+
+#: pages/LinkDevicePage.qml:149
+#, kde-format
+msgid "The device that shows the code gets full access to your account. Go on only if it is your own device and you started the login there yourself. Never scan a code somebody sent you."
+msgstr "Das Gerät, das den Code anzeigt, bekommt vollen Zugriff auf dein Konto. Mach nur weiter, wenn es dein eigenes Gerät ist und du die Anmeldung dort selbst gestartet hast. Scanne nie einen Code, den dir jemand geschickt hat."
+
+#: pages/LinkDevicePage.qml:158
+#, kde-format
+msgid "Nothing was logged in."
+msgstr "Es wurde nichts angemeldet."
+
+#: pages/LinkDevicePage.qml:163
+#, kde-format
+msgctxt "@action:button"
+msgid "Log in the device"
+msgstr "Gerät anmelden"
+
+#: pages/LoginPage.qml:27
 #, kde-format
 msgctxt "@title"
 msgid "Log in"
 msgstr "Anmelden"
 
-#: pages/LoginPage.qml:170
+#: pages/LoginPage.qml:157
 #, kde-format
 msgid "Your phone number"
 msgstr "Deine Telefonnummer"
 
-#: pages/LoginPage.qml:171
+#: pages/LoginPage.qml:158
 #, kde-format
 msgid "Telegram sends a code to this number, or to a device where you are already logged in."
 msgstr "Telegram sendet einen Code an diese Nummer oder an ein Gerät, auf dem du schon angemeldet bist."
 
-#: pages/LoginPage.qml:193
-#, kde-format
-msgctxt "@info:placeholder"
-msgid "Phone number"
-msgstr "Telefonnummer"
-
-#: pages/LoginPage.qml:201 pages/LoginPage.qml:279 pages/LoginPage.qml:312
-#, kde-format
-msgctxt "@action:button"
-msgid "Continue"
-msgstr "Weiter"
-
-#: pages/LoginPage.qml:207 pages/LoginPage.qml:390 pages/WelcomePage.qml:75
+#: pages/LoginPage.qml:172 pages/LoginPage.qml:415 pages/WelcomePage.qml:76
 #, kde-format
 msgctxt "@action:button"
 msgid "Log in with a QR code"
 msgstr "Mit QR-Code anmelden"
 
-#: pages/LoginPage.qml:215
+#: pages/LoginPage.qml:180
 #, kde-format
 msgid "Scan with your other device"
 msgstr "Mit deinem anderen Gerät scannen"
 
-#: pages/LoginPage.qml:216
+#: pages/LoginPage.qml:181
 #, kde-format
 msgid "Open Telegram on a device where you are logged in, go to Settings, Devices, and scan this code there."
 msgstr "Öffne Telegram auf einem Gerät, auf dem du angemeldet bist, gehe zu Einstellungen, Geräte und scanne dort diesen Code."
 
-#: pages/LoginPage.qml:239
+#: pages/LoginPage.qml:204
 #, kde-format
 msgctxt "@action:button"
 msgid "Use the phone number instead"
 msgstr "Stattdessen die Telefonnummer verwenden"
 
-#: pages/LoginPage.qml:247
+#: pages/LoginPage.qml:212
 #, kde-format
 msgid "Enter the code"
 msgstr "Code eingeben"
 
-#: pages/LoginPage.qml:251
+#: pages/LoginPage.qml:228
 #, kde-format
-msgid "Telegram sent a code to your e-mail address."
-msgstr "Telegram hat einen Code an deine E-Mail-Adresse gesendet."
+msgid "The address is removed in %1. Then Telegram sends the codes by SMS again."
+msgstr "Die Adresse wird in %1 entfernt. Danach schickt Telegram die Codes wieder per SMS."
 
-#: pages/LoginPage.qml:253
+#: pages/LoginPage.qml:229
 #, kde-format
-msgid "Telegram sent the code as a message to the devices where you are already logged in with %1."
-msgstr "Telegram hat den Code als Nachricht an die Geräte gesendet, auf denen du schon mit %1 angemeldet bist."
+msgid "The address is being removed. Then Telegram sends the codes by SMS again."
+msgstr "Die Adresse wird entfernt. Danach schickt Telegram die Codes wieder per SMS."
 
-#: pages/LoginPage.qml:254
-#, kde-format
-msgid "Telegram sent the code by SMS to %1."
-msgstr "Telegram hat den Code per SMS an %1 gesendet."
-
-#: pages/LoginPage.qml:255
-#, kde-format
-msgid "Telegram is calling %1. A voice reads the code to you."
-msgstr "Telegram ruft %1 an. Eine Stimme liest dir den Code vor."
-
-#: pages/LoginPage.qml:256
-#, kde-format
-msgid "Telegram is calling %1. The code is the number of the caller."
-msgstr "Telegram ruft %1 an. Der Code ist die Nummer des Anrufers."
-
-#: pages/LoginPage.qml:257
-#, kde-format
-msgid "Telegram is calling %1 briefly. The code is the last digits of the caller's number."
-msgstr "Telegram ruft %1 kurz an. Der Code sind die letzten Ziffern der Nummer des Anrufers."
-
-#: pages/LoginPage.qml:258
-#, kde-format
-msgid "The code for %1 is on fragment.com, in the account that owns the number."
-msgstr "Der Code für %1 steht auf fragment.com in dem Konto, dem die Nummer gehört."
-
-#: pages/LoginPage.qml:259
-#, kde-format
-msgid "Telegram sent an SMS to %1. Enter the word from it."
-msgstr "Telegram hat eine SMS an %1 gesendet. Gib das Wort daraus ein."
-
-#: pages/LoginPage.qml:260
-#, kde-format
-msgid "Telegram sent an SMS to %1. Enter the phrase from it."
-msgstr "Telegram hat eine SMS an %1 gesendet. Gib den Satz daraus ein."
-
-#: pages/LoginPage.qml:262
-#, kde-format
-msgid "Telegram sent a code for %1."
-msgstr "Telegram hat einen Code für %1 gesendet."
-
-#: pages/LoginPage.qml:271
-#, kde-format
-msgctxt "@label:textbox"
-msgid "Code"
-msgstr "Code"
-
-#: pages/LoginPage.qml:286
+#: pages/LoginPage.qml:235
 #, kde-format
 msgctxt "@action:button"
-msgid "Send the code by SMS"
-msgstr "Code per SMS senden"
+msgid "Check again"
+msgstr "Erneut prüfen"
 
-#: pages/LoginPage.qml:287
+#: pages/LoginPage.qml:235
 #, kde-format
 msgctxt "@action:button"
-msgid "Call me instead"
-msgstr "Stattdessen anrufen lassen"
+msgid "I cannot read this address"
+msgstr "Ich habe keinen Zugriff auf diese Adresse"
 
-#: pages/LoginPage.qml:288
-#, kde-format
-msgctxt "@action:button"
-msgid "Send the code another way"
-msgstr "Code auf anderem Weg senden"
-
-#: pages/LoginPage.qml:289
-#, kde-format
-msgctxt "%1 action, %2 time left"
-msgid "%1 (%2)"
-msgstr "%1 (%2)"
-
-#: pages/LoginPage.qml:293
+#: pages/LoginPage.qml:239 pages/PhoneChangePage.qml:60
 #, kde-format
 msgctxt "@action:button"
 msgid "Wrong number?"
 msgstr "Falsche Nummer?"
 
-#: pages/LoginPage.qml:301
+#: pages/LoginPage.qml:247
 #, kde-format
 msgid "Your e-mail address"
 msgstr "Deine E-Mail-Adresse"
 
-#: pages/LoginPage.qml:302
+#: pages/LoginPage.qml:248
 #, kde-format
 msgid "Telegram asks for an e-mail address for this account. It receives the codes for logging in."
 msgstr "Telegram verlangt für dieses Konto eine E-Mail-Adresse. Dorthin kommen die Codes für die Anmeldung."
 
-#: pages/LoginPage.qml:306
+#: pages/LoginPage.qml:252 pages/PasswordFormPage.qml:112
 #, kde-format
 msgctxt "@info:placeholder"
 msgid "E-mail address"
 msgstr "E-Mail-Adresse"
 
-#: pages/LoginPage.qml:320
+#: pages/LoginPage.qml:267
 #, kde-format
 msgid "Enter your password"
 msgstr "Gib dein Passwort ein"
 
-#: pages/LoginPage.qml:321
+#: pages/LoginPage.qml:268
 #, kde-format
 msgid "This account is protected by an additional password (two-step verification)."
 msgstr "Dieses Konto ist mit einem zusätzlichen Passwort geschützt (zweistufige Bestätigung)."
 
-#: pages/LoginPage.qml:322
+#: pages/LoginPage.qml:269 pages/PasswordPage.qml:100
 #, kde-format
 msgid "Hint: %1"
 msgstr "Hinweis: %1"
 
-#: pages/LoginPage.qml:332
+#: pages/LoginPage.qml:279 pages/LoginPage.qml:347
 #, kde-format
 msgctxt "@action:button"
 msgid "Log in"
 msgstr "Anmelden"
 
-#: pages/LoginPage.qml:340
+#: pages/LoginPage.qml:285
 #, kde-format
-msgid "Forgot it? You can reset it with your recovery e-mail address in an official Telegram app."
-msgstr "Vergessen? Du kannst es über deine Wiederherstellungsadresse in einer offiziellen Telegram-App zurücksetzen."
+msgctxt "@action:button"
+msgid "Forgot the password?"
+msgstr "Passwort vergessen?"
 
-#: pages/LoginPage.qml:341
+#: pages/LoginPage.qml:292
 #, kde-format
-msgid "Forgot it? It can only be reset in an official Telegram app."
-msgstr "Vergessen? Es lässt sich nur in einer offiziellen Telegram-App zurücksetzen."
+msgid "Forgot the password?"
+msgstr "Passwort vergessen?"
 
-#: pages/LoginPage.qml:348
+#: pages/LoginPage.qml:294
+#, kde-format
+msgid "Telegram can send a code to your recovery e-mail address, with which you choose a new password."
+msgstr "Telegram kann einen Code an deine Wiederherstellungs-E-Mail schicken, mit dem du ein neues Passwort festlegst."
+
+#: pages/LoginPage.qml:295
+#, kde-format
+msgid "There is no recovery e-mail address. If you are still logged in on another device, reset the password there, in the settings for two-step verification."
+msgstr "Es gibt keine Wiederherstellungs-E-Mail. Wenn du noch auf einem anderen Gerät angemeldet bist, setze das Passwort dort zurück, in den Einstellungen zur zweistufigen Bestätigung."
+
+#: pages/LoginPage.qml:301
+#, kde-format
+msgctxt "@action:button"
+msgid "Send a code to %1"
+msgstr "Code an %1 senden"
+
+#: pages/LoginPage.qml:301
+#, kde-format
+msgctxt "@action:button"
+msgid "Send a code by e-mail"
+msgstr "Code per E-Mail senden"
+
+#: pages/LoginPage.qml:308
+#, kde-format
+msgctxt "@action:button"
+msgid "Back to the password"
+msgstr "Zurück zum Passwort"
+
+#: pages/LoginPage.qml:317
+#, kde-format
+msgid "If nothing else works, you can delete the account and start again with the same number. All chats, messages and contacts on Telegram are lost."
+msgstr "Wenn nichts anderes geht, kannst du das Konto löschen und mit derselben Nummer neu beginnen. Alle Chats, Nachrichten und Kontakte bei Telegram gehen dabei verloren."
+
+#: pages/LoginPage.qml:324
+#, kde-format
+msgctxt "@action:button"
+msgid "Delete the account…"
+msgstr "Konto löschen …"
+
+#: pages/LoginPage.qml:331
+#, kde-format
+msgid "Choose a new password"
+msgstr "Neues Passwort wählen"
+
+#: pages/LoginPage.qml:352
+#, kde-format
+msgctxt "@action:button"
+msgid "No code arrived?"
+msgstr "Kein Code angekommen?"
+
+#: pages/LoginPage.qml:360
 #, kde-format
 msgid "Your name"
 msgstr "Dein Name"
 
-#: pages/LoginPage.qml:349
+#: pages/LoginPage.qml:361
 #, kde-format
 msgid "There is no Telegram account with this number yet. Enter your name to create one."
 msgstr "Mit dieser Nummer gibt es noch kein Telegram-Konto. Gib deinen Namen ein, um eines anzulegen."
 
-#: pages/LoginPage.qml:353
+#: pages/LoginPage.qml:365
 #, kde-format
 msgctxt "@info:placeholder"
 msgid "First name (required)"
 msgstr "Vorname (erforderlich)"
 
-#: pages/LoginPage.qml:359
+#: pages/LoginPage.qml:372
 #, kde-format
 msgctxt "@info:placeholder"
 msgid "Last name (optional)"
 msgstr "Nachname (optional)"
 
-#: pages/LoginPage.qml:370
+#: pages/LoginPage.qml:379
+#, kde-format
+msgctxt "@option:check"
+msgid "Do not tell my contacts that I am on Telegram"
+msgstr "Meinen Kontakten nicht mitteilen, dass ich bei Telegram bin"
+
+#: pages/LoginPage.qml:394
 #, kde-format
 msgid "By creating the account you agree to Telegram's terms of service:"
 msgstr "Mit dem Anlegen des Kontos stimmst du den Nutzungsbedingungen von Telegram zu:"
 
-#: pages/LoginPage.qml:375
+#: pages/LoginPage.qml:400
 #, kde-format
 msgctxt "@action:button"
 msgid "Create account"
 msgstr "Konto anlegen"
 
-#: pages/LoginPage.qml:383
+#: pages/LoginPage.qml:408
 #, kde-format
 msgid "Logging in is not possible here"
 msgstr "Die Anmeldung ist hier nicht möglich"
 
-#: pages/LoginPage.qml:385
+#: pages/LoginPage.qml:410
 #, kde-format
 msgid "Telegram asks for a paid subscription before it sends a code to this number. Log in with an official Telegram app first, then use the QR code here."
 msgstr "Telegram verlangt ein bezahltes Abo, bevor es einen Code an diese Nummer sendet. Melde dich zuerst mit einer offiziellen Telegram-App an und verwende dann hier den QR-Code."
 
-#: pages/LoginPage.qml:386
+#: pages/LoginPage.qml:411
 #, kde-format
 msgid "Telegram asks for something that Teleling does not support. Log in with an official Telegram app first, then use the QR code here."
 msgstr "Telegram verlangt etwas, das Teleling nicht unterstützt. Melde dich zuerst mit einer offiziellen Telegram-App an und verwende dann hier den QR-Code."
 
-#: pages/LoginPage.qml:394
+#: pages/LoginPage.qml:421
+#, kde-format
+msgctxt "@action:button"
+msgid "Write to %1"
+msgstr "An %1 schreiben"
+
+#: pages/LoginPage.qml:425
 #, kde-format
 msgctxt "@action:button"
 msgid "Use another number"
 msgstr "Andere Nummer verwenden"
+
+#: pages/LoginPage.qml:440
+#, kde-format
+msgctxt "@title:dialog"
+msgid "Remove the login e-mail address?"
+msgstr "Anmelde-E-Mail entfernen?"
+
+#: pages/LoginPage.qml:442
+#, kde-format
+msgid "After %1, Telegram sends the codes by SMS again. You are told on your other devices and can stop it there."
+msgstr "Nach %1 schickt Telegram die Codes wieder per SMS. Du erfährst davon auf deinen anderen Geräten und kannst es dort abbrechen."
+
+#: pages/LoginPage.qml:443
+#, kde-format
+msgid "Then Telegram sends the codes by SMS again."
+msgstr "Danach schickt Telegram die Codes wieder per SMS."
+
+#: pages/LoginPage.qml:444
+#, kde-format
+msgctxt "@action:button"
+msgid "Remove address"
+msgstr "Adresse entfernen"
 
 #: pages/NewChatPage.qml:28
 #, kde-format
@@ -1803,7 +2403,7 @@ msgctxt "@title"
 msgid "New chat"
 msgstr "Neuer Chat"
 
-#: pages/NewChatPage.qml:62 pages/NewChatPage.qml:141
+#: pages/NewChatPage.qml:62 pages/NewChatPage.qml:142
 #, kde-format
 msgid "%1 is not on Telegram, or cannot be found by number."
 msgstr "%1 ist nicht bei Telegram oder über die Nummer nicht zu finden."
@@ -1814,44 +2414,481 @@ msgctxt "@info:placeholder"
 msgid "Name, phone number or username"
 msgstr "Name, Telefonnummer oder Benutzername"
 
-#: pages/NewChatPage.qml:112
+#: pages/NewChatPage.qml:113
 #, kde-format
 msgctxt "@title:group contacts from the phone book that are not Telegram contacts"
 msgid "Phone book"
 msgstr "Telefonbuch"
 
-#: pages/NewChatPage.qml:124
+#: pages/NewChatPage.qml:125
 #, kde-format
 msgid "Tap a contact to check whether they use Telegram."
 msgstr "Tippe auf einen Kontakt, um nachzusehen, ob er Telegram nutzt."
 
-#: pages/NewChatPage.qml:141
+#: pages/NewChatPage.qml:142
 #, kde-format
 msgid "No user named %1 found."
 msgstr "Kein Benutzer namens %1 gefunden."
 
-#: pages/NewChatPage.qml:149
+#: pages/NewChatPage.qml:150
 #, kde-format
 msgctxt "@action"
 msgid "Open this link"
 msgstr "Diesen Link öffnen"
 
-#: pages/NewChatPage.qml:158
+#: pages/NewChatPage.qml:159
 #, kde-format
 msgctxt "@action"
 msgid "Message %1"
 msgstr "%1 schreiben"
 
-#: pages/NewChatPage.qml:159
+#: pages/NewChatPage.qml:160
 #, kde-format
 msgctxt "@action"
 msgid "Message @%1"
 msgstr "@%1 schreiben"
 
-#: pages/NewChatPage.qml:175
+#: pages/NewChatPage.qml:176
 #, kde-format
 msgid "Tip: turn on \"Use phone book\" in the settings to see the names from it and find people by their number."
 msgstr "Tipp: Schalte in den Einstellungen „Telefonbuch verwenden“ ein, um die Namen daraus zu sehen und Personen über ihre Nummer zu finden."
+
+#: pages/PasswordFormPage.qml:26
+#, kde-format
+msgctxt "@title"
+msgid "Set a password"
+msgstr "Passwort festlegen"
+
+#: pages/PasswordFormPage.qml:26
+#, kde-format
+msgctxt "@title"
+msgid "Change password"
+msgstr "Passwort ändern"
+
+#: pages/PasswordFormPage.qml:26
+#, kde-format
+msgctxt "@title"
+msgid "Remove password"
+msgstr "Passwort entfernen"
+
+#: pages/PasswordFormPage.qml:27
+#, kde-format
+msgctxt "@title"
+msgid "Recovery e-mail address"
+msgstr "Wiederherstellungs-E-Mail"
+
+#: pages/PasswordFormPage.qml:27
+#, kde-format
+msgctxt "@title"
+msgid "New password"
+msgstr "Neues Passwort"
+
+#: pages/PasswordFormPage.qml:27
+#, kde-format
+msgctxt "@title"
+msgid "Login e-mail address"
+msgstr "Anmelde-E-Mail"
+
+#: pages/PasswordFormPage.qml:48 pages/PasswordFormPage.qml:58
+#, kde-format
+msgid "Confirm the e-mail address"
+msgstr "Bestätige die E-Mail-Adresse"
+
+#: pages/PasswordFormPage.qml:48
+#, kde-format
+msgid "Password set"
+msgstr "Passwort festgelegt"
+
+#: pages/PasswordFormPage.qml:52 pages/PasswordFormPage.qml:63
+#, kde-format
+msgid "Password changed"
+msgstr "Passwort geändert"
+
+#: pages/PasswordFormPage.qml:55 pages/PasswordPage.qml:47
+#, kde-format
+msgid "The password is removed"
+msgstr "Das Passwort ist entfernt"
+
+#: pages/PasswordFormPage.qml:58 pages/PasswordFormPage.qml:130
+#, kde-format
+msgid "Address saved"
+msgstr "Adresse gespeichert"
+
+#: pages/PasswordFormPage.qml:78
+#, kde-format
+msgid "Telegram asks for this password when you log in on a new device. Without it and without a recovery address you cannot get in: choose one you will remember."
+msgstr "Telegram fragt nach diesem Passwort, wenn du dich auf einem neuen Gerät anmeldest. Ohne das Passwort und ohne Wiederherstellungs-E-Mail kommst du nicht hinein: Wähle eins, das du dir merken kannst."
+
+#: pages/PasswordFormPage.qml:79
+#, kde-format
+msgid "Then the code Telegram sends is enough to log in to your account."
+msgstr "Danach reicht der Code von Telegram, um sich bei deinem Konto anzumelden."
+
+#: pages/PasswordFormPage.qml:80
+#, kde-format
+msgid "If you forget the password, a code to this address lets you set a new one."
+msgstr "Wenn du das Passwort vergisst, kannst du mit einem Code an diese Adresse ein neues festlegen."
+
+#: pages/PasswordFormPage.qml:81
+#, kde-format
+msgid "Telegram sent a code to %1. Enter it and choose a new password."
+msgstr "Telegram hat einen Code an %1 geschickt. Gib ihn ein und wähle ein neues Passwort."
+
+#: pages/PasswordFormPage.qml:82
+#, kde-format
+msgid "Telegram sends the codes for logging in to this address."
+msgstr "Telegram schickt die Codes für die Anmeldung an diese Adresse."
+
+#: pages/PasswordFormPage.qml:92
+#, kde-format
+msgctxt "@info:placeholder"
+msgid "Current password"
+msgstr "Aktuelles Passwort"
+
+#: pages/PasswordFormPage.qml:112
+#, kde-format
+msgctxt "@info:placeholder"
+msgid "Recovery e-mail address (recommended)"
+msgstr "Wiederherstellungs-E-Mail (empfohlen)"
+
+#: pages/PasswordFormPage.qml:120
+#, kde-format
+msgctxt "@action:button"
+msgid "Remove password"
+msgstr "Passwort entfernen"
+
+#: pages/PasswordPage.qml:45
+#, kde-format
+msgid "Telegram does not reset the password now. It can be tried again after %1."
+msgstr "Telegram setzt das Passwort jetzt nicht zurück. Ein neuer Versuch ist möglich ab: %1."
+
+#: pages/PasswordPage.qml:55
+#, kde-format
+msgctxt "@title:group"
+msgid "Confirm the recovery address"
+msgstr "Wiederherstellungs-E-Mail bestätigen"
+
+#: pages/PasswordPage.qml:71
+#, kde-format
+msgid "Code sent"
+msgstr "Code gesendet"
+
+#: pages/PasswordPage.qml:77
+#, kde-format
+msgctxt "@action"
+msgid "Do not use this address"
+msgstr "Diese Adresse nicht verwenden"
+
+#: pages/PasswordPage.qml:86
+#, kde-format
+msgctxt "@title:group"
+msgid "Two-step verification"
+msgstr "Zweistufige Bestätigung"
+
+#: pages/PasswordPage.qml:92
+#, kde-format
+msgid "Password not active yet"
+msgstr "Passwort noch nicht aktiv"
+
+#: pages/PasswordPage.qml:92
+#, kde-format
+msgid "No password set"
+msgstr "Kein Passwort festgelegt"
+
+#: pages/PasswordPage.qml:93
+#, kde-format
+msgid "It applies once the recovery address is confirmed."
+msgstr "Es gilt, sobald die Wiederherstellungs-E-Mail bestätigt ist."
+
+#: pages/PasswordPage.qml:93
+#, kde-format
+msgid "With a password, a stolen SMS code is not enough to get into your account. It is asked for when you log in on a new device."
+msgstr "Mit einem Passwort reicht ein gestohlener SMS-Code nicht, um in dein Konto zu kommen. Gefragt wird danach, wenn du dich auf einem neuen Gerät anmeldest."
+
+#: pages/PasswordPage.qml:99
+#, kde-format
+msgctxt "@action"
+msgid "Change password"
+msgstr "Passwort ändern"
+
+#: pages/PasswordPage.qml:99
+#, kde-format
+msgctxt "@action"
+msgid "Set a password"
+msgstr "Passwort festlegen"
+
+#: pages/PasswordPage.qml:107
+#, kde-format
+msgctxt "@action"
+msgid "Recovery e-mail address"
+msgstr "Wiederherstellungs-E-Mail"
+
+#: pages/PasswordPage.qml:108
+#, kde-format
+msgid "Set. It helps when you forget the password."
+msgstr "Festgelegt. Sie hilft, wenn du das Passwort vergisst."
+
+#: pages/PasswordPage.qml:108
+#, kde-format
+msgid "Not set. Without it, a forgotten password can only be reset after a week."
+msgstr "Nicht festgelegt. Ohne sie lässt sich ein vergessenes Passwort erst nach einer Woche zurücksetzen."
+
+#: pages/PasswordPage.qml:115
+#, kde-format
+msgctxt "@action"
+msgid "Remove password"
+msgstr "Passwort entfernen"
+
+#: pages/PasswordPage.qml:122
+#, kde-format
+msgctxt "@action"
+msgid "Forgot the password?"
+msgstr "Passwort vergessen?"
+
+#: pages/PasswordPage.qml:131
+#, kde-format
+msgctxt "@action"
+msgid "Remove the forgotten password now"
+msgstr "Vergessenes Passwort jetzt entfernen"
+
+#: pages/PasswordPage.qml:131
+#, kde-format
+msgctxt "@action"
+msgid "Cancel the reset"
+msgstr "Zurücksetzen abbrechen"
+
+#: pages/PasswordPage.qml:132
+#, kde-format
+msgid "The waiting time is over."
+msgstr "Die Wartezeit ist vorbei."
+
+#: pages/PasswordPage.qml:132
+#, kde-format
+msgid "The password can be removed from %1."
+msgstr "Das Passwort lässt sich entfernen ab: %1."
+
+#: pages/PasswordPage.qml:141
+#, kde-format
+msgctxt "@title:group"
+msgid "Codes for logging in"
+msgstr "Codes für die Anmeldung"
+
+#: pages/PasswordPage.qml:148
+#, kde-format
+msgctxt "@action"
+msgid "Login e-mail address"
+msgstr "Anmelde-E-Mail"
+
+#: pages/PasswordPage.qml:158
+#, kde-format
+msgctxt "@title:dialog"
+msgid "Reset the password?"
+msgstr "Passwort zurücksetzen?"
+
+#: pages/PasswordPage.qml:159
+#, kde-format
+msgid "There is no recovery e-mail address. Telegram removes the password after a waiting time of about a week, in which you can cancel this on every device."
+msgstr "Es gibt keine Wiederherstellungs-E-Mail. Telegram entfernt das Passwort nach einer Wartezeit von etwa einer Woche, in der du es auf jedem Gerät abbrechen kannst."
+
+#: pages/PasswordPage.qml:160
+#, kde-format
+msgctxt "@action:button"
+msgid "Reset"
+msgstr "Zurücksetzen"
+
+#: pages/PeoplePickerPage.qml:38
+#, kde-format
+msgctxt "@info:placeholder"
+msgid "Search people and groups"
+msgstr "Personen und Gruppen suchen"
+
+#: pages/PeoplePickerPage.qml:44
+#, kde-format
+msgctxt "@action:button"
+msgid "Use %1 person or group"
+msgid_plural "Use %1 people or groups"
+msgstr[0] "%1 Person oder Gruppe übernehmen"
+msgstr[1] "%1 Personen oder Gruppen übernehmen"
+
+#: pages/PeoplePickerPage.qml:44
+#, kde-format
+msgctxt "@action:button"
+msgid "Use nobody"
+msgstr "Niemanden übernehmen"
+
+#: pages/PeoplePickerPage.qml:95
+#, kde-format
+msgctxt "@title:group"
+msgid "Groups and chats"
+msgstr "Gruppen und Chats"
+
+#: pages/PhoneChangePage.qml:15 pages/SettingsPage.qml:257
+#, kde-format
+msgctxt "@title"
+msgid "Change number"
+msgstr "Nummer ändern"
+
+#: pages/PhoneChangePage.qml:32
+#, kde-format
+msgid "Your account, chats and contacts move to the new number. Your current number is %1."
+msgstr "Dein Konto, deine Chats und Kontakte ziehen zur neuen Nummer um. Deine jetzige Nummer ist %1."
+
+#: pages/PhoneChangePage.qml:53
+#, kde-format
+msgid "Number changed"
+msgstr "Nummer geändert"
+
+#: pages/PrivacyPage.qml:16 pages/ProfilePage.qml:115
+#: pages/SettingsPage.qml:241
+#, kde-format
+msgctxt "@title"
+msgid "Privacy"
+msgstr "Privatsphäre"
+
+#: pages/PrivacyPage.qml:20
+#, kde-format
+msgctxt "privacy: who sees it"
+msgid "Phone number"
+msgstr "Telefonnummer"
+
+#: pages/PrivacyPage.qml:20
+#, kde-format
+msgctxt "privacy"
+msgid "Find me by my number"
+msgstr "Mich über meine Nummer finden"
+
+#: pages/PrivacyPage.qml:21
+#, kde-format
+msgctxt "privacy: who sees it"
+msgid "Profile picture"
+msgstr "Profilbild"
+
+#: pages/PrivacyPage.qml:22
+#, kde-format
+msgctxt "privacy: who sees it"
+msgid "Bio"
+msgstr "Über mich"
+
+#: pages/PrivacyPage.qml:22
+#, kde-format
+msgctxt "privacy"
+msgid "Link to me in forwarded messages"
+msgstr "Link zu mir in weitergeleiteten Nachrichten"
+
+#: pages/PrivacyPage.qml:23
+#, kde-format
+msgctxt "privacy"
+msgid "Add me to groups and channels"
+msgstr "Mich zu Gruppen und Kanälen hinzufügen"
+
+#: pages/PrivacyPage.qml:23
+#, kde-format
+msgctxt "privacy"
+msgid "Call me"
+msgstr "Mich anrufen"
+
+#: pages/PrivacyPage.qml:26 pages/PrivacyRulePage.qml:58
+#, kde-format
+msgctxt "privacy value"
+msgid "Everybody"
+msgstr "Alle"
+
+#: pages/PrivacyPage.qml:26 pages/PrivacyRulePage.qml:58
+#, kde-format
+msgctxt "privacy value"
+msgid "My contacts"
+msgstr "Meine Kontakte"
+
+#: pages/PrivacyPage.qml:27 pages/PrivacyRulePage.qml:58
+#, kde-format
+msgctxt "privacy value"
+msgid "Nobody"
+msgstr "Niemand"
+
+#: pages/PrivacyPage.qml:27
+#, kde-format
+msgctxt "privacy value"
+msgid "Rules of your own"
+msgstr "Eigene Regeln"
+
+#: pages/PrivacyPage.qml:36
+#, kde-format
+msgctxt "@title:group"
+msgid "Who can see or do this"
+msgstr "Wer das sehen oder tun darf"
+
+#: pages/PrivacyPage.qml:56
+#, kde-format
+msgctxt "@title:group"
+msgid "Blocked"
+msgstr "Blockiert"
+
+#: pages/PrivacyPage.qml:62
+#, kde-format
+msgctxt "@action"
+msgid "Blocked people"
+msgstr "Blockierte Personen"
+
+#: pages/PrivacyRulePage.qml:35
+#, kde-format
+msgctxt "@title"
+msgid "Always allow"
+msgstr "Immer erlauben"
+
+#: pages/PrivacyRulePage.qml:35
+#, kde-format
+msgctxt "@title"
+msgid "Never allow"
+msgstr "Nie erlauben"
+
+#: pages/PrivacyRulePage.qml:73
+#, kde-format
+msgid "Another app made rules that Teleling cannot show. They stay until you choose one of these."
+msgstr "Eine andere App hat Regeln angelegt, die Teleling nicht anzeigen kann. Sie bleiben, bis du etwas davon auswählst."
+
+#: pages/PrivacyRulePage.qml:74
+#, kde-format
+msgid "If you do not show it to somebody, you do not see theirs either."
+msgstr "Wem du es nicht zeigst, bei dem siehst du es auch nicht."
+
+#: pages/PrivacyRulePage.qml:75
+#, kde-format
+msgid "Who can find you on Telegram when they have your number in their contacts."
+msgstr "Wer dich bei Telegram findet, wenn deine Nummer in seinen Kontakten steht."
+
+#: pages/PrivacyRulePage.qml:76
+#, kde-format
+msgid "Without the link, forwarded messages show only your name."
+msgstr "Ohne den Link zeigen weitergeleitete Nachrichten nur deinen Namen."
+
+#: pages/PrivacyRulePage.qml:77
+#, kde-format
+msgid "Teleling cannot take calls. This applies to your other devices."
+msgstr "Teleling kann keine Anrufe annehmen. Das gilt für deine anderen Geräte."
+
+#: pages/PrivacyRulePage.qml:82
+#, kde-format
+msgctxt "@title:group"
+msgid "Exceptions"
+msgstr "Ausnahmen"
+
+#: pages/PrivacyRulePage.qml:90
+#, kde-format
+msgctxt "@action"
+msgid "Always allow"
+msgstr "Immer erlauben"
+
+#: pages/PrivacyRulePage.qml:91 pages/PrivacyRulePage.qml:100
+#, kde-format
+msgctxt "nobody chosen"
+msgid "Nobody"
+msgstr "Niemand"
+
+#: pages/PrivacyRulePage.qml:99
+#, kde-format
+msgctxt "@action"
+msgid "Never allow"
+msgstr "Nie erlauben"
 
 #: pages/ProfilePage.qml:18
 #, kde-format
@@ -1906,15 +2943,15 @@ msgctxt "@title:group"
 msgid "Account"
 msgstr "Konto"
 
-#: pages/ProfilePage.qml:106
+#: pages/ProfilePage.qml:109 pages/SettingsPage.qml:250
 #, kde-format
 msgid "Not set"
 msgstr "Nicht festgelegt"
 
-#: pages/ProfilePage.qml:110
+#: pages/ProfilePage.qml:116
 #, kde-format
-msgid "Name, picture and bio are visible to others as set in the privacy settings of your Telegram account."
-msgstr "Name, Bild und „Über mich“ sind für andere so sichtbar, wie es in den Privatsphäre-Einstellungen deines Telegram-Kontos steht."
+msgid "Who sees your number, picture and bio"
+msgstr "Wer deine Nummer, dein Bild und „Über mich“ sieht"
 
 #: pages/SettingsPage.qml:20
 #, kde-format
@@ -2138,125 +3175,140 @@ msgstr "Eine Spalte mit Bildern"
 msgid "Nothing (hide the list)"
 msgstr "Nichts (Liste ausblenden)"
 
-#: pages/SettingsPage.qml:225
+#: pages/SettingsPage.qml:226
+#, kde-format
+msgid "Logged in to your account; link another one"
+msgstr "Bei deinem Konto angemeldet; weiteres koppeln"
+
+#: pages/SettingsPage.qml:234
+#, kde-format
+msgid "Two-step verification, recovery address"
+msgstr "Zweistufige Bestätigung, Wiederherstellungs-E-Mail"
+
+#: pages/SettingsPage.qml:242
+#, kde-format
+msgid "Who can see and do what, blocked people"
+msgstr "Wer was sehen und tun darf, blockierte Personen"
+
+#: pages/SettingsPage.qml:266
+#, kde-format
+msgid "Now, or when you do not use it any more"
+msgstr "Jetzt, oder wenn du es nicht mehr verwendest"
+
+#: pages/SettingsPage.qml:273
 #, kde-format
 msgctxt "@action"
 msgid "Log out"
 msgstr "Abmelden"
 
-#: pages/SettingsPage.qml:234
+#: pages/SettingsPage.qml:282
 #, kde-format
 msgctxt "@title:group"
 msgid "Diagnostics"
 msgstr "Diagnose"
 
-#: pages/SettingsPage.qml:240
+#: pages/SettingsPage.qml:288
 #, kde-format
 msgctxt "@label:listbox"
 msgid "Log detail"
 msgstr "Protokoll-Umfang"
 
-#: pages/SettingsPage.qml:241
+#: pages/SettingsPage.qml:289
 #, kde-format
 msgid "More detail helps to find errors, but makes the log larger."
 msgstr "Mehr Details helfen bei der Fehlersuche, machen das Protokoll aber größer."
 
-#: pages/SettingsPage.qml:243
+#: pages/SettingsPage.qml:291
 #, kde-format
 msgctxt "log level"
 msgid "Errors only"
 msgstr "Nur Fehler"
 
-#: pages/SettingsPage.qml:244
+#: pages/SettingsPage.qml:292
 #, kde-format
 msgctxt "log level"
 msgid "Normal"
 msgstr "Normal"
 
-#: pages/SettingsPage.qml:245
+#: pages/SettingsPage.qml:293
 #, kde-format
 msgctxt "log level"
 msgid "Detailed"
 msgstr "Ausführlich"
 
-#: pages/SettingsPage.qml:246
+#: pages/SettingsPage.qml:294
 #, kde-format
 msgctxt "log level"
 msgid "Everything"
 msgstr "Alles"
 
-#: pages/SettingsPage.qml:252
+#: pages/SettingsPage.qml:300
 #, kde-format
 msgctxt "@option:check"
 msgid "Write log to a file"
 msgstr "Protokoll in eine Datei schreiben"
 
-#: pages/SettingsPage.qml:260
+#: pages/SettingsPage.qml:308
 #, kde-format
 msgctxt "@action"
 msgid "Save log…"
 msgstr "Protokoll speichern…"
 
-#: pages/SettingsPage.qml:261
+#: pages/SettingsPage.qml:309
 #, kde-format
 msgid "The log can contain names and phone numbers. Share it only with people you trust and delete the copy when it is no longer needed."
 msgstr "Das Protokoll kann Namen und Telefonnummern enthalten. Gib es nur Personen, denen du vertraust, und lösche die Kopie, wenn sie nicht mehr gebraucht wird."
 
-#: pages/SettingsPage.qml:268
+#: pages/SettingsPage.qml:316
 #, kde-format
 msgctxt "@title:group"
 msgid "About"
 msgstr "Über"
 
-#: pages/SettingsPage.qml:272 pages/StartPage.qml:18 pages/WelcomePage.qml:37
+#: pages/SettingsPage.qml:320 pages/StartPage.qml:18 pages/WelcomePage.qml:37
 #, kde-format
 msgctxt "@title"
 msgid "Teleling"
 msgstr "Teleling"
 
-#: pages/SettingsPage.qml:273
+#: pages/SettingsPage.qml:321
 #, kde-format
 msgid "Messenger for Telegram on Linux phones. Free software under the GNU AGPL 3.0 or later."
 msgstr "Messenger für Telegram auf Linux-Telefonen. Freie Software unter der GNU AGPL 3.0 oder neuer."
 
-#: pages/SettingsPage.qml:277
-#, kde-format
-msgid "Not an official Telegram app"
-msgstr "Keine offizielle Telegram-App"
-
-#: pages/SettingsPage.qml:278
+#: pages/SettingsPage.qml:326
 #, kde-format
 msgid "Teleling uses the Telegram API and is not affiliated with Telegram."
 msgstr "Teleling nutzt die Telegram-API und steht in keiner Verbindung zu Telegram."
 
-#: pages/SettingsPage.qml:289
+#: pages/SettingsPage.qml:337
 #, kde-format
 msgctxt "@title:window"
 msgid "Save log"
 msgstr "Protokoll speichern"
 
-#: pages/SettingsPage.qml:291
+#: pages/SettingsPage.qml:339
 #, kde-format
 msgid "Log saved"
 msgstr "Protokoll gespeichert"
 
-#: pages/SettingsPage.qml:291
+#: pages/SettingsPage.qml:339
 #, kde-format
 msgid "The log could not be saved."
 msgstr "Das Protokoll konnte nicht gespeichert werden."
 
-#: pages/SettingsPage.qml:296
+#: pages/SettingsPage.qml:344
 #, kde-format
 msgctxt "@title:dialog"
 msgid "Log out?"
 msgstr "Abmelden?"
 
-#: pages/SettingsPage.qml:297
+#: pages/SettingsPage.qml:345
 #, kde-format
 msgid "The messages are removed from this device. Your chats stay on the servers of Telegram and on your other devices."
 msgstr "Die Nachrichten werden von diesem Gerät entfernt. Deine Chats bleiben auf den Servern von Telegram und auf deinen anderen Geräten."
 
-#: pages/SettingsPage.qml:301
+#: pages/SettingsPage.qml:349
 #, kde-format
 msgctxt "@action:button"
 msgid "Log out"
@@ -2339,6 +3391,86 @@ msgctxt "@action:button"
 msgid "Start over"
 msgstr "Neu beginnen"
 
+#: pages/UsernamePage.qml:21
+#, kde-format
+msgctxt "@title"
+msgid "Username"
+msgstr "Benutzername"
+
+#: pages/UsernamePage.qml:27
+#, kde-format
+msgid "Username saved"
+msgstr "Benutzername gespeichert"
+
+#: pages/UsernamePage.qml:27
+#, kde-format
+msgid "Username removed"
+msgstr "Benutzername entfernt"
+
+#: pages/UsernamePage.qml:57
+#, kde-format
+msgid "People can find you by your username and write to you without knowing your number."
+msgstr "Über deinen Benutzernamen kann man dich finden und dir schreiben, ohne deine Nummer zu kennen."
+
+#: pages/UsernamePage.qml:62
+#, kde-format
+msgctxt "@info:placeholder"
+msgid "Username"
+msgstr "Benutzername"
+
+#: pages/UsernamePage.qml:80
+#, kde-format
+msgid "5 to 32 characters: letters, digits and underscores, beginning with a letter."
+msgstr "5 bis 32 Zeichen: Buchstaben, Ziffern und Unterstriche, mit einem Buchstaben am Anfang."
+
+#: pages/UsernamePage.qml:81
+#, kde-format
+msgid "“%1” is free."
+msgstr "„%1“ ist frei."
+
+#: pages/UsernamePage.qml:82
+#, kde-format
+msgid "Somebody else has “%1”."
+msgstr "„%1“ hat schon jemand anderes."
+
+#: pages/UsernamePage.qml:83
+#, kde-format
+msgid "“%1” is not possible."
+msgstr "„%1“ ist nicht möglich."
+
+#: pages/UsernamePage.qml:84
+#, kde-format
+msgid "“%1” is only for sale, on fragment.com."
+msgstr "„%1“ gibt es nur zu kaufen, auf fragment.com."
+
+#: pages/UsernamePage.qml:85
+#, kde-format
+msgid "Checking…"
+msgstr "Wird geprüft …"
+
+#: pages/UsernamePage.qml:97
+#, kde-format
+msgctxt "@action:button"
+msgid "Remove username"
+msgstr "Benutzernamen entfernen"
+
+#: pages/UsernamePage.qml:103
+#, kde-format
+msgctxt "@title:dialog"
+msgid "Remove the username?"
+msgstr "Benutzernamen entfernen?"
+
+#: pages/UsernamePage.qml:104
+#, kde-format
+msgid "Links to your account stop working, and somebody else can take the name."
+msgstr "Links zu deinem Konto gehen nicht mehr, und jemand anderes kann den Namen nehmen."
+
+#: pages/UsernamePage.qml:105
+#, kde-format
+msgctxt "@action:button"
+msgid "Remove"
+msgstr "Entfernen"
+
 #: pages/WelcomePage.qml:13
 #, kde-format
 msgctxt "@title"
@@ -2352,16 +3484,21 @@ msgstr "Deine Telegram-Chats, gemacht für Linux-Telefone."
 
 #: pages/WelcomePage.qml:53
 #, kde-format
+msgid "Your Telegram account was deleted."
+msgstr "Dein Telegram-Konto wurde gelöscht."
+
+#: pages/WelcomePage.qml:54
+#, kde-format
 msgid "This device was logged out from another one, or Telegram ended the session. Your chats are still on Telegram's servers; log in to see them again."
 msgstr "Dieses Gerät wurde von einem anderen aus abgemeldet, oder Telegram hat die Sitzung beendet. Deine Chats liegen weiterhin auf den Servern von Telegram; melde dich an, um sie wieder zu sehen."
 
-#: pages/WelcomePage.qml:64
+#: pages/WelcomePage.qml:65
 #, kde-format
 msgctxt "@action:button"
 msgid "Log in with a phone number"
 msgstr "Mit Telefonnummer anmelden"
 
-#: pages/WelcomePage.qml:88
+#: pages/WelcomePage.qml:89
 #, kde-format
 msgid "Teleling is an unofficial app. It uses the Telegram API and is not affiliated with Telegram."
 msgstr "Teleling ist eine inoffizielle App. Sie nutzt die Telegram-API und steht in keiner Verbindung zu Telegram."
@@ -2527,360 +3664,420 @@ msgctxt "author of the last message in the chat list is the user"
 msgid "You"
 msgstr "Du"
 
-#: ../src/models/TelelingApi.cpp:100
+#: ../src/models/TelelingApi.cpp:101
 #, kde-format
 msgid "Your messages do not open with their key. The key may be wrong, or the data damaged."
 msgstr "Deine Nachrichten lassen sich mit ihrem Schlüssel nicht öffnen. Der Schlüssel ist vielleicht falsch, oder die Daten sind beschädigt."
 
-#: ../src/models/TelelingApi.cpp:102
+#: ../src/models/TelelingApi.cpp:103
 #, kde-format
 msgid "The data of your messages is damaged."
 msgstr "Die Daten deiner Nachrichten sind beschädigt."
 
-#: ../src/models/TelelingApi.cpp:104
+#: ../src/models/TelelingApi.cpp:105
 #, kde-format
 msgid "The storage of this device is full. Free some space and try again."
 msgstr "Der Speicher dieses Geräts ist voll. Schaffe etwas Platz und versuche es erneut."
 
-#: ../src/models/TelelingApi.cpp:106
+#: ../src/models/TelelingApi.cpp:107
 #, kde-format
 msgid "The folder with your messages cannot be read or written."
 msgstr "Der Ordner mit deinen Nachrichten lässt sich nicht lesen oder beschreiben."
 
-#: ../src/models/TelelingApi.cpp:108
+#: ../src/models/TelelingApi.cpp:109
 #, kde-format
 msgid "This build of Teleling has no key for the Telegram API and cannot connect. Your messages are untouched."
 msgstr "Diese Ausgabe von Teleling hat keinen Schlüssel für die Telegram-API und kann sich nicht verbinden. Deine Nachrichten sind unberührt."
 
-#: ../src/models/TelelingApi.cpp:110
+#: ../src/models/TelelingApi.cpp:111
 #, kde-format
 msgid "The Telegram library (TDLib) is missing or cannot be loaded. Your messages are untouched."
 msgstr "Die Telegram-Bibliothek (TDLib) fehlt oder lässt sich nicht laden. Deine Nachrichten sind unberührt."
 
-#: ../src/models/TelelingApi.cpp:112
+#: ../src/models/TelelingApi.cpp:113
 #, kde-format
 msgid "Teleling is still shutting down. Try again in a moment."
 msgstr "Teleling beendet sich noch. Versuche es gleich noch einmal."
 
-#: ../src/models/TelelingApi.cpp:115
+#: ../src/models/TelelingApi.cpp:116
 #, kde-format
 msgid "Teleling could not open your messages."
 msgstr "Teleling konnte deine Nachrichten nicht öffnen."
 
-#: ../src/models/TelelingApi.cpp:215
+#: ../src/models/TelelingApi.cpp:216
 #, kde-format
 msgctxt "@info command failed"
 msgid "Teleling cannot open its messages right now"
 msgstr "Teleling kann seine Nachrichten gerade nicht öffnen"
 
-#: ../src/models/TelelingApi.cpp:217
+#: ../src/models/TelelingApi.cpp:218
 #, kde-format
 msgctxt "@info command failed"
 msgid "no answer in time"
 msgstr "keine Antwort in der vorgesehenen Zeit"
 
-#: ../src/models/TelelingApi.cpp:219
+#: ../src/models/TelelingApi.cpp:220
 #, kde-format
 msgctxt "@info command failed"
 msgid "no connection"
 msgstr "keine Verbindung"
 
-#: ../src/models/TelelingApi.cpp:221
+#: ../src/models/TelelingApi.cpp:222
 #, kde-format
 msgctxt "@info command failed"
 msgid "you are not logged in"
 msgstr "du bist nicht angemeldet"
 
-#: ../src/models/TelelingApi.cpp:224
+#: ../src/models/TelelingApi.cpp:225
 #, kde-format
 msgctxt "@info command failed, %1 a duration"
 msgid "too many attempts, please wait %1"
 msgstr "zu viele Versuche, bitte %1 warten"
 
-#: ../src/models/TelelingApi.cpp:225
+#: ../src/models/TelelingApi.cpp:226
 #, kde-format
 msgctxt "@info command failed"
 msgid "too many attempts, please wait a while"
 msgstr "zu viele Versuche, bitte warte eine Weile"
 
-#: ../src/models/TelelingApi.cpp:227
+#: ../src/models/TelelingApi.cpp:228
 #, kde-format
 msgctxt "@info command failed"
 msgid "you are not allowed to do this"
 msgstr "das darfst du nicht"
 
-#: ../src/models/TelelingApi.cpp:229
+#: ../src/models/TelelingApi.cpp:230
 #, kde-format
 msgctxt "@info command failed"
 msgid "not found"
 msgstr "nicht gefunden"
 
-#: ../src/models/TelelingApi.cpp:231
+#: ../src/models/TelelingApi.cpp:232
 #, kde-format
 msgctxt "@info command failed"
 msgid "the text is too long"
 msgstr "der Text ist zu lang"
 
-#: ../src/models/TelelingApi.cpp:233
+#: ../src/models/TelelingApi.cpp:234
 #, kde-format
 msgctxt "@info command failed"
 msgid "too far back"
 msgstr "liegt zu weit zurück"
 
-#: ../src/models/TelelingApi.cpp:235
+#: ../src/models/TelelingApi.cpp:236
 #, kde-format
 msgctxt "@info command failed"
 msgid "the phone number is not valid"
 msgstr "die Telefonnummer ist ungültig"
 
-#: ../src/models/TelelingApi.cpp:237
+#: ../src/models/TelelingApi.cpp:238
 #, kde-format
 msgctxt "@info command failed"
 msgid "Telegram has blocked this phone number"
 msgstr "Telegram hat diese Telefonnummer gesperrt"
 
-#: ../src/models/TelelingApi.cpp:239
+#: ../src/models/TelelingApi.cpp:240
 #, kde-format
 msgctxt "@info command failed"
 msgid "the code is wrong"
 msgstr "der Code ist falsch"
 
-#: ../src/models/TelelingApi.cpp:241
+#: ../src/models/TelelingApi.cpp:242
 #, kde-format
 msgctxt "@info command failed"
 msgid "the code expired, please ask for a new one"
 msgstr "der Code ist abgelaufen, bitte fordere einen neuen an"
 
-#: ../src/models/TelelingApi.cpp:243
+#: ../src/models/TelelingApi.cpp:244
 #, kde-format
 msgctxt "@info command failed"
 msgid "the password is wrong"
 msgstr "das Passwort ist falsch"
 
-#: ../src/models/TelelingApi.cpp:245
+#: ../src/models/TelelingApi.cpp:246
 #, kde-format
 msgctxt "@info command failed"
 msgid "the e-mail address is not valid"
 msgstr "die E-Mail-Adresse ist ungültig"
 
-#: ../src/models/TelelingApi.cpp:247
+#: ../src/models/TelelingApi.cpp:248
+#, kde-format
+msgctxt "@info command failed"
+msgid "this name is not possible"
+msgstr "dieser Name ist nicht möglich"
+
+#: ../src/models/TelelingApi.cpp:250
+#, kde-format
+msgctxt "@info command failed"
+msgid "this username is not possible"
+msgstr "dieser Benutzername ist nicht möglich"
+
+#: ../src/models/TelelingApi.cpp:252
+#, kde-format
+msgctxt "@info command failed"
+msgid "somebody else has this username"
+msgstr "diesen Benutzernamen hat schon jemand anderes"
+
+#: ../src/models/TelelingApi.cpp:254
+#, kde-format
+msgctxt "@info command failed"
+msgid "this number already has a Telegram account"
+msgstr "zu dieser Nummer gibt es schon ein Telegram-Konto"
+
+#: ../src/models/TelelingApi.cpp:256
+#, kde-format
+msgctxt "@info command failed"
+msgid "this is not a valid login code"
+msgstr "das ist kein gültiger Anmeldecode"
+
+#: ../src/models/TelelingApi.cpp:258
+#, kde-format
+msgctxt "@info command failed"
+msgid "the code is too old, the other device shows a new one"
+msgstr "der Code ist zu alt, das andere Gerät zeigt einen neuen"
+
+#: ../src/models/TelelingApi.cpp:260
+#, kde-format
+msgctxt "@info command failed"
+msgid "the code was already used"
+msgstr "der Code wurde schon verwendet"
+
+#: ../src/models/TelelingApi.cpp:262
+#, kde-format
+msgctxt "@info command failed"
+msgid "your password is needed"
+msgstr "dein Passwort wird gebraucht"
+
+#: ../src/models/TelelingApi.cpp:264
+#, kde-format
+msgctxt "@info command failed"
+msgid "Telegram allows this only some time after logging in on this device, please try again later"
+msgstr "Telegram erlaubt das erst einige Zeit nach der Anmeldung auf diesem Gerät, bitte versuche es später noch einmal"
+
+#: ../src/models/TelelingApi.cpp:266
 #, kde-format
 msgctxt "@info command failed"
 msgid "not supported yet"
 msgstr "wird noch nicht unterstützt"
 
-#: ../src/models/TelelingApi.cpp:249
+#: ../src/models/TelelingApi.cpp:268
 #, kde-format
 msgctxt "@info command failed"
 msgid "not available in this version"
 msgstr "in dieser Version nicht verfügbar"
 
-#: ../src/models/TelelingApi.cpp:258
+#: ../src/models/TelelingApi.cpp:277
 #, kde-format
 msgctxt "@info failed action"
 msgid "Sending failed"
 msgstr "Senden fehlgeschlagen"
 
-#: ../src/models/TelelingApi.cpp:260
+#: ../src/models/TelelingApi.cpp:279
 #, kde-format
 msgctxt "@info failed action"
 msgid "Forwarding failed"
 msgstr "Weiterleiten fehlgeschlagen"
 
-#: ../src/models/TelelingApi.cpp:262
+#: ../src/models/TelelingApi.cpp:281
 #, kde-format
 msgctxt "@info failed action"
 msgid "Reaction failed"
 msgstr "Reaktion fehlgeschlagen"
 
-#: ../src/models/TelelingApi.cpp:264
+#: ../src/models/TelelingApi.cpp:283
 #, kde-format
 msgctxt "@info failed action"
 msgid "Editing failed"
 msgstr "Bearbeiten fehlgeschlagen"
 
-#: ../src/models/TelelingApi.cpp:266
+#: ../src/models/TelelingApi.cpp:285
 #, kde-format
 msgctxt "@info failed action"
 msgid "Deleting failed"
 msgstr "Löschen fehlgeschlagen"
 
-#: ../src/models/TelelingApi.cpp:268
+#: ../src/models/TelelingApi.cpp:287
 #, kde-format
 msgctxt "@info failed action"
 msgid "Download failed"
 msgstr "Download fehlgeschlagen"
 
-#: ../src/models/TelelingApi.cpp:270
+#: ../src/models/TelelingApi.cpp:289
 #, kde-format
 msgctxt "@info failed action"
 msgid "Voting failed"
 msgstr "Abstimmen fehlgeschlagen"
 
-#: ../src/models/TelelingApi.cpp:272
+#: ../src/models/TelelingApi.cpp:291
 #, kde-format
 msgctxt "@info failed action"
 msgid "Joining failed"
 msgstr "Beitreten fehlgeschlagen"
 
-#: ../src/models/TelelingApi.cpp:274
+#: ../src/models/TelelingApi.cpp:293
 #, kde-format
 msgctxt "@info failed action"
 msgid "Changing the chat failed"
 msgstr "Ändern des Chats fehlgeschlagen"
 
-#: ../src/models/TelelingApi.cpp:276
+#: ../src/models/TelelingApi.cpp:295
 #, kde-format
 msgctxt "@info failed action"
 msgid "Saving the profile failed"
 msgstr "Speichern des Profils fehlgeschlagen"
 
-#: ../src/models/TelelingApi.cpp:278
+#: ../src/models/TelelingApi.cpp:297
 #, kde-format
 msgctxt "@info failed action"
 msgid "Search failed"
 msgstr "Suche fehlgeschlagen"
 
-#: ../src/models/TelelingApi.cpp:280
+#: ../src/models/TelelingApi.cpp:299
 #, kde-format
 msgctxt "@info failed action"
 msgid "Opening the link failed"
 msgstr "Öffnen des Links fehlgeschlagen"
 
-#: ../src/models/TelelingApi.cpp:282
+#: ../src/models/TelelingApi.cpp:301
 #, kde-format
 msgctxt "@info failed action"
 msgid "Loading older messages failed"
 msgstr "Laden älterer Nachrichten fehlgeschlagen"
 
-#: ../src/models/TelelingApi.cpp:284
+#: ../src/models/TelelingApi.cpp:303
 #, kde-format
 msgctxt "@info failed action"
 msgid "Logging out failed"
 msgstr "Abmelden fehlgeschlagen"
 
-#: ../src/models/TelelingApi.cpp:286
+#: ../src/models/TelelingApi.cpp:305
+#, kde-format
+msgctxt "@info failed action"
+msgid "Blocking failed"
+msgstr "Blockieren fehlgeschlagen"
+
+#: ../src/models/TelelingApi.cpp:307
 #, kde-format
 msgctxt "@info failed action"
 msgid "Login failed"
 msgstr "Anmeldung fehlgeschlagen"
 
-#: ../src/models/TelelingApi.cpp:288
+#: ../src/models/TelelingApi.cpp:309
 #, kde-format
 msgctxt "@info failed action"
 msgid "Action failed"
 msgstr "Aktion fehlgeschlagen"
 
-#: ../src/models/TelelingApi.cpp:292
+#: ../src/models/TelelingApi.cpp:313
 #, kde-format
 msgctxt "@info failed action: reason"
 msgid "%1: %2"
 msgstr "%1: %2"
 
-#: ../src/models/TelelingApi.cpp:827
+#: ../src/models/TelelingApi.cpp:937
 #, kde-format
 msgctxt "the user themself"
 msgid "You"
 msgstr "Du"
 
-#: ../src/models/TelelingApi.cpp:920 ../src/models/TelelingApi.cpp:941
+#: ../src/models/TelelingApi.cpp:1054 ../src/models/TelelingApi.cpp:1075
 #, kde-format
 msgid "Yesterday"
 msgstr "Gestern"
 
-#: ../src/models/TelelingApi.cpp:939
+#: ../src/models/TelelingApi.cpp:1073
 #, kde-format
 msgid "Today"
 msgstr "Heute"
 
-#: ../src/models/TelelingApi.cpp:964
+#: ../src/models/TelelingApi.cpp:1098
 #, kde-format
 msgid "Muted"
 msgstr "Stumm"
 
-#: ../src/models/TelelingApi.cpp:967
+#: ../src/models/TelelingApi.cpp:1101
 #, kde-format
 msgctxt "@info muted until <time>"
 msgid "Muted until %1"
 msgstr "Stumm bis %1"
 
-#: ../src/models/TelelingApi.cpp:973 ../src/platform/MessageText.cpp:20
+#: ../src/models/TelelingApi.cpp:1107 ../src/platform/MessageText.cpp:20
 #, kde-format
 msgid "%1 second"
 msgid_plural "%1 seconds"
 msgstr[0] "%1 Sekunde"
 msgstr[1] "%1 Sekunden"
 
-#: ../src/models/TelelingApi.cpp:975 ../src/platform/MessageText.cpp:22
+#: ../src/models/TelelingApi.cpp:1109 ../src/platform/MessageText.cpp:22
 #, kde-format
 msgid "%1 minute"
 msgid_plural "%1 minutes"
 msgstr[0] "%1 Minute"
 msgstr[1] "%1 Minuten"
 
-#: ../src/models/TelelingApi.cpp:977 ../src/platform/MessageText.cpp:24
+#: ../src/models/TelelingApi.cpp:1111 ../src/platform/MessageText.cpp:24
 #, kde-format
 msgid "%1 hour"
 msgid_plural "%1 hours"
 msgstr[0] "%1 Stunde"
 msgstr[1] "%1 Stunden"
 
-#: ../src/models/TelelingApi.cpp:978 ../src/platform/MessageText.cpp:25
+#: ../src/models/TelelingApi.cpp:1112 ../src/platform/MessageText.cpp:25
 #, kde-format
 msgid "%1 day"
 msgid_plural "%1 days"
 msgstr[0] "%1 Tag"
 msgstr[1] "%1 Tage"
 
-#: ../src/models/TelelingApi.cpp:987
+#: ../src/models/TelelingApi.cpp:1121
 #, kde-format
 msgctxt "person"
 msgid "last seen recently"
 msgstr "zuletzt kürzlich online"
 
-#: ../src/models/TelelingApi.cpp:989
+#: ../src/models/TelelingApi.cpp:1123
 #, kde-format
 msgctxt "person"
 msgid "last seen within a week"
 msgstr "zuletzt vor weniger als einer Woche online"
 
-#: ../src/models/TelelingApi.cpp:991
+#: ../src/models/TelelingApi.cpp:1125
 #, kde-format
 msgctxt "person"
 msgid "last seen within a month"
 msgstr "zuletzt vor weniger als einem Monat online"
 
-#: ../src/models/TelelingApi.cpp:997
+#: ../src/models/TelelingApi.cpp:1131
 #, kde-format
 msgctxt "person"
 msgid "last seen just now"
 msgstr "zuletzt gerade eben online"
 
-#: ../src/models/TelelingApi.cpp:999
+#: ../src/models/TelelingApi.cpp:1133
 #, kde-format
 msgctxt "person, %1 time"
 msgid "last seen at %1"
 msgstr "zuletzt um %1 online"
 
-#: ../src/models/TelelingApi.cpp:1001
+#: ../src/models/TelelingApi.cpp:1135
 #, kde-format
 msgctxt "person, %1 time"
 msgid "last seen yesterday at %1"
 msgstr "zuletzt gestern um %1 online"
 
-#: ../src/models/TelelingApi.cpp:1002
+#: ../src/models/TelelingApi.cpp:1136
 #, kde-format
 msgctxt "person, %1 date"
 msgid "last seen on %1"
 msgstr "zuletzt am %1 online"
 
-#: ../src/models/TelelingApi.cpp:1011
+#: ../src/models/TelelingApi.cpp:1145
 #, kde-format
 msgctxt "thousands, as in 12K"
 msgid "%1K"
 msgstr "%1 Tsd."
 
-#: ../src/models/TelelingApi.cpp:1012
+#: ../src/models/TelelingApi.cpp:1146
 #, kde-format
 msgctxt "millions, as in 1.2M"
 msgid "%1M"
@@ -3312,48 +4509,48 @@ msgctxt "sender: message in a group notification"
 msgid "%1: %2"
 msgstr "%1: %2"
 
-#: ../src/platform/Notifier.cpp:214
+#: ../src/platform/Notifier.cpp:213
 #, kde-format
 msgctxt "@title notification"
 msgid "Reply not sent"
 msgstr "Antwort nicht gesendet"
 
-#: ../src/platform/Notifier.cpp:214
+#: ../src/platform/Notifier.cpp:213
 #, kde-format
 msgid "Open the chat to try again."
 msgstr "Öffne den Chat, um es erneut zu versuchen."
 
-#: ../src/platform/Notifier.cpp:279 ../src/platform/Notifier.cpp:396
+#: ../src/platform/Notifier.cpp:278 ../src/platform/Notifier.cpp:399
 #, kde-format
 msgctxt "@action open the chat"
 msgid "Open"
 msgstr "Öffnen"
 
-#: ../src/platform/Notifier.cpp:287
+#: ../src/platform/Notifier.cpp:286
 #, kde-format
 msgctxt "@action mark the chat as read"
 msgid "Mark as Read"
 msgstr "Als gelesen markieren"
 
-#: ../src/platform/Notifier.cpp:292 ../src/platform/Notifier.cpp:305
+#: ../src/platform/Notifier.cpp:291 ../src/platform/Notifier.cpp:304
 #, kde-format
 msgctxt "@action reply to a message"
 msgid "Reply"
 msgstr "Antworten"
 
-#: ../src/platform/Notifier.cpp:293
+#: ../src/platform/Notifier.cpp:292
 #, kde-format
 msgctxt "@info:placeholder"
 msgid "Write a reply…"
 msgstr "Antwort schreiben…"
 
-#: ../src/platform/Notifier.cpp:347 ../src/platform/Notifier.cpp:393
+#: ../src/platform/Notifier.cpp:346 ../src/platform/Notifier.cpp:396
 #, kde-format
 msgctxt "on the lock screen: Teleling has a problem"
 msgid "Needs attention"
 msgstr "Braucht Aufmerksamkeit"
 
-#: ../src/platform/Notifier.cpp:348
+#: ../src/platform/Notifier.cpp:347
 #, kde-format
 msgctxt "@action open the app"
 msgid "Open"

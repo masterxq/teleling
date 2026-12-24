@@ -266,6 +266,11 @@ Kirigami.Page {
         anchors.fill: parent
         spacing: 0
 
+        NewSessionBanner {
+            Layout.fillWidth: true
+            visible: wanted && !page.rail
+        }
+
         // Connection: while connecting or fetching, and when offline although it should not be (in "save battery"
         // mode being offline between checks is normal; the settings show when the next check is).
         Rectangle {

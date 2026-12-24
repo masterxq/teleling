@@ -220,6 +220,54 @@ FormCard.FormCardPage {
     }
     FormCard.FormCard {
         FormCard.FormButtonDelegate {
+            objectName: "devicesRow"
+            icon.name: "computer"
+            text: i18nc("@title", "Devices")
+            description: i18n("Logged in to your account; link another one")
+            onClicked: applicationWindow().openLayer("pages/DevicesPage.qml")
+        }
+        FormCard.FormDelegateSeparator {}
+        FormCard.FormButtonDelegate {
+            objectName: "passwordRow"
+            icon.name: "lock"
+            text: i18nc("@title", "Password and e-mail")
+            description: i18n("Two-step verification, recovery address")
+            onClicked: applicationWindow().openLayer("pages/PasswordPage.qml")
+        }
+        FormCard.FormDelegateSeparator {}
+        FormCard.FormButtonDelegate {
+            objectName: "privacyRow"
+            icon.name: "view-private"
+            text: i18nc("@title", "Privacy")
+            description: i18n("Who can see and do what, blocked people")
+            onClicked: applicationWindow().openLayer("pages/PrivacyPage.qml")
+        }
+        FormCard.FormDelegateSeparator {}
+        FormCard.FormButtonDelegate {
+            objectName: "usernameRow"
+            icon.name: "user"
+            text: i18nc("@label", "Username")
+            description: Teleling.profile.username ? "@" + Teleling.profile.username : i18n("Not set")
+            onClicked: applicationWindow().openLayer("pages/UsernamePage.qml")
+        }
+        FormCard.FormDelegateSeparator {}
+        FormCard.FormButtonDelegate {
+            objectName: "phoneRow"
+            icon.name: "phone"
+            text: i18nc("@title", "Change number")
+            description: Teleling.formatPhone(Teleling.phoneNumber)
+            onClicked: applicationWindow().openLayer("pages/PhoneChangePage.qml")
+        }
+        FormCard.FormDelegateSeparator {}
+        FormCard.FormButtonDelegate {
+            objectName: "deleteRow"
+            icon.name: "edit-delete"
+            text: i18nc("@title", "Delete account")
+            description: i18n("Now, or when you do not use it any more")
+            onClicked: applicationWindow().openLayer("pages/DeleteAccountPage.qml")
+        }
+        FormCard.FormDelegateSeparator {}
+        FormCard.FormButtonDelegate {
             icon.name: "system-log-out"
             icon.color: Kirigami.Theme.negativeTextColor
             text: i18nc("@action", "Log out")

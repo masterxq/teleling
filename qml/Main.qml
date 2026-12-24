@@ -408,6 +408,11 @@ Kirigami.ApplicationWindow {
             showPassiveNotification(i18n("Log in to Teleling first, then open the link again."), "long");
             return;
         }
+        // Whoever sends a login link would get into this account.
+        if (Teleling.isLoginLink(link)) {
+            loginLinkDialog.open();
+            return;
+        }
         linkCommand.link = link;
         linkCommand.run(Teleling.resolveLink(link));
     }
@@ -423,6 +428,8 @@ Kirigami.ApplicationWindow {
             } else if (data.type === "join") {
                 joinDialog.invitation = Object.assign({ link: link }, data);
                 joinDialog.open();
+            } else if (data.type === "login") {
+                loginLinkDialog.open();
             } else if (/^https?:/.test(data.url || link)) {
                 Teleling.openExternally(data.url || link);
             } else {
@@ -456,6 +463,93 @@ Kirigami.ApplicationWindow {
         id: joinCommand
         property string thread
         onSucceeded: data => root.openThread(data.thread || thread)
+    }
+
+    Kirigami.PromptDialog {
+        id: loginLinkDialog
+        objectName: "loginLinkDialog"
+        title: i18nc("@title:dialog", "This link logs somebody in")
+        subtitle: i18n("Whoever gave you this link would get full access to your account. Teleling does not open it. To log in a device of your own, scan the code it shows under Settings, Devices.")
+        standardButtons: Kirigami.Dialog.Close
+    }
+
+    // ---- notices of Telegram, one after the other: changed terms of service, then messages about the account.
+    readonly property bool wantsTerms: Teleling.registered && visible && !!Teleling.terms.id
+    onWantsTermsChanged: wantsTerms ? termsDialog.open() : termsDialog.close()
+    Kirigami.PromptDialog {
+        id: termsDialog
+        objectName: "termsDialog"
+        readonly property int minAge: Teleling.terms.min_age || 0
+        title: i18nc("@title:dialog", "New terms of service")
+        onClosed: if (root.wantsTerms && !termsCommand.busy) Teleling.dismissTerms()
+        ColumnLayout {
+            spacing: Kirigami.Units.largeSpacing
+            QQC2.Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                textFormat: Text.StyledText
+                text: Style.richText(Teleling.terms.body || "", [], Teleling.terms.styles || [], true)
+                onLinkActivated: link => Teleling.openExternally(link)
+            }
+            TouchCheckBox {
+                id: termsAge
+                objectName: "termsAge"
+                visible: termsDialog.minAge > 0
+                text: i18ncp("@option:check", "I am at least %1 year old", "I am at least %1 years old", termsDialog.minAge)
+            }
+            // Refusing means deleting the account; that is asked for on its own page.
+            SideButton {
+                objectName: "termsRefuse"
+                text: i18nc("@action:button", "I do not agree…")
+                onClicked: {
+                    termsDialog.close();
+                    root.openLayer("pages/DeleteAccountPage.qml", { refusedTerms: true });
+                }
+            }
+        }
+        standardButtons: Kirigami.Dialog.NoButton
+        customFooterActions: [
+            Kirigami.Action {
+                text: i18nc("@action:button", "Later")
+                onTriggered: termsDialog.close()
+            },
+            Kirigami.Action {
+                enabled: (termsDialog.minAge <= 0 || termsAge.checked) && !termsCommand.busy
+                icon.name: "dialog-ok"
+                text: i18nc("@action:button", "Agree")
+                onTriggered: {
+                    termsCommand.run(Teleling.account("terms_accept", { id: Teleling.terms.id }));
+                    termsDialog.close();
+                }
+            }
+        ]
+    }
+    PendingCommand {
+        id: termsCommand
+        onSucceeded: Teleling.dismissTerms()
+        onFailed: Teleling.dismissTerms()
+    }
+
+    readonly property bool wantsNotice: visible && !wantsTerms && !!Teleling.serviceNotice.body
+    onWantsNoticeChanged: if (wantsNotice) noticeDialog.open()
+    Kirigami.PromptDialog {
+        id: noticeDialog
+        objectName: "noticeDialog"
+        title: i18nc("@title:dialog", "Message from Telegram")
+        onClosed: {
+            if (root.wantsTerms)
+                return;
+            Teleling.dismissServiceNotice();
+            if (root.wantsNotice)
+                Qt.callLater(open);
+        }
+        QQC2.Label {
+            wrapMode: Text.Wrap
+            textFormat: Text.StyledText
+            text: Style.richText(Teleling.serviceNotice.body || "", [], Teleling.serviceNotice.styles || [], true)
+            onLinkActivated: link => Teleling.openLink(link)
+        }
+        standardButtons: Kirigami.Dialog.Close
     }
 
     // The chat with a person, also when there is none yet.
@@ -537,6 +631,8 @@ Kirigami.ApplicationWindow {
             chatPage.clearSelection();
         }
         joinDialog.close();
+        loginLinkDialog.close();
+        noticeDialog.close();
         confirmation.close();
         // Hints of an earlier state would show in the next ones.
         for (let i = 0; i < 10; ++i)
@@ -619,6 +715,17 @@ Kirigami.ApplicationWindow {
             return true;
         case "settings":
             openLayer("pages/SettingsPage.qml");
+            return true;
+        case "page":
+            // arg: a page about the account; "PasswordForm-set" opens it in that mode
+            return openLayer("pages/" + arg.replace(/-.*/, "") + "Page.qml", arg.includes("-") ? { mode: arg.replace(/.*-/, "") } : {}) !== null;
+        case "privacy":
+            return openLayer("pages/PrivacyRulePage.qml", { title: i18nc("privacy: who sees it", "Last seen and online"), rule: { key: arg || "last_seen", value: "contacts", allow: [], deny: [] } }) !== null;
+        case "loginlink":
+            loginLinkDialog.open();
+            return true;
+        case "notice":
+            // new_session, terms or service_notice arrived just before
             return true;
         case "newchat":
             // arg: text for the search field, or "end" to scroll to the end of the list

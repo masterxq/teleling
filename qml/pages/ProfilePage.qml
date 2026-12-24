@@ -94,19 +94,27 @@ FormCard.FormCardPage {
         title: i18nc("@title:group", "Account")
     }
     FormCard.FormCard {
-        FormCard.FormTextDelegate {
+        FormCard.FormButtonDelegate {
+            objectName: "phoneRow"
             icon.name: "phone"
             text: i18nc("@label", "Phone number")
             description: Teleling.formatPhone(page.profile.number || Teleling.phoneNumber)
+            onClicked: applicationWindow().openLayer("pages/PhoneChangePage.qml")
         }
         FormCard.FormDelegateSeparator {}
-        FormCard.FormTextDelegate {
+        FormCard.FormButtonDelegate {
+            objectName: "usernameRow"
             icon.name: "user"
             text: i18nc("@label", "Username")
             description: page.profile.username ? "@" + page.profile.username : i18n("Not set")
+            onClicked: applicationWindow().openLayer("pages/UsernamePage.qml")
         }
-    }
-    FormCard.FormSectionText {
-        text: i18n("Name, picture and bio are visible to others as set in the privacy settings of your Telegram account.")
+        FormCard.FormDelegateSeparator {}
+        FormCard.FormButtonDelegate {
+            icon.name: "view-private"
+            text: i18nc("@title", "Privacy")
+            description: i18n("Who sees your number, picture and bio")
+            onClicked: applicationWindow().openLayer("pages/PrivacyPage.qml")
+        }
     }
 }

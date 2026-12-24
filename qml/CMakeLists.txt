@@ -15,25 +15,37 @@ qt_add_qml_module(teleling_qml
     VERSION 1.0
     QML_FILES
         Main.qml
+        components/AccountPage.qml
         components/ActionSheet.qml
         components/AudioAttachment.qml
         components/AvatarPicker.qml
         components/BusyBar.qml
+        components/CodeEntry.qml
         components/Composer.qml
-        components/ContactsPlaceholder.qml
+        components/ConfirmDialog.qml
         components/ContactDelegate.qml
+        components/ContactsPlaceholder.qml
+        components/DaysComboBox.qml
+        components/DeleteAccountDialog.qml
         components/EmojiPicker.qml
         components/FloatingActionButton.qml
+        components/FormPage.qml
         components/LazyPopup.qml
+        components/MainButton.qml
         components/MediaAttachment.qml
         components/MessageDelegate.qml
         components/MessageFocus.qml
         components/MuteSheet.qml
+        components/NewPasswordFields.qml
+        components/NewSessionBanner.qml
         components/PendingCommand.qml
+        components/PhoneNumberField.qml
         components/PollView.qml
         components/ReactionPicker.qml
+        components/SecretField.qml
         components/SettingComboBox.qml
         components/SettingSwitch.qml
+        components/SideButton.qml
         components/StatusTicks.qml
         components/StayAtTop.qml
         components/Style.qml
@@ -41,23 +53,36 @@ qt_add_qml_module(teleling_qml
         components/SystemBack.qml
         components/ThreadAvatar.qml
         components/ThreadDelegate.qml
+        components/TouchCheckBox.qml
+        components/TouchField.qml
         components/TypingDots.qml
         components/UnreadBadge.qml
         components/VerifiedBadge.qml
         components/VoiceRecordButton.qml
         components/Watermark.qml
         js/Emoji.js
+        pages/BlockedPage.qml
         pages/ChatDetailsPage.qml
         pages/ChatListPage.qml
         pages/ChatPage.qml
+        pages/DeleteAccountPage.qml
+        pages/DevicesPage.qml
         pages/ForwardPage.qml
         pages/GroupMembersPage.qml
         pages/ImageViewerPage.qml
-        pages/NewChatPage.qml
-        pages/ProfilePage.qml
+        pages/LinkDevicePage.qml
         pages/LoginPage.qml
+        pages/NewChatPage.qml
+        pages/PasswordFormPage.qml
+        pages/PasswordPage.qml
+        pages/PeoplePickerPage.qml
+        pages/PhoneChangePage.qml
+        pages/PrivacyPage.qml
+        pages/PrivacyRulePage.qml
+        pages/ProfilePage.qml
         pages/SettingsPage.qml
         pages/StartPage.qml
+        pages/UsernamePage.qml
         pages/WelcomePage.qml
     RESOURCES
         ${CMAKE_SOURCE_DIR}/data/icons/org.teleling.Teleling.svg
