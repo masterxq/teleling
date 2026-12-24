@@ -98,6 +98,12 @@ target_compile_definitions(tst_isolation PRIVATE
 add_test(NAME ui-isolation COMMAND ${TELELING_ON_TEST_BUS} $<TARGET_FILE:tst_isolation>)
 set_tests_properties(ui-isolation PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_MOBILE=1" TIMEOUT 600)
 
+# Cameras that do not answer: the window goes on, the camera is free afterwards. The camera portal is a stand-in.
+add_executable(tst_camera tst_camera.cpp)
+target_link_libraries(tst_camera PRIVATE teleling_models Qt6::Multimedia Qt6::Test Qt6::DBus)
+add_test(NAME ui-camera COMMAND ${TELELING_ON_TEST_BUS} $<TARGET_FILE:tst_camera>)
+set_tests_properties(ui-camera PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
+
 # The onboarding pages (welcome, login) without an account.
 add_test(NAME ui-smoke-onboarding COMMAND ${TELELING_ON_TEST_BUS} $<TARGET_FILE:teleling-ui-preview> --check --unregistered)
 set_tests_properties(ui-smoke-onboarding PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_MOBILE=1" TIMEOUT 600)

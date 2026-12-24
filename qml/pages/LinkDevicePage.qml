@@ -103,6 +103,7 @@ Kirigami.Page {
                         : page.problem ? page.problem
                         : camera.state === "starting" ? i18n("Starting the camera. If you are asked, allow Teleling to use it.")
                         : camera.state === "denied" ? i18n("Teleling may not use the camera. Allow it in the system settings to read the code.")
+                        : camera.state === "timeout" ? i18n("The camera does not respond. Close other apps that use it and try again.")
                         : camera.state === "unavailable" ? i18n("No camera can be used here. Log in on the other device with your phone number instead; the code arrives here as a message.")
                         : ""
                 }
@@ -110,7 +111,7 @@ Kirigami.Page {
                     objectName: "scanAgain"
                     Layout.alignment: Qt.AlignHCenter
                     implicitHeight: Style.touchTarget
-                    visible: !linkCommand.busy && (page.problem.length > 0 || camera.state === "denied" || camera.state === "unavailable")
+                    visible: !linkCommand.busy && (page.problem.length > 0 || camera.state === "denied" || camera.state === "timeout" || camera.state === "unavailable")
                     icon.name: "view-refresh"
                     text: page.problem ? i18nc("@action:button", "Scan again") : i18nc("@action:button", "Try Again")
                     onClicked: {

@@ -13,8 +13,12 @@ CodeCamera::CodeCamera(QObject *parent)
     , m_camera(new CameraCapture(this))
 {
     connect(m_camera, &CameraCapture::changed, this, &CodeCamera::onCameraChanged);
-    connect(m_camera, &CameraCapture::failed, this, [this](const QString &message) {
-        setState(message.startsWith(QLatin1String("camera access not granted")) ? QStringLiteral("denied") : QStringLiteral("unavailable"));
+    connect(m_camera, &CameraCapture::failed, this, [this](const QString &message, bool timedOut) {
+        if (!m_active)
+            return;
+        setState(timedOut ? QStringLiteral("timeout")
+                 : message.startsWith(QLatin1String("camera access not granted")) ? QStringLiteral("denied")
+                                                                                  : QStringLiteral("unavailable"));
     });
     m_camera->setFrameHandler([this](const uchar *i420, qsizetype length, int width, int height, int rotation) {
         deliver(i420, length, width, height, rotation);

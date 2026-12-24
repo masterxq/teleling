@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: teleling\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-24 02:16+0100\n"
+"POT-Creation-Date: 2026-12-24 03:48+0100\n"
 "PO-Revision-Date: 2026-11-26 12:00+0100\n"
 "Last-Translator: Teleling contributors\n"
 "Language-Team: German\n"
@@ -16,8 +16,8 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
 #: components/AccountPage.qml:99 components/LocationDialog.qml:32
-#: pages/BlockedPage.qml:91 pages/ChatPage.qml:690 pages/LinkDevicePage.qml:115
-#: pages/ScheduledPage.qml:71 pages/StartPage.qml:38
+#: pages/BlockedPage.qml:91 pages/ChatPage.qml:690 pages/LinkDevicePage.qml:116
+#: pages/ScheduledPage.qml:78 pages/StartPage.qml:38
 #: pages/StickerSetPage.qml:99
 #, kde-format
 msgctxt "@action:button"
@@ -531,96 +531,96 @@ msgctxt "image download"
 msgid "Failed, tap to retry"
 msgstr "Fehlgeschlagen, zum Wiederholen tippen"
 
-#: components/MediaAttachment.qml:107 components/MessageDelegate.qml:550
+#: components/MediaAttachment.qml:107 components/MessageDelegate.qml:579
 #, kde-format
 msgctxt "progress in percent"
 msgid "%1%"
 msgstr "%1 %"
 
-#: components/MessageDelegate.qml:328
+#: components/MessageDelegate.qml:335
 #, kde-format
 msgctxt "%1 person, group or channel"
 msgid "Forwarded from %1"
 msgstr "Weitergeleitet von %1"
 
-#: components/MessageDelegate.qml:365
+#: components/MessageDelegate.qml:372
 #, kde-format
 msgctxt "quote author"
 msgid "You"
 msgstr "Du"
 
-#: components/MessageDelegate.qml:365
+#: components/MessageDelegate.qml:372
 #, kde-format
 msgid "Reply"
 msgstr "Antwort"
 
-#: components/MessageDelegate.qml:374
+#: components/MessageDelegate.qml:381
 #, kde-format
 msgid "Message not loaded"
 msgstr "Nachricht nicht geladen"
 
-#: components/MessageDelegate.qml:464 components/StickerPicker.qml:236
+#: components/MessageDelegate.qml:493 components/StickerPicker.qml:236
 #, kde-format
 msgid "Sticker"
 msgstr "Sticker"
 
-#: components/MessageDelegate.qml:545
+#: components/MessageDelegate.qml:574
 #, kde-format
 msgid "File"
 msgstr "Datei"
 
-#: components/MessageDelegate.qml:578
+#: components/MessageDelegate.qml:607
 #, kde-format
 msgid "This message destroys itself after it was viewed."
 msgstr "Diese Nachricht löscht sich nach dem Ansehen selbst."
 
-#: components/MessageDelegate.qml:579
+#: components/MessageDelegate.qml:608
 #, kde-format
 msgid "This message destroys itself after it was viewed. Teleling cannot show it, please open it on another device."
 msgstr "Diese Nachricht löscht sich nach dem Ansehen selbst. Teleling kann sie nicht zeigen, bitte öffne sie auf einem anderen Gerät."
 
-#: components/MessageDelegate.qml:603
+#: components/MessageDelegate.qml:632
 #, kde-format
 msgid "Live location"
 msgstr "Live-Standort"
 
-#: components/MessageDelegate.qml:603
+#: components/MessageDelegate.qml:632
 #, kde-format
 msgid "Location"
 msgstr "Standort"
 
-#: components/MessageDelegate.qml:616
+#: components/MessageDelegate.qml:645
 #, kde-format
 msgctxt "shared contact without name"
 msgid "Contact"
 msgstr "Kontakt"
 
-#: components/MessageDelegate.qml:623 Main.qml:786
+#: components/MessageDelegate.qml:652 Main.qml:786
 #: pages/ChatDetailsPage.qml:174 pages/ChatPage.qml:155 pages/ChatPage.qml:1042
-#: pages/ScheduledPage.qml:142
+#: pages/ScheduledPage.qml:149
 #, kde-format
 msgid "Copied"
 msgstr "Kopiert"
 
-#: components/MessageDelegate.qml:742
+#: components/MessageDelegate.qml:771
 #, kde-format
 msgctxt "%1 the reason"
 msgid "Not sent: %1. Tap to try again."
 msgstr "Nicht gesendet: %1. Tippen, um es erneut zu versuchen."
 
-#: components/MessageDelegate.qml:743
+#: components/MessageDelegate.qml:772
 #, kde-format
 msgid "Not sent. Tap to try again."
 msgstr "Nicht gesendet. Tippen, um es erneut zu versuchen."
 
-#: components/MessageDelegate.qml:770
+#: components/MessageDelegate.qml:799
 #, kde-format
 msgid "%1 view"
 msgid_plural "%1 views"
 msgstr[0] "%1 Aufruf"
 msgstr[1] "%1 Aufrufe"
 
-#: components/MessageDelegate.qml:789
+#: components/MessageDelegate.qml:818
 #, kde-format
 msgctxt "message was edited"
 msgid "edited"
@@ -941,7 +941,7 @@ msgstr "Dieser Zeitpunkt ist vorbei."
 msgid "Will be sent when the person is online"
 msgstr "Wird gesendet, sobald die Person online ist"
 
-#: components/SendMenu.qml:35 pages/ScheduledPage.qml:156
+#: components/SendMenu.qml:35 pages/ScheduledPage.qml:163
 #, kde-format
 msgid "Will be sent: %1"
 msgstr "Wird gesendet: %1"
@@ -964,7 +964,7 @@ msgctxt "@action"
 msgid "Send later…"
 msgstr "Später senden…"
 
-#: components/SendMenu.qml:61 pages/ScheduledPage.qml:127
+#: components/SendMenu.qml:61 pages/ScheduledPage.qml:134
 #, kde-format
 msgctxt "@action"
 msgid "Send when online"
@@ -1266,7 +1266,7 @@ msgctxt "@action:button"
 msgid "Delete for me"
 msgstr "Für mich löschen"
 
-#: Main.qml:409 pages/ChatPage.qml:403 pages/ScheduledPage.qml:163
+#: Main.qml:409 pages/ChatPage.qml:403 pages/ScheduledPage.qml:170
 #, kde-format
 msgctxt "@action:button"
 msgid "Delete"
@@ -1925,7 +1925,7 @@ msgctxt "@action:button %1 the reason"
 msgid "Older messages could not be loaded (%1). Try again"
 msgstr "Ältere Nachrichten konnten nicht geladen werden (%1). Erneut versuchen"
 
-#: pages/ChatPage.qml:686 pages/ScheduledPage.qml:65
+#: pages/ChatPage.qml:686 pages/ScheduledPage.qml:72
 #, kde-format
 msgid "Messages could not be loaded"
 msgstr "Nachrichten konnten nicht geladen werden"
@@ -2017,13 +2017,13 @@ msgctxt "@action"
 msgid "Reply"
 msgstr "Antworten"
 
-#: pages/ChatPage.qml:1032 pages/ScheduledPage.qml:133
+#: pages/ChatPage.qml:1032 pages/ScheduledPage.qml:140
 #, kde-format
 msgctxt "@action"
 msgid "Edit"
 msgstr "Bearbeiten"
 
-#: pages/ChatPage.qml:1038 pages/ScheduledPage.qml:139
+#: pages/ChatPage.qml:1038 pages/ScheduledPage.qml:146
 #, kde-format
 msgctxt "@action"
 msgid "Copy text"
@@ -2069,7 +2069,7 @@ msgctxt "@action"
 msgid "Info"
 msgstr "Info"
 
-#: pages/ChatPage.qml:1083 pages/ScheduledPage.qml:148
+#: pages/ChatPage.qml:1083 pages/ScheduledPage.qml:155
 #, kde-format
 msgctxt "@action"
 msgid "Delete"
@@ -2153,7 +2153,7 @@ msgstr "Status:"
 msgid "Sending"
 msgstr "Wird gesendet"
 
-#: pages/ChatPage.qml:1177 pages/ScheduledPage.qml:113
+#: pages/ChatPage.qml:1177 pages/ScheduledPage.qml:120
 #, kde-format
 msgid "Sent"
 msgstr "Gesendet"
@@ -2451,43 +2451,48 @@ msgstr "Teleling darf die Kamera nicht verwenden. Erlaube es in den Systemeinste
 
 #: pages/LinkDevicePage.qml:106
 #, kde-format
+msgid "The camera does not respond. Close other apps that use it and try again."
+msgstr "Die Kamera antwortet nicht. Schließe andere Apps, die sie benutzen, und versuche es erneut."
+
+#: pages/LinkDevicePage.qml:107
+#, kde-format
 msgid "No camera can be used here. Log in on the other device with your phone number instead; the code arrives here as a message."
 msgstr "Hier lässt sich keine Kamera verwenden. Melde dich auf dem anderen Gerät stattdessen mit deiner Telefonnummer an; der Code kommt hier als Nachricht an."
 
-#: pages/LinkDevicePage.qml:115
+#: pages/LinkDevicePage.qml:116
 #, kde-format
 msgctxt "@action:button"
 msgid "Scan again"
 msgstr "Erneut scannen"
 
-#: pages/LinkDevicePage.qml:133
+#: pages/LinkDevicePage.qml:134
 #, kde-format
 msgctxt "@action:button"
 msgid "Other camera"
 msgstr "Andere Kamera"
 
-#: pages/LinkDevicePage.qml:144
+#: pages/LinkDevicePage.qml:145
 #, kde-format
 msgid "The device is logged in"
 msgstr "Das Gerät ist angemeldet"
 
-#: pages/LinkDevicePage.qml:153
+#: pages/LinkDevicePage.qml:154
 #, kde-format
 msgctxt "@title:dialog"
 msgid "Log in this device?"
 msgstr "Dieses Gerät anmelden?"
 
-#: pages/LinkDevicePage.qml:154
+#: pages/LinkDevicePage.qml:155
 #, kde-format
 msgid "The device that shows the code gets full access to your account. Go on only if it is your own device and you started the login there yourself. Never scan a code somebody sent you."
 msgstr "Das Gerät, das den Code anzeigt, bekommt vollen Zugriff auf dein Konto. Mach nur weiter, wenn es dein eigenes Gerät ist und du die Anmeldung dort selbst gestartet hast. Scanne nie einen Code, den dir jemand geschickt hat."
 
-#: pages/LinkDevicePage.qml:163
+#: pages/LinkDevicePage.qml:164
 #, kde-format
 msgid "Nothing was logged in."
 msgstr "Es wurde nichts angemeldet."
 
-#: pages/LinkDevicePage.qml:168
+#: pages/LinkDevicePage.qml:169
 #, kde-format
 msgctxt "@action:button"
 msgid "Log in the device"
@@ -3382,35 +3387,35 @@ msgctxt "@title"
 msgid "Scheduled messages"
 msgstr "Geplante Nachrichten"
 
-#: pages/ScheduledPage.qml:65
+#: pages/ScheduledPage.qml:72
 #, kde-format
 msgid "Nothing is scheduled"
 msgstr "Nichts geplant"
 
-#: pages/ScheduledPage.qml:66
+#: pages/ScheduledPage.qml:73
 #, kde-format
 msgid "Hold the send button in the chat to send something later."
 msgstr "Halte im Chat den Senden-Knopf gedrückt, um etwas später zu senden."
 
-#: pages/ScheduledPage.qml:112
+#: pages/ScheduledPage.qml:119
 #, kde-format
 msgctxt "@action"
 msgid "Send now"
 msgstr "Jetzt senden"
 
-#: pages/ScheduledPage.qml:118
+#: pages/ScheduledPage.qml:125
 #, kde-format
 msgctxt "@action"
 msgid "Change the time…"
 msgstr "Zeit ändern…"
 
-#: pages/ScheduledPage.qml:161
+#: pages/ScheduledPage.qml:168
 #, kde-format
 msgctxt "@title:dialog"
 msgid "Delete the scheduled message?"
 msgstr "Geplante Nachricht löschen?"
 
-#: pages/ScheduledPage.qml:162
+#: pages/ScheduledPage.qml:169
 #, kde-format
 msgid "It is not sent."
 msgstr "Sie wird nicht gesendet."
@@ -3998,22 +4003,22 @@ msgstr "Teleling schließt die alten Daten noch. Bitte versuche es gleich noch e
 msgid "The old data could not be moved aside to %1: %2"
 msgstr "Die alten Daten konnten nicht nach %1 verschoben werden: %2"
 
-#: ../src/app/main.cpp:122
+#: ../src/app/main.cpp:123
 #, kde-format
 msgid "Teleling"
 msgstr "Teleling"
 
-#: ../src/app/main.cpp:124
+#: ../src/app/main.cpp:125
 #, kde-format
 msgid "Messenger for Telegram"
 msgstr "Messenger für Telegram"
 
-#: ../src/app/main.cpp:126
+#: ../src/app/main.cpp:127
 #, kde-format
 msgid "Unofficial, uses the Telegram API."
 msgstr "Inoffiziell, nutzt die Telegram-API."
 
-#: ../src/app/main.cpp:128
+#: ../src/app/main.cpp:129
 #, kde-format
 msgid ""
 "GNU Affero General Public License, version 3 or later\n"
@@ -4022,37 +4027,37 @@ msgstr ""
 "GNU Affero General Public License, Version 3 oder neuer\n"
 "https://www.gnu.org/licenses/agpl-3.0.html"
 
-#: ../src/app/main.cpp:140
+#: ../src/app/main.cpp:141
 #, kde-format
 msgid "Start without a window and keep running in the background."
 msgstr "Ohne Fenster starten und im Hintergrund weiterlaufen."
 
-#: ../src/app/main.cpp:141
+#: ../src/app/main.cpp:142
 #, kde-format
 msgid "Show sample data instead of a Telegram account; nothing is stored."
 msgstr "Beispieldaten statt eines Telegram-Kontos zeigen; nichts wird gespeichert."
 
-#: ../src/app/main.cpp:142
+#: ../src/app/main.cpp:143
 #, kde-format
 msgid "Keep the database key in a file instead of the wallet."
 msgstr "Den Datenbankschlüssel in einer Datei statt im Passwortspeicher ablegen."
 
-#: ../src/app/main.cpp:143
+#: ../src/app/main.cpp:144
 #, kde-format
 msgid "Directory for account data and databases."
 msgstr "Verzeichnis für Kontodaten und Datenbanken."
 
-#: ../src/app/main.cpp:144
+#: ../src/app/main.cpp:145
 #, kde-format
 msgid "tg:// or https://t.me links to open."
 msgstr "tg://- oder https://t.me-Links, die geöffnet werden sollen."
 
-#: ../src/app/main.cpp:262
+#: ../src/app/main.cpp:268
 #, kde-format
 msgid "The wallet did not hand out the key for your messages."
 msgstr "Der Passwortspeicher hat den Schlüssel für deine Nachrichten nicht herausgegeben."
 
-#: ../src/app/main.cpp:266
+#: ../src/app/main.cpp:272
 #, kde-format
 msgid "Your messages cannot be opened."
 msgstr "Deine Nachrichten können nicht geöffnet werden."
@@ -4574,17 +4579,17 @@ msgctxt "millions, as in 1.2M"
 msgid "%1M"
 msgstr "%1 Mio."
 
-#: ../src/models/VoiceRecorder.cpp:88 ../src/models/VoiceRecorder.cpp:107
+#: ../src/models/VoiceRecorder.cpp:89 ../src/models/VoiceRecorder.cpp:108
 #, kde-format
 msgid "The recording cannot be stored."
 msgstr "Die Aufnahme kann nicht gespeichert werden."
 
-#: ../src/models/VoiceRecorder.cpp:94
+#: ../src/models/VoiceRecorder.cpp:95
 #, kde-format
 msgid "No microphone found."
 msgstr "Kein Mikrofon gefunden."
 
-#: ../src/models/VoiceRecorder.cpp:144
+#: ../src/models/VoiceRecorder.cpp:145
 #, kde-format
 msgid "Recording failed: %1"
 msgstr "Aufnahme fehlgeschlagen: %1"

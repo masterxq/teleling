@@ -16,7 +16,8 @@ class CodeCamera : public QObject
     Q_OBJECT
     Q_PROPERTY(bool active READ active WRITE setActive NOTIFY activeChanged)
     Q_PROPERTY(QVideoSink *videoSink READ videoSink WRITE setVideoSink NOTIFY videoSinkChanged)
-    // "off", "starting" (the system may be asking for permission), "running", "denied" or "unavailable".
+    // "off", "starting" (the system may be asking for permission), "running", "denied", "timeout" (the camera
+    // does not answer) or "unavailable".
     Q_PROPERTY(QString state READ state NOTIFY stateChanged)
     // Shown mirrored, as a mirror.
     Q_PROPERTY(bool front READ front NOTIFY cameraChanged)
@@ -35,7 +36,7 @@ public:
     bool canSwitch() const;
 
     Q_INVOKABLE void switchCamera();
-    // Asks again after "denied" or "unavailable".
+    // Asks again after "denied", "timeout" or "unavailable".
     Q_INVOKABLE void retry();
 
 Q_SIGNALS:
