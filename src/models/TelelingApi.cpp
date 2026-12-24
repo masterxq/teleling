@@ -333,6 +333,7 @@ void TelelingApi::onEvent(const QString &type, const QJsonObject &p)
             Q_EMIT unreadTotalChanged();
             applyProfile({});
             clearNotices();
+            m_devicesWanted = false;
             m_typing.clear();
             m_muteEnds.clear();
         }
@@ -874,6 +875,17 @@ void TelelingApi::handleLink(const QString &url)
 {
     m_link = url.trimmed();
     Q_EMIT linkRequested();
+}
+
+void TelelingApi::openDevices()
+{
+    m_devicesWanted = true;
+    Q_EMIT devicesRequested();
+}
+
+bool TelelingApi::takeDevicesRequest()
+{
+    return std::exchange(m_devicesWanted, false);
 }
 
 QString TelelingApi::takeLink()

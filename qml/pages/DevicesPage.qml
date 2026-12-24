@@ -11,6 +11,7 @@ import org.teleling.ui
 AccountPage {
     id: page
 
+    readonly property bool isDevicesPage: true
     readonly property var sessions: result.sessions || []
     readonly property var current: sessions.find(s => s.current) || null
     readonly property var others: sessions.filter(s => !s.current)

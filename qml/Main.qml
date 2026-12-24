@@ -147,9 +147,14 @@ Kirigami.ApplicationWindow {
         // already be updated when this handler runs, and the change would be missed.
         function onAccountChanged() {
             root.updateRoot();
+            root.openRequestedDevices();
         }
         function onCoreStateChanged() {
             root.updateRoot();
+            root.openRequestedDevices();
+        }
+        function onDevicesRequested() {
+            root.openRequestedDevices();
         }
         function onCommandFailed(id, cmd, error, text) {
             root.showPassiveNotification(text, "long");
@@ -166,6 +171,21 @@ Kirigami.ApplicationWindow {
         resetStack();
         // A link that came in before the window existed.
         openTelegramLink(Teleling.takeLink());
+        openRequestedDevices();
+    }
+
+    // The devices of the account, asked for from outside the window; waits until the chats are shown.
+    function openRequestedDevices() {
+        if (!Teleling.registered || shownRoot !== "chats" || !Teleling.takeDevicesRequest())
+            return;
+        const open = pageStack.layers.find(p => p && p.isDevicesPage === true);
+        if (!open)
+            openLayer("pages/DevicesPage.qml");
+        else {
+            while (pageStack.layers.currentItem !== open && pageStack.layers.depth > 1)
+                pageStack.layers.pop();
+            open.reload();
+        }
     }
 
     // The other column while no chat is open.

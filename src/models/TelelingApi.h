@@ -246,6 +246,8 @@ public:
     Q_INVOKABLE qint64 joinLink(const QString &url);
     // The link waiting for the window (set by handleLink), emptied by taking it.
     Q_INVOKABLE QString takeLink();
+    // Whether openDevices() was called since; once.
+    Q_INVOKABLE bool takeDevicesRequest();
 
     // Profile and contacts
     // changes: any of first_name, last_name, bio, avatar ("" removes the avatar)
@@ -324,6 +326,8 @@ public Q_SLOTS:
     void focusComposer(const QString &thread);
     // A link of Telegram from outside (browser, other apps) or from a message: kept for the window (linkRequested).
     void handleLink(const QString &url);
+    // Shows the devices of the account, once there is a window and an account (a tap on the notification of a new login).
+    void openDevices();
     // Reloads account state, login step, profile and counters from the core.
     void refresh();
 
@@ -354,6 +358,7 @@ Q_SIGNALS:
     void openThreadRequested(const QString &thread);
     // A link of Telegram waits (takeLink).
     void linkRequested();
+    void devicesRequested();
     void composerFocusRequested(const QString &thread);
     // Core event "error" (scope "account", "send", ...).
     void errorOccurred(const QString &scope, const QString &message);
@@ -404,6 +409,7 @@ private:
     int m_unreadTotal = 0;
     QVariantMap m_profile;
     QString m_link;
+    bool m_devicesWanted = false;
     QUrl m_uiSettingsLocation;
     QString m_activeThread;
     bool m_windowActive = false;

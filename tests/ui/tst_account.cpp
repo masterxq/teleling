@@ -181,6 +181,8 @@ private Q_SLOTS:
         session->setUpModels();
         QTRY_VERIFY(api()->registered());
         QTRY_COMPARE(api()->connectionState(), u"online"_s);
+        // Asked for before there is a window (openedFromOutside).
+        api()->openDevices();
         engine = new QQmlApplicationEngine(this);
         KLocalization::setupLocalizedContext(engine);
         engine->loadFromModule("org.teleling.ui", "Main");
@@ -192,6 +194,32 @@ private Q_SLOTS:
         QVERIFY(QTest::qWaitForWindowExposed(window));
         window->requestActivate();
         QTRY_VERIFY(api()->windowActive());
+    }
+
+    // The devices are asked for from outside (a notification): before there is a window, and while they are shown.
+    void openedFromOutside()
+    {
+        const auto pages = [this] {
+            int n = 0;
+            for (QQuickItem *i : window->findChildren<QQuickItem *>())
+                n += i->property("isDevicesPage").toBool();
+            return n;
+        };
+        QTRY_VERIFY(!items("otherSession").isEmpty());
+        QCOMPARE(pages(), 1);
+        QVERIFY(!api()->takeDevicesRequest());
+        QTest::qWait(400);
+        QSignalSpy done(api(), &TelelingApi::commandFinished);
+        api()->openDevices();
+        QTRY_COMPARE(done.size(), 1); // read again
+        QTest::qWait(400);
+        QCOMPARE(pages(), 1);
+        QVERIFY(!api()->takeDevicesRequest());
+        closeLayers();
+        QTRY_COMPARE(pages(), 0);
+        api()->openDevices();
+        QTRY_COMPARE(pages(), 1);
+        closeLayers();
     }
 
     // Login links are taken from the camera only, and only real ones.
