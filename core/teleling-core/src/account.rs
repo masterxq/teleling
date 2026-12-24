@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The own account: devices, password, privacy, name and number (docs/schnittstelle.md, "Eigenes Konto").
+//! The own account: devices, password, privacy, name and number (docs/interface.md, "Own account").
 //! Nothing of it is kept; passwords, codes and links must not get into the log or into errors.
 
 use std::rc::Rc;

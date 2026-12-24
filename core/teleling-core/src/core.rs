@@ -220,7 +220,7 @@ pub fn start_demo(data_dir: impl Into<PathBuf>, options: &str, sink: Box<dyn Eve
     start_with(config.clone(), Box::new(demo::Demo::new(options, config)), true, sink)
 }
 
-/// Starts the core with TDLib. Errors start with a machine-readable class, see docs/schnittstelle.md.
+/// Starts the core with TDLib. Errors start with a machine-readable class, see docs/interface.md.
 pub fn start(config: Config, sink: Box<dyn EventSink>) -> Result<CoreHandle> {
     session::Credentials::find()
         .and_then(|_| start_with(config, Box::new(tdjson::Tdlib), false, sink))
@@ -349,7 +349,7 @@ async fn run(core: &Rc<Core>, mut rx: UnboundedReceiver<Msg>) {
     }
 }
 
-/// An `error` of TDLib; shown as the code of docs/schnittstelle.md.
+/// An `error` of TDLib; shown as the code of docs/interface.md.
 #[derive(Debug)]
 pub struct TdError(pub Value);
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! cxx bridge between the Rust core and the C++ application. No logic here: see docs/schnittstelle.md.
+//! cxx bridge between the Rust core and the C++ application. No logic here: see docs/interface.md.
 
 use teleling_core::{Config, EventSink as CoreEventSink};
 
@@ -8,11 +8,11 @@ mod ffi {
     extern "Rust" {
         type CoreHandle;
 
-        /// Starts the core thread; fails when TDLib or its database cannot be opened (error classes: docs/schnittstelle.md).
+        /// Starts the core thread; fails when TDLib or its database cannot be opened (error classes: docs/interface.md).
         fn teleling_core_start(data_dir: &str, db_key: &str, sink: UniquePtr<EventSink>) -> Result<Box<CoreHandle>>;
 
         /// Starts a core in demo mode: sample account and data, never the network. `data_dir` has to be empty or
-        /// the directory of an earlier demo core; `options` is a JSON object (see docs/schnittstelle.md).
+        /// the directory of an earlier demo core; `options` is a JSON object (see docs/interface.md).
         fn teleling_core_start_demo(data_dir: &str, options: &str, sink: UniquePtr<EventSink>) -> Result<Box<CoreHandle>>;
 
         /// Queues a command (JSON object with "cmd"); returns its id. The outcome arrives as event "result".

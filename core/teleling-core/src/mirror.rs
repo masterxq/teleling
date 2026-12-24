@@ -459,7 +459,7 @@ impl Mirror {
         found.into_iter().map(|(_, id)| id).collect()
     }
 
-    /// Answers a query of docs/schnittstelle.md.
+    /// Answers a query of docs/interface.md.
     pub fn query(&self, q: &Value) -> Result<Value, String> {
         let thread = || int(&q["thread"]);
         Ok(match text(&q["q"]) {

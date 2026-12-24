@@ -15,8 +15,7 @@ class CoreBackend;
 class SyncClock;
 class SyncTimer;
 
-// Decides when the core keeps a connection, fetches the queue or stays offline. The policy is the table in
-// docs/architektur.md ("Verbindung und Strom"):
+// Decides when the core keeps a connection, fetches the queue or stays offline. The policy:
 //
 //   window visible, network            persistent connection
 //   background, awake, network         persistent connection (mode Persistent) or fetch at the interval (Sparse)

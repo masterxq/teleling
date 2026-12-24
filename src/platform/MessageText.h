@@ -12,7 +12,7 @@ bool isMuted(qint64 mutedUntil);
 
 // One line for a message in the chat list, notifications and replies. text is what the core gives as snippet (text,
 // caption, file name, question; may be empty), kind what the message is (text, image, video, animation, voice, audio,
-// file, sticker, poll, album, location, contact, system, unsupported; see docs/schnittstelle.md). For kind "system"
+// file, sticker, poll, album, location, contact, system, unsupported; see docs/interface.md). For kind "system"
 // the text is a code: use systemText() where the actor is known.
 QString snippet(const QString &text, const QString &kind);
 

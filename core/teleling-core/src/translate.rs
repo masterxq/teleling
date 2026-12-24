@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! TDLib objects -> objects of docs/schnittstelle.md. Reads the mirror only, never fails: content that is unknown or
+//! TDLib objects -> objects of docs/interface.md. Reads the mirror only, never fails: content that is unknown or
 //! damaged becomes `unsupported` or an empty field.
 
 use base64::Engine;

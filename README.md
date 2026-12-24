@@ -12,8 +12,8 @@ Not supported yet, among others: sponsored messages in channels, forum topics an
 Teleling was built with the help of AI. User interface and platform code are based on
 [Sigmo](https://github.com/masterxq/sigmo).
 
-- Architecture (German): [docs/architektur.md](docs/architektur.md)
-- Core interface (German): [docs/schnittstelle.md](docs/schnittstelle.md)
+- Architecture: [docs/architecture.md](docs/architecture.md)
+- Core interface: [docs/interface.md](docs/interface.md)
 
 Building needs an own `api_id` and `api_hash` from <https://my.telegram.org>, given in the environment as
 `TELELING_API_ID` and `TELELING_API_HASH`; without them only the demo mode works.

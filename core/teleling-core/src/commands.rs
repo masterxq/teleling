@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The commands of docs/schnittstelle.md.
+//! The commands of docs/interface.md.
 
 use std::rc::Rc;
 use std::time::Duration;

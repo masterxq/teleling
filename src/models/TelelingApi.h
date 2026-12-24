@@ -103,7 +103,7 @@ public:
     QString coreError() const { return m_coreError; }
     QString coreErrorDetail() const { return m_coreErrorDetail; }
     // Set by the app from the start-up of the core. error is the start error as reported: a core error with its
-    // class ("wrong_key: ...", see docs/schnittstelle.md) or a readable sentence (key errors).
+    // class ("wrong_key: ...", see docs/interface.md) or a readable sentence (key errors).
     void setCoreState(const QString &state, const QString &error = {});
 
     QString accountState() const { return m_accountState; }
@@ -176,10 +176,10 @@ public:
     // Deletes the account that asks for the password; the page has the user confirm it twice.
     Q_INVOKABLE qint64 authDeleteAccount();
     Q_INVOKABLE qint64 logout();
-    // Own account: devices, password, privacy, name, number (docs/schnittstelle.md, "Eigenes Konto"), with the commands and
+    // Own account: devices, password, privacy, name, number (docs/interface.md, "Own account"), with the commands and
     // results named there; other commands are refused (-1). Values are secrets: they are not logged.
     Q_INVOKABLE qint64 account(const QString &cmd, const QVariantMap &fields = {});
-    // Scheduled messages, ending a poll, stickers and GIFs (docs/schnittstelle.md), with the commands and results named
+    // Scheduled messages, ending a poll, stickers and GIFs (docs/interface.md), with the commands and results named
     // there; other commands are refused (-1).
     Q_INVOKABLE qint64 request(const QString &cmd, const QVariantMap &fields = {});
     // Whether text is the login code of another device (tg://login?token=...).

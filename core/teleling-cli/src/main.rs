@@ -7,7 +7,7 @@
 //!     teleling-cli <data-dir> [--key <db-key>] [--demo <options-json>] [--linger <seconds>]
 //!
 //! `--demo` starts the core in demo mode (empty or demo data directory, no network; options as in
-//! docs/schnittstelle.md, `{}` for the defaults). The key may also come from TELELING_DB_KEY. After stdin ends the core keeps running for `--linger` seconds
+//! docs/interface.md, `{}` for the defaults). The key may also come from TELELING_DB_KEY. After stdin ends the core keeps running for `--linger` seconds
 //! (default 2, -1 = until interrupted) so that events of running commands still arrive. A line `sleep <ms>` waits.
 
 use std::io::{BufRead, Write};

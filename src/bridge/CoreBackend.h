@@ -11,7 +11,7 @@
 class QTimer;
 
 // Access to the messaging core, implemented by RustCore (the Rust core via cxx, also in its demo mode) and by test
-// doubles. The protocol is described in docs/schnittstelle.md.
+// doubles. The protocol is described in docs/interface.md.
 //
 // This base class is the one place every command passes through, whoever sends it (TelelingApi, Notifier, scheduler):
 // it logs commands and queries with their duration, keeps the list of commands in flight, and guarantees that every

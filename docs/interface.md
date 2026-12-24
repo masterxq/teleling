@@ -1,0 +1,314 @@
+# Interface core <-> user interface
+
+Bridge (cxx) as in Sigmo: `teleling_core_start(data_dir, db_key, sink)`, `teleling_core_start_demo(data_dir, options,
+sink)`, `CoreHandle::command(json) -> u64` (asynchronous, exactly one event `result`), `query(json) -> String`
+(synchronous, from memory only, never waits), `shutdown() -> bool` (2 s at most), `teleling_log_init`,
+`teleling_log_set_filter`.
+
+`result`: `{"ev":"result","id","cmd","ok":true,"data":{}}` or `{"ok":false,"error":"code: text"}`.
+
+## Identifiers
+- `thread`: chat ID of TDLib as a decimal string (`"-1001234"`). Own chat: `kind:"self"`.
+- `user`: user ID as a string. `author`: user ID or, when a chat/channel sends, `"chat:<thread>"`.
+- `message id`: integer (below 2^53), unique only together with `thread`. Sorting is by `id`, not by time.
+  A sent message gets a new ID once it has been sent (`message_id_changed`).
+- Times: ms since the epoch. Files: absolute paths. Text positions: UTF-16 units (like Qt and TDLib).
+
+## Commands
+| cmd | Fields | Effect |
+|---|---|---|
+| `auth_start` | | cancels from any step and leads back to `phone`; steps come as event `auth` |
+| `auth_phone` | `phone` | |
+| `auth_qr` | | sign-in by QR code (`auth` with `step:"qr"`, `url`, is renewed) |
+| `auth_code` | `code` | also for the email code |
+| `auth_email` | `email` | when Telegram requires a login email |
+| `auth_resend` | | code by the next way |
+| `auth_password` | `password` | password of the two-step verification |
+| `auth_register` | `first_name`, `last_name`, `silent` | number without an account yet; `silent`: contacts are not told |
+| `auth_recover` | | only with `has_recovery`: code to the email, then `auth` `password` again with `recovery_sent:true` |
+| `auth_recover_code` | `code`, `new`, `hint` | sets a new password (`""` = none) and signs in |
+| `auth_email_reset` | | no access to the login email; only when `email_reset` is set |
+| `auth_delete_account` | | only in the step `password`: delete the account and start over, last resort; the user interface asks twice |
+| `logout` | | sign out, delete local data |
+| `message_properties` | `thread`, `id` | `data {can_edit, can_delete_me, can_delete_all, can_forward, can_reply, can_save, can_stop_poll, can_reschedule, reactions:[emoji]}`; when the message menu opens |
+| `thread_join` | `thread` | join a channel/group |
+| `thread_mark_unread` | `thread`, `marked` | |
+| `block` | `user` or `thread`, `blocked` | `thread` for channels and groups (from `blocked_load`); the chat of a person means the person |
+| `poll_vote` | `thread`, `id`, `options` `[index]` | `[]` retracts the vote |
+| `link_resolve` | `url` (t.me, tg://) | `data {type, thread, id, title, member_count, url}`; `type` `thread` (open, `id` 0 = whole chat), `join` (ask, then `link_join` or `thread_join`), `login` (login link: only a notice, see Own account), `sticker_set` (`sticker_set_load` with `name` = `title`), `unsupported` (open in the browser) |
+| `link_join` | `url` | accept an invitation; `data {thread}`; never without the user's consent |
+| `profile_set` | `first_name`, `last_name`, `bio`, `avatar` | missing = unchanged, `avatar:""` removes the picture |
+| `demo` | `action` `incoming {thread, text, from}`, `typing {thread, started}`, `read {thread}`, `react {thread, id, emoji}`, `edit`/`delete {thread, id, text}`, `drop_connection`, `session_ended` | demo only |
+| `connect` / `disconnect` | `mode` `persistent`/`drain` | network on/off, see Start, connection |
+| `keepalive` | `ping` (default true), `timeout_ms` (default 5000) | true: request to the server and back, everything received before it is processed; false: only finish what is pending (under 2 s); `rtt_ms`; errors `not_connected`, `timeout` |
+| `network` | `metered`, `type` `none`/`wifi`/`mobile`/`roaming`/`other`, `auto_download_max_bytes` (0 = never), `reconnect` (bool) | run-time state, from the platform at start and on change. The connection is rebuilt only when `type` changes or with `reconnect:true` (change of route). `metered`: only voice messages load automatically |
+| `app_active` | `active` | user interface visible (controls the online status) |
+| `threads_load` | `archived`, `limit` | load more chats; `data {end}` |
+| `thread_open` / `thread_close` | `thread` | chat visible / no longer visible; the mirror of its messages may be emptied afterwards |
+| `history_load` | `thread`, `before_id` (0 = newest), `limit`, `until_id` (optional) | loads older ones into the mirror (100 at most), repeats internally until there is at least one new one or `end:true`; no `message_new`; `data {count, end}`. With `until_id` up to and including that message (2000 at most), otherwise error `too_far`. Also works without `thread_open` |
+| `send` | `thread`, `body`, `styles`, `mentions`, `reply_to` (id), `attachments` `[{path, voice_note, as_file, duration_ms, thumb}]` or exactly one of `sticker`, `gif`, `location`, `poll`; `silent`, `send_at` / `when_online` | `message_new` (`pending`), then `message_id_changed`; `data {ids}`. Several pictures/videos become albums of 10 at most, `body` is on the first part. `as_file`: name and content unchanged as a file, also as an album; `thumb` (optional): image file as preview for videos, for pictures the core makes it itself. See Sending, scheduled messages |
+| `resend` | `thread`, `id` | failed ones again |
+| `edit` | `thread`, `id`, `body`, `styles`, `mentions` | |
+| `delete` | `thread`, `ids`, `scope` `me`/`everyone` | |
+| `forward` | `thread`, `ids`, `to`, `silent`, `send_at` / `when_online` | |
+| `react` | `thread`, `id`, `emoji`, `remove` | |
+| `mark_read` | `thread`, `up_to_id` | |
+| `typing` | `thread`, `started` | repeat every 5 s while the user is typing |
+| `set_draft` | `thread`, `text` | |
+| `thread_mute` | `thread`, `until` (0 off, -1 forever) | |
+| `thread_archive`, `thread_pin` | `thread`, `archived` / `pinned` | |
+| `thread_delete` | `thread`, `scope` | delete the history, or leave the group/channel |
+| `download` | `thread`, `id`, `index`, `thumbnail` (bool) | load a file; progress through `message_updated` |
+| `download_cancel` | `thread`, `id`, `index` | |
+| `content_open` | `thread`, `id` | voice/video message played, content viewed |
+| `search` | `text`, `thread` (optional), `limit`, `from` (optional) | server and local; `data {messages, threads, next}` (`next` empty = end, otherwise pass it as `from` for the next page) |
+| `contact_lookup` | `phone` or `username` | `data {user, thread, name}` |
+| `chat_with` | `user` | `data {thread}` |
+| `group_load` | `thread`, `offset` | info and 200 members at a time; `data {count, end}`, then `group_updated` |
+| `user_load` | `user` | full details of the person, then `user_updated` |
+
+### Sending, scheduled messages
+| cmd | Fields | Effect |
+|---|---|---|
+| `scheduled_load` | `thread` | `data {messages:[message]}`, the next one first; from then on `message`, `download`, `edit`, `delete`, `message_properties` work for them too |
+| `scheduled_send` | `thread`, `ids` | send now |
+| `scheduled_move` | `thread`, `id`, `send_at` / `when_online` | another time; for albums it applies to all parts; the message may get a new ID |
+| `poll_stop` | `thread`, `id` | end an own poll |
+
+- `send_at`: ms since the epoch, `limits.schedule_days` ahead at most, otherwise `too_far`; less than 10 s ahead is sent
+  at once. `when_online`: as soon as the person is online, only with `thread.can.when_online`.
+- Scheduled messages are never in `messages`, preview, unread or `notify`; instead of `message_*` there is
+  `scheduled_changed`, also after `send` (`ids` are provisional then): load again. `status` is `pending`, `failed` or
+  `scheduled`. `delete` with `scope` `me` is enough. At the time of sending the scheduled one disappears, the sent one
+  comes as `message_new` with a new ID.
+- `sticker {file_id, emoji, width, height}`, `gif {file_id, width, height, duration_ms}` (with `body` as caption): from
+  the collection or from `attachments`.
+- `location {lat, lon, accuracy}`: accuracy in metres, 0 = unknown.
+- `poll {question, options:[text], anonymous, multiple, quiz, correct:[index], explanation}`: default `anonymous:true`;
+  `quiz` needs `correct`. In channels only anonymous.
+- What the chat does not allow (`thread.can`) ends with `forbidden`.
+
+### Stickers and GIFs
+| cmd | Fields | Effect |
+|---|---|---|
+| `sticker_sets_load` | `offset`, `limit` | installed sets; `data {sets:[sticker_set], total}` |
+| `sticker_sets_search` | `text` | public sets; `data {sets}` |
+| `sticker_set_load` | `set` (id) or `name`, `offset`, `limit` | `data {set, stickers:[sticker], total}` |
+| `sticker_set_install` | `set`, `installed` | add/remove |
+| `stickers_load` | `list` `recent`/`favorite`, `offset`, `limit` | `data {stickers, total}` |
+| `stickers_search` | `text` (emoji or word), `thread` (optional), `online`, `offset`, `limit` | `online` false: own sets, true: public sets; `data {stickers}`, empty = end |
+| `sticker_favorite` | `file_id`, `favorite` | |
+| `sticker_recent_remove` | `file_id` (missing = all) | |
+| `gifs_load` | `offset`, `limit` | saved GIFs; `data {gifs:[gif], total}` |
+| `gif_save` | `file_id`, `saved` | |
+| `files_load` | `files:[file_id or thumb_id]` | loads files of the collection, one `file_ready` per file |
+
+- 100 entries per answer at most, `files_load` 200 files at most.
+- Stickers in messages (all formats) load by themselves in the open chat, like pictures: up to
+  `auto_download_max_bytes`, not with `metered`; preview first.
+- Nothing from the collection loads by itself: `files_load` for visible cells, first `thumb_id`, then `file_id` to play
+  it. `file`/`thumb` are set when the file is already there. `file_id` and `thumb_id` are valid only until the program
+  ends.
+- `format`: `webp` (image), `tgs` (Lottie, gzip), `webm` (video). Previews are mostly still images, see `thumb_format`.
+
+### Own account
+Answers come in the `result`, the core does not mirror these settings: load them again when the page opens. Without a
+connection: `offline`.
+
+| cmd | Fields | Effect |
+|---|---|---|
+| `sessions_load` | | `data {sessions:[session], ttl_days}`, the own one first |
+| `session_end` | `id` | sign out one device |
+| `sessions_end_others` | | sign out all others |
+| `session_confirm` | `id` | confirm a new login as the user's own |
+| `sessions_ttl_set` | `days` | sign out inactive devices after this many days |
+| `device_link` | `url` | link another device, only `tg://login?token=…`; `data {session}` |
+| `password_load` | | `data {password}` |
+| `password_set` | `old`, `new`, `hint`, `email` | `old` empty = none so far, `new:""` removes it, `email` missing = unchanged; `data {password}` |
+| `password_email_set` | `password`, `email` | recovery email; `data {password}` |
+| `password_email_code` | `code` | confirms it; `data {password}` |
+| `password_email_resend`, `password_email_cancel` | | `data {password}` |
+| `password_recover` | | forgotten while signed in: code to the email; `data {email, code_length}` |
+| `password_recover_code` | `code`, `new`, `hint` | `new:""` removes it; `data {password}` |
+| `password_reset`, `password_reset_cancel` | | without an email, with a waiting period; `password_reset`: `data {state, at}`, `state` `done`/`pending`/`declined` |
+| `login_email_set`, `login_email_code`, `login_email_resend` | `email` / `code` / – | email for login codes; `_set` and `_resend`: `data {email, code_length}` |
+| `privacy_load` | | `data {rules:[privacy]}` |
+| `privacy_set` | `key`, `value`, `allow`, `deny` | without `allow`/`deny` the exceptions stay; `data {rule}` |
+| `blocked_load` | `offset`, `limit` | `data {entries:[{user, thread, name, avatar}], total}` |
+| `username_check` | `username` | `data {state}`: `free`/`taken`/`invalid`/`purchasable` |
+| `username_set` | `username` | `""` removes it; then `profile_updated` |
+| `phone_change` | `phone` | code to the new number; `data {code}` |
+| `phone_change_code` | `code` | then `account_state` with the new `number` and `profile_updated` |
+| `phone_change_resend` | | `data {code}` |
+| `account_ttl_load`, `account_ttl_set` | – / `days` | period of inactivity before deletion; `data {days}` |
+| `account_delete` | `password` | final; then `account_state` `unregistered`, `reason:"deleted"` |
+| `terms_accept` | `id` | see event `terms` |
+
+- `device_link` only gets links from the camera inside the app, and only after asking the user: otherwise whoever sends
+  a login link would take over the account. A `tg://login` link from outside (click, link handler) never goes to
+  `device_link`; `link_resolve` reports `type:"login"` for it.
+- New password with `email`: it applies only once `password_email_code` has confirmed the address; until then `set`
+  stays unchanged and `email_pending` is set.
+- `sessions_ttl_set` 1 to 366 days, `account_ttl_set` 30 to 730, otherwise `invalid_command`. Whoever declines `terms`
+  has to delete the account.
+- Passwords, codes and login links are never in the log and never in error texts.
+- `auth_resend` and `phone_change_resend` work only after `resend_in` seconds and only with `next_type`.
+
+## Events
+| ev | Fields |
+|---|---|
+| `account_state` | `state` `starting`/`unregistered`/`registering`/`registered`/`logging_out`, `user`, `number`, `reason` `logout`/`session_ended`/`deleted` (only with `unregistered`) |
+| `auth` | `step` `phone`/`qr`/`code`/`email`/`email_code`/`password`/`register`/`ready`/`unsupported`; depending on the step `url`, `code_type` (`app`/`sms`/`call`/`flash_call`/`missed_call`/`fragment`/`word`/`phrase`/`other`), `code_length`, `resend_in`, `next_type` (empty = no `auth_resend`), `phone`, `hint`, `has_recovery`, `email` (pattern), `recovery_sent`, `email_reset` (empty/`available`/`pending`), `email_reset_in` (s), `terms`, `terms_styles`, `min_age`, `reason` (`premium_required`), `support_email` |
+| `connection` | `state` `offline`/`connecting`/`draining`/`online` |
+| `queue_empty` | |
+| `thread_updated` | `thread` (object) |
+| `thread_removed` | `thread` |
+| `message_new`, `message_updated` | `message` |
+| `message_id_changed` | `thread`, `old_id`, `message` |
+| `message_removed` | `thread`, `ids` |
+| `history_reset` | `thread`: the mirror had a gap and was emptied, query `messages` again |
+| `typing` | `thread`, `author`, `started`, `kind` (`typing`/`voice`/`video`/`photo`/`file`/`sticker`); the end always comes |
+| `unread_total` | `count` (without muted ones) |
+| `contacts_changed`, `profile_updated {profile}`, `group_updated {thread}` (thread ID) | |
+| `user_updated` | `user` (object); on a change of name, picture, username, block |
+| `notify` | `thread`, `message_id`, `title`, `body`, `kind`, `author`, `sender_name`, `avatar`; TDLib does not tell in time whether the sender sent it silently, so there is no field for it |
+| `scheduled_changed` | `thread`: load the scheduled messages again |
+| `stickers_changed` | `list` `installed`/`recent`/`favorite`/`gifs` |
+| `file_ready` | `id`, `path`; empty = failed |
+| `session_unconfirmed` | `id`, `device`, `location`, `ts`, `count`: new login, "Was this you?", then `session_confirm` or `session_end`; `count:0` = settled |
+| `sessions_changed` | load the list of devices again |
+| `terms` | `id`, `body`, `styles`, `min_age`: changed terms of service, then `terms_accept` |
+| `service_notice` | `body`, `styles`: notice from Telegram |
+| `notify_clear` | `thread` |
+| `error` | `scope`, `message` |
+
+## Queries
+`account`, `auth` (last `auth` event or null), `user {user}` (every known person), `threads {archived}`,
+`thread {thread}`, `messages {thread, before_id, limit}` (mirror only: the section without gaps from the newest message
+on, oldest first; empty or short means: `history_load`), `message {thread, id}`, `unread_total`, `contacts {filter}`,
+`profile`, `group {thread}`, `limits`, `paths`, `storage`.
+
+## Objects
+```json
+thread = {"id":"…","kind":"contact|group|channel|bot|self","user":"","joined":true,"can_save":true,"title":"","avatar":"","last_ts":0,"last_id":0,"last_snippet":"",
+  "last_author":"","last_author_user":"","last_kind":"","last_status":"","last_outgoing":false,"order":"…","pinned":false,"unread":0,"unread_mentions":0,"marked_unread":false,
+  "last_read_inbox_id":0,"last_read_outbox_id":0,"muted_until":0,"archived":false,"draft":"","typing":[],"blocked":false,
+  "member_count":0,"can_send":true,"username":"","verified":false,"scam":false,"forum":false,
+  "listed":true,"can_react":true,"unread_reactions":0,"online":false,"last_seen":0,"last_seen_kind":"|recently|week|month",
+  "scheduled":false,"can":{"text":true,"image":true,"video":true,"audio":true,"voice":true,"file":true,"sticker":true,"gif":true,"poll":true,"location":true,"when_online":false}}
+message = {"id":0,"thread":"","author":"","author_name":"","outgoing":false,"ts":0,"status":"pending|sent|read|failed|scheduled|''",
+  "kind":"text|system|sticker|poll|location|contact|unsupported","body":"","styles":[{"start":0,"length":0,"style":"bold|italic|strikethrough|monospace|spoiler|underline|quote|link|mention","url":""}],
+  "mentions":[{"start":0,"length":0,"user":""}],"edited":false,"reply_to":{"id":0,"thread":"","author":"","author_name":"","kind":"","body":""},
+  "forwarded_from":"","album":"","reactions":[{"emoji":"","custom":"","count":0,"mine":false,"authors":[]}],"views":0,
+  "attachments":[{"index":0,"voice_note":false,"kind":"image|video|animation|audio|voice|file|sticker","name":"","mime":"","size":0,"width":0,"height":0,
+     "duration_ms":0,"file":"","thumb":"","state":"remote|loading|ready|uploading|failed","progress":0,
+     "preview":"data:…","emoji":"","round":false,"title":"","performer":"","waveform":[],"spoiler":false,
+     "file_id":0,"format":"webp|tgs|webm","sticker_set":""}],
+  "scheduled":null,
+  "can_save":true,
+  "signature":"","via_bot":"","error":"","mentions_me":false,"unopened":false,"self_destruct":null,"link_preview":null,"location":null,"contact":null,
+  "poll":{"question":"","multiple":false,"quiz":false,"anonymous":true,"ended":false,"voters":0,"options":[{"text":"","votes":0,"percent":0,"mine":false,"voters":[]}],
+    "correct":[],"explanation":""}}
+contact = {"user":"","name":"","number":"","username":"","avatar":"","blocked":false,"is_contact":true,"bot":false,
+  "bio":"","online":false,"last_seen":0,"last_seen_kind":"","verified":false,"common_groups":0}
+profile = {"user":"","first_name":"","last_name":"","username":"","number":"","bio":"","avatar":""}
+group = {"thread":"","title":"","description":"","avatar":"","kind":"","username":"","invite_link":"","member_count":0,
+  "members":[{"user":"","name":"","avatar":"","role":"owner|admin|member|restricted","online":false,"tag":""}],"can_get_members":true,
+  "my_role":"","members_complete":false}
+storage = {"db_bytes":0,"files_bytes":0}
+paths = {"data":"","files":"","outbox":""}
+sticker = {"file_id":0,"thumb_id":0,"set":"","emoji":"","width":0,"height":0,"format":"webp|tgs|webm","file":"","thumb":"","thumb_format":""}
+sticker_set = {"id":"","title":"","name":"","installed":false,"official":false,"count":0,"thumb_id":0,"thumb":"","thumb_format":"","covers":[sticker]}
+gif = {"file_id":0,"thumb_id":0,"width":0,"height":0,"duration_ms":0,"mime":"","file":"","thumb":"","thumb_format":"","preview":"data:…"}
+limits = {"message_length":4096,"caption_length":1024,"poll_question":255,"poll_option":100,"poll_options":12,"poll_explanation":200,"schedule_days":365}
+session = {"id":"…","current":false,"unconfirmed":false,"password_pending":false,"app":"","app_version":"","official":false,"device":"",
+  "platform":"","system":"","type":"phone|tablet|desktop|web|other","login_ts":0,"active_ts":0,"ip":"","location":""}
+password = {"set":false,"hint":"","has_email":false,"email_pending":"","code_length":0,"login_email":"","reset_at":0}
+privacy = {"key":"phone|phone_lookup|last_seen|avatar|bio|forwards|invites|calls","value":"all|contacts|nobody|custom",
+  "allow":["user or chat:<thread>"],"deny":[]}
+code = {"phone":"","code_type":"","code_length":0,"resend_in":0,"next_type":"","hint":"","url":""}
+self_destruct = {"once":false,"seconds":0}
+link_preview = {"url":"","site":"","title":"","description":"","thumb":""}
+location = {"lat":0,"lon":0,"accuracy":0,"title":"","address":"","live":false}
+scheduled = {"ts":0,"when_online":false}
+message.contact = {"name":"","number":"","user":""}
+```
+- `last_kind`, `reply_to.kind`, `notify.kind`: `text|image|video|animation|voice|audio|file|sticker|poll|album|location|contact|system|unsupported`
+  (with an attachment its kind). `last_snippet`/`notify.body`: text, caption, file name (file/music without text), emoji
+  (sticker), question (poll), code (`system`); may be empty.
+- `order`: string padded to 20 digits, comparable as text (descending, `id` on a tie), pinned chats are already on top
+  in it. `listed:false`: is in no list, do not show it in the chat list.
+- `threads` without `archived` returns all loaded ones. Phone numbers are always E.164 with `+`.
+- Custom emoji in `reactions`: `emoji` empty, `custom` set. Animated stickers have a still image in `thumb`.
+- The user interface stores voice recordings and pasted pictures under `paths.outbox`.
+- Missing fields mean the default (empty/0/false), the user interface tolerates unknown values.
+- `poll` is `null` when the message is not a poll. `group` is `null` before `group_load`.
+- Mentions: the text is in `body`. `mentions` only with a user ID, `@name` as style `mention`.
+- `password.email_pending`: pattern of the address not confirmed yet. `code`: fields as in `auth` with `step:"code"`.
+- `privacy`: `phone_lookup` only knows `all` and `contacts`. `custom`: rules that fit no scheme; they stay until `value`
+  is set.
+- `thread.can`: what the user may send here; `can_send` means text. `poll.correct` is known only after the own vote.
+- `message_new` only for new and own pending messages, never when loading older ones.
+
+`kind:"system"`: `body` is `code` or `code:argument`, the user interface translates it: `group_created`,
+`channel_created`, `group_title:<name>`, `group_avatar`, `group_avatar_removed`, `member_added:<names>`, `member_joined`,
+`member_removed:<name>`, `member_left`, `message_pinned`, `auto_delete:<s>`, `contact_joined`, `video_chat_started`,
+`video_chat_ended:<s>`, `call_incoming:<s>`, `call_outgoing:<s>`, `call_missed`, `call_declined`, `call_unanswered`,
+`screenshot`, `expired:<image|video|voice>`, `custom:<text>`, otherwise `service`. With `kind:"unsupported"` the `body`
+is the kind (`story`, `game`, `invoice`, `gift`, `checklist`, `paid_media`, `other`).
+
+## Error codes
+`invalid_phone`, `phone_banned`, `wrong_code`, `code_expired`, `wrong_password`, `invalid_email`, `rate_limited:<s>`
+(also without seconds), `offline`, `not_found`, `forbidden`, `too_long`, `not_registered`, `not_supported`,
+`not_connected`, `too_far`, `timeout`, `core_stopped`, `unknown_command`, `invalid_command`, `invalid_name`,
+`invalid_username`, `username_taken`, `phone_occupied`, `invalid_link`, `link_expired`, `link_used`, `password_required`
+(`account_delete`), `fresh_session` (this device signed in too recently for it), otherwise `telegram:<code> <TEXT>`.
+Start: `no_api_credentials`, `tdlib_missing` (both never with "start over"), `wrong_key`, `db_corrupt`, `storage_full`,
+`io`, `core_running`.
+
+## Large amounts of data
+A phone book with several thousand entries is the normal case; on Telegram itself there are usually far fewer people.
+- The phone book stays on the device: it is never uploaded to Telegram as a whole. The core looks up a number only when
+  the user taps the entry (`contact_lookup`).
+- `contacts_changed` comes once at most while loading, collected afterwards; `thread_updated` per chat only with the
+  latest state.
+- The query `contacts {filter, offset, limit}` returns pages sorted by name; without `limit` all of them.
+- The core loads profile pictures only on request (`avatar_load {ids: [user or "chat:<thread>"]}`, for visible rows) and
+  for chats of the loaded list, never for all contacts. Once the picture is there, `user_updated` or `thread_updated`
+  comes.
+
+## Start, connection
+- Key: 64 hex digits. TDLib database `<data_dir>/tdlib/`, files `<data_dir>/files/`. `teleling_core_start` returns when
+  the database is open, otherwise with a start error. The log of TDLib is off.
+- Before the first `connect` the network is off; without an account the core turns it on itself for signing in
+  (`connect`: `not_registered`).
+- `connect`: `connecting`, then `online` (or `draining`), then exactly one `queue_empty`. `drain` disconnects by itself
+  afterwards (pending sends 20 s at most). `disconnect`: pending sends 2 s at most, then exactly one `offline`, even when
+  already disconnected.
+- When the connection breaks, TDLib reconnects by itself: `connecting`, `online`, `queue_empty`. `offline` comes only
+  after `disconnect`/`drain`.
+- Only the platform sends `app_active` and `network`, only the user interface sends
+  `thread_open`/`thread_close`/`threads_load`.
+
+## Demo
+The sample data is German; names and trigger words are given here as they are in the program.
+
+Start options `state`, `link_delay_ms` (default 8000), `delay_ms` (default 300), `simulate`. `people` and `chats`
+(number): creates that many additional contacts or chats, for measurements with large accounts. Sending the text `fehler`
+fails.
+
+Sign-in: code `12345`, wrong `00000`; number ending in 2: password `demo` with email, in 5: without, in 3: new
+registration, in 4: email, in 7: code only to the Telegram app (`next_type` empty, `auth_resend` fails), in 9:
+`invalid_phone`; `auth_qr` reports `ready` after `link_delay_ms`.
+
+Chats: Mia, Wandergruppe (over 120 messages, 30 in the mirror), Familie, Lena, Robert (last one `failed`), an archived
+chat, channel "Tuxling Neuigkeiten" (`can_send:false`), a channel with `can_save:false`, a bot, the own chat, a pinned
+one, an unread mention, enough chats for `threads_load`.
+
+Account: the start option `password` (bool) sets the password `demo` with email. Codes are `12345` everywhere. Link for
+linking a device `tg://login?token=demo`, expired `tg://login?token=expired`. The username `belegt` is taken, a new
+number ending in 8 is occupied. More `demo` actions: `new_session`, `terms`, `service_notice`.
+
+Collection: three sets (`webp`, `tgs`, `webm`), one of them only through `https://t.me/addstickers/tuxling_demo`, plus
+favorites, recently used ones and GIFs. Mia has a scheduled message, "Nur Text" is a group without media. `demo` action
+`send_scheduled {thread}`: the time of the next one has come.

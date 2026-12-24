@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The network connection. TDLib connects and reconnects by itself while its network type is not "none"; the
-//! application decides when that is (docs/schnittstelle.md, "Start, Verbindung").
+//! application decides when that is (docs/interface.md, "Start, connection").
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
