@@ -19,7 +19,9 @@ Kirigami.Page {
     readonly property string displayTitle: thread.title || ""
     readonly property bool isMember: thread.joined !== false
     // Where nothing can be sent (channels, restricted groups, blocked people) there is no message field.
-    readonly property bool canWrite: Teleling.registered && isMember && thread.can_send !== false && !thread.blocked
+    readonly property bool canWrite: Teleling.registered && isMember && !thread.blocked
+                                     && (thread.can_send !== false || sendKinds.some(k => (thread.can || {})[k] === true))
+    readonly property var sendKinds: ["image", "video", "audio", "voice", "file", "sticker", "gif", "poll", "location"]
     // Channels and groups can forbid to copy, save and forward.
     readonly property bool canSave: thread.can_save !== false
     // Message the menu is open for (model row data).
@@ -55,6 +57,8 @@ Kirigami.Page {
     function previewComposer(what) {
         if (what === "mention")
             composer.previewType("@Be");
+        else if (what !== "recording")
+            return composer.previewOpen(what);
         else
             composer.recordVoice();
         return true;
@@ -743,6 +747,11 @@ Kirigami.Page {
             id: composer
             Layout.fillWidth: true
             isGroup: page.isGroup
+            isChannel: page.isChannel
+            ownChat: page.isSelf
+            chatTitle: page.displayTitle
+            can: page.thread.can || {}
+            hasScheduled: !!page.thread.scheduled
             visible: page.canWrite
         }
         QQC2.ToolBar {
@@ -903,6 +912,8 @@ Kirigami.Page {
         reactionPicker.close();
         infoDialog.close();
         deleteDialog.close();
+        stopPollDialog.close();
+        composer.closePopups();
     }
 
     // Preview tool: the menu on the newest message with text that is not outgoing; withPicker: the picker
@@ -994,6 +1005,8 @@ Kirigami.Page {
         objectName: "messageMenu"
         readonly property var m: page.menuMessage || ({})
         readonly property bool failed: m.status === "failed"
+        readonly property var sticker: (m.attachments || []).find(a => a.kind === "sticker")
+        readonly property var gif: (m.attachments || []).find(a => a.kind === "animation" && a.file_id)
         sourceComponent: MessageFocus {
             allowed: page.menuProperties.reactions || []
             canReact: Teleling.registered && page.thread.can_react !== false && allowed.length > 0 && messageMenu.m.status !== "pending"
@@ -1036,6 +1049,30 @@ Kirigami.Page {
                     onTriggered: page.forward([page.menuMessage])
                 },
                 Kirigami.Action {
+                    icon.name: "process-stop"
+                    text: i18nc("@action", "End the poll…")
+                    visible: !!page.menuProperties.can_stop_poll
+                    onTriggered: stopPollDialog.open()
+                },
+                Kirigami.Action {
+                    icon.name: "view-list-icons"
+                    text: i18nc("@action", "Show the sticker set")
+                    visible: !!messageMenu.sticker && !!messageMenu.sticker.sticker_set
+                    onTriggered: page.win.openLayer("pages/StickerSetPage.qml", { setId: messageMenu.sticker.sticker_set })
+                },
+                Kirigami.Action {
+                    icon.name: "favorite"
+                    text: i18nc("@action", "Add to favorites")
+                    visible: !!messageMenu.sticker && !!messageMenu.sticker.file_id
+                    onTriggered: keepCommand.keep("sticker_favorite", { file_id: messageMenu.sticker.file_id, favorite: true }, i18n("Added to the favorites"))
+                },
+                Kirigami.Action {
+                    icon.name: "bookmark-new"
+                    text: i18nc("@action", "Save GIF")
+                    visible: !!messageMenu.gif && page.canSave && page.menuProperties.can_save !== false
+                    onTriggered: keepCommand.keep("gif_save", { file_id: messageMenu.gif.file_id, saved: true }, i18n("GIF saved"))
+                },
+                Kirigami.Action {
                     icon.name: "documentinfo"
                     text: i18nc("@action", "Info")
                     onTriggered: infoDialog.open()
@@ -1055,6 +1092,27 @@ Kirigami.Page {
         sourceComponent: ReactionPicker {
             emojis: page.menuProperties.reactions || []
             onPicked: emoji => page.reactWith(emoji)
+        }
+    }
+
+    PendingCommand {
+        id: keepCommand
+        property string done
+        function keep(cmd, fields, text) {
+            done = text;
+            run(Teleling.request(cmd, fields));
+        }
+        onSucceeded: if (done) page.win.showConfirmation(done)
+    }
+    LazyPopup {
+        id: stopPollDialog
+        objectName: "stopPollDialog"
+        sourceComponent: ConfirmDialog {
+            title: i18nc("@title:dialog", "End the poll?")
+            subtitle: i18n("Nobody can vote any more. This cannot be undone.")
+            actionText: i18nc("@action:button", "End poll")
+            actionIcon: "process-stop"
+            onConfirmed: keepCommand.keep("poll_stop", { thread: page.threadId, id: page.menuMessage.id }, "")
         }
     }
 

@@ -12,13 +12,15 @@ import org.teleling.ui
 ColumnLayout {
     id: root
 
-    // {question, multiple, quiz, anonymous, ended, options: [{text, votes, percent, voters, mine}], voters} from the core
+    // {question, multiple, quiz, anonymous, ended, options: [{text, votes, percent, voters, mine}], voters, correct: [index],
+    // explanation} from the core; the last two come with the own answer to a quiz.
     required property var poll
     property bool outgoing: false
     property bool canVote: true
     readonly property var options: (poll && poll.options) || []
     readonly property bool voted: options.some(o => o.mine)
     readonly property bool results: !!poll.ended || voted
+    readonly property var correct: poll.correct || []
     readonly property bool open: !poll.ended && canVote && !(poll.quiz && voted)
 
     signal vote(var options)
@@ -88,7 +90,15 @@ ColumnLayout {
                         color: root.textColor
                     }
                     QQC2.Label {
-                        visible: root.poll.ended && !!option.modelData.mine
+                        objectName: "correctMark"
+                        visible: root.poll.quiz && root.results && root.correct.includes(option.index)
+                        text: i18nc("the right answer of a quiz", "✓ right")
+                        font.pointSize: Style.smallPt
+                        font.weight: Font.DemiBold
+                        color: root.textColor
+                    }
+                    QQC2.Label {
+                        visible: root.poll.ended && !root.poll.quiz && !!option.modelData.mine
                         text: "✓"
                         font.pointSize: Style.smallPt
                         color: root.textColor
@@ -116,6 +126,17 @@ ColumnLayout {
                 }
             }
         }
+    }
+
+    QQC2.Label {
+        objectName: "pollExplanation"
+        Layout.fillWidth: true
+        visible: text.length > 0
+        text: root.poll.explanation || ""
+        textFormat: Text.PlainText
+        wrapMode: Text.Wrap
+        font.italic: true
+        color: root.textColor
     }
 
     RowLayout {

@@ -31,6 +31,7 @@ qt_add_qml_module(teleling_qml
         components/FloatingActionButton.qml
         components/FormPage.qml
         components/LazyPopup.qml
+        components/LocationDialog.qml
         components/MainButton.qml
         components/MediaAttachment.qml
         components/MessageDelegate.qml
@@ -42,12 +43,16 @@ qt_add_qml_module(teleling_qml
         components/PhoneNumberField.qml
         components/PollView.qml
         components/ReactionPicker.qml
+        components/ScheduleDialog.qml
         components/SecretField.qml
+        components/SendMenu.qml
         components/SettingComboBox.qml
         components/SettingSwitch.qml
         components/SideButton.qml
         components/StatusTicks.qml
         components/StayAtTop.qml
+        components/StickerCell.qml
+        components/StickerPicker.qml
         components/Style.qml
         components/SyncText.qml
         components/SystemBack.qml
@@ -77,11 +82,14 @@ qt_add_qml_module(teleling_qml
         pages/PasswordPage.qml
         pages/PeoplePickerPage.qml
         pages/PhoneChangePage.qml
+        pages/PollPage.qml
         pages/PrivacyPage.qml
         pages/PrivacyRulePage.qml
         pages/ProfilePage.qml
+        pages/ScheduledPage.qml
         pages/SettingsPage.qml
         pages/StartPage.qml
+        pages/StickerSetPage.qml
         pages/UsernamePage.qml
         pages/WelcomePage.qml
     RESOURCES

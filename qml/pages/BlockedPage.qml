@@ -41,7 +41,7 @@ Kirigami.ScrollablePage {
         id: unblockCommand
         property string user
         onSucceeded: {
-            page.entries = page.entries.filter(e => e.user !== user);
+            page.entries = page.entries.filter(e => (e.user || e.thread) !== user);
             page.total = Math.max(0, page.total - 1);
         }
     }
@@ -71,8 +71,7 @@ Kirigami.ScrollablePage {
             avatarKind: modelData.user ? "contact" : "channel"
             avatarPath: modelData.avatar || ""
             name: modelData.user ? Teleling.contactName(modelData.user, modelData.name) : modelData.name
-            // Chats that write in their own name are blocked and unblocked in the official apps.
-            enabled: !!modelData.user && !unblockCommand.busy
+            enabled: !unblockCommand.busy
             onClicked: {
                 unblockDialog.entry = modelData;
                 unblockDialog.open();
@@ -99,13 +98,13 @@ Kirigami.ScrollablePage {
         id: unblockDialog
         objectName: "unblockDialog"
         property var entry: ({})
-        title: i18nc("@title:dialog", "Unblock %1?", Teleling.contactName(entry.user || "", entry.name || ""))
-        subtitle: i18n("This person can write to you again.")
+        title: i18nc("@title:dialog", "Unblock %1?", entry.user ? Teleling.contactName(entry.user, entry.name || "") : entry.name || "")
+        subtitle: entry.user ? i18n("This person can write to you again.") : i18n("Messages in the name of this group or channel reach you again.")
         actionText: i18nc("@action:button", "Unblock")
         actionIcon: "im-user"
         onConfirmed: {
-            unblockCommand.user = entry.user;
-            unblockCommand.run(Teleling.setBlocked(entry.user, false));
+            unblockCommand.user = entry.user || entry.thread;
+            unblockCommand.run(Teleling.setBlocked(unblockCommand.user, false));
         }
     }
 }

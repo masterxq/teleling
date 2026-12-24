@@ -8,7 +8,7 @@ import org.teleling.models
 import org.teleling.ui
 
 // Message input: reply/edit banner, attachment previews, mention suggestions, growing text field, emojis, send
-// button; with nothing to send, a voice message button in its place.
+// button; with nothing to send, a voice message button in its place. A long press on send: silently, or later.
 // The buttons take the focus only by keyboard (Qt.TabFocus): a tap must leave it in the text field, or the on-screen
 // keyboard closes on press, the layout jumps and the release misses the button (sending needed two taps).
 QQC2.Control {
@@ -26,6 +26,24 @@ QQC2.Control {
     // The "@…" being typed before the cursor (null when none): {start, query}.
     property var mentionQuery: null
     property bool isGroup: false
+    // Kinds of content the chat takes (thread.can); what is not allowed is not offered.
+    property var can: ({})
+    property string chatTitle
+    property bool isChannel: false
+    property bool ownChat: false
+    // Messages wait for their time in this chat.
+    property bool hasScheduled: false
+    readonly property bool empty: field.text.length === 0 && field.preeditText.length === 0 && attachments.length === 0
+    function may(kind) {
+        return can[kind] !== false;
+    }
+    readonly property bool canAttach: ["file", "image", "video", "audio"].some(may)
+    // Pictures and videos go as the original files: chosen, or because the chat takes them only like that.
+    property bool asFileChosen: false
+    readonly property bool hasVisuals: attachments.some(p => Style.isPicture(p) || Style.isVideo(p))
+    readonly property bool asFileOnly: attachments.some(p => (Style.isPicture(p) && !may("image")) || (Style.isVideo(p) && !may("video")))
+    readonly property bool asFile: hasVisuals && may("file") && (asFileChosen || asFileOnly)
+    onAttachmentsChanged: if (!hasVisuals) asFileChosen = false
     // Group members matching the query, as [{user, name}].
     readonly property var mentionCandidates: {
         if (!mentionQuery || !isGroup)
@@ -69,12 +87,34 @@ QQC2.Control {
         typingTimer.announced = false;
     }
 
+    function closePopups() {
+        emojiPicker.close();
+        attachSheet.close();
+        locationDialog.close();
+        stickerPicker.close();
+        sendMenu.close();
+    }
+
     function focusInput() {
         field.forceActiveFocus();
     }
     // Preview tool and tests: files chosen to send.
     function previewAttachments(paths) {
         attachments = paths;
+    }
+    // Preview tool: the pickers and menus of the composer.
+    function previewOpen(what) {
+        const popups = { stickers: stickerPicker, gifs: stickerPicker, sendmenu: sendMenu, attachmenu: attachSheet, location: locationDialog };
+        if (what === "schedule") {
+            sendMenu.openSchedule();
+            return true;
+        }
+        if (!popups[what])
+            return false;
+        popups[what].open();
+        if (what === "gifs")
+            stickerPicker.item.show("gifs");
+        return true;
     }
 
     // Preview tool: text typed with the cursor at its end.
@@ -150,12 +190,35 @@ QQC2.Control {
         const match = /(^|\s)@([^\s@]{0,30})$/.exec(before);
         mentionQuery = match ? { start: before.length - match[2].length - 1, query: match[2] } : null;
     }
+    // Takes files to send; those the chat does not allow are left out.
+    function addFiles(paths) {
+        const allowed = paths.filter(p => may("file") || may(Style.isPicture(p) ? "image" : Style.isVideo(p) ? "video" : Style.isAudio(p) ? "audio" : "file"));
+        if (allowed.length < paths.length)
+            applicationWindow().showPassiveNotification(i18n("This chat does not allow this kind of file."));
+        attachments = attachments.concat(allowed);
+    }
+    // Sends something that is a message of its own: {sticker}, {gif} or {location}. options: see SendMenu
+    function sendExtra(content, options) {
+        sendCommand.start(Object.assign({ thread: threadId, reply_to: replyTo ? replyTo.id : 0 }, content), options);
+        replyTo = null;
+        sent();
+    }
+    PendingCommand {
+        id: sendCommand
+        property var options: ({})
+        function start(message, how) {
+            options = how || {};
+            run(Teleling.send(Object.assign(message, options)));
+        }
+        onSucceeded: sendMenu.confirm(options)
+    }
     function sendVoice(path, durationMs) {
         Teleling.sendVoiceNote(threadId, path, durationMs, replyTo ? replyTo.id : 0);
         replyTo = null;
         sent();
     }
-    function send() {
+    // options: see SendMenu; none for a message sent as usual
+    function send(options) {
         // The keyboard keeps the focus now: take its pending word into the text first.
         Qt.inputMethod.commit();
         if (!canSend)
@@ -167,11 +230,14 @@ QQC2.Control {
             if (body !== editing.body && (body.length > 0 || (editing.attachments || []).length > 0))
                 Teleling.editMessage(threadId, editing.id, body, ranges);
         } else {
-            Teleling.sendMessage(threadId, body, replyTo ? replyTo.id : 0, attachments, ranges);
+            const original = asFile;
+            sendCommand.start({ thread: threadId, body: body, mentions: ranges, reply_to: replyTo ? replyTo.id : 0,
+                                attachments: attachments.map(p => ({ path: p, as_file: original && (Style.isPicture(p) || Style.isVideo(p)) })) }, options);
         }
         stopTyping();
         field.text = "";
         attachments = [];
+        asFileChosen = false;
         editing = null;
         replyTo = null;
         mentions = [];
@@ -206,12 +272,63 @@ QQC2.Control {
         id: fileDialog
         title: i18nc("@title:window", "Attach files")
         fileMode: FileDialog.OpenFiles
-        onAccepted: {
-            let list = root.attachments.slice();
-            for (const u of selectedFiles)
-                list.push(Teleling.localPath(u));
-            root.attachments = list;
+        onAccepted: root.addFiles(selectedFiles.map(u => Teleling.localPath(u)))
+    }
+    LazyPopup {
+        id: attachSheet
+        objectName: "attachSheet"
+        sourceComponent: ActionSheet {
+            actions: [
+                Kirigami.Action {
+                    objectName: "attachFiles"
+                    visible: root.canAttach
+                    icon.name: "mail-attachment"
+                    text: i18nc("@action", "Pictures, videos and files…")
+                    onTriggered: fileDialog.open()
+                },
+                Kirigami.Action {
+                    objectName: "attachLocation"
+                    visible: root.may("location")
+                    icon.name: "mark-location"
+                    text: i18nc("@action", "My location…")
+                    onTriggered: locationDialog.open()
+                },
+                Kirigami.Action {
+                    objectName: "attachPoll"
+                    visible: root.may("poll")
+                    icon.name: "view-list-text"
+                    text: i18nc("@action", "Poll…")
+                    onTriggered: applicationWindow().openLayer("pages/PollPage.qml", { threadId: root.threadId, anonymousOnly: root.isChannel,
+                                                                                      canWhenOnline: root.can.when_online === true })
+                }
+            ]
         }
+    }
+    LazyPopup {
+        id: locationDialog
+        objectName: "locationDialog"
+        sourceComponent: LocationDialog {
+            chatTitle: root.chatTitle
+            onConfirmed: place => root.sendExtra({ location: place })
+        }
+    }
+    LazyPopup {
+        id: stickerPicker
+        objectName: "stickerPicker"
+        sourceComponent: StickerPicker {
+            threadId: root.threadId
+            canSticker: root.may("sticker")
+            canGif: root.may("gif")
+            canWhenOnline: root.can.when_online === true
+            ownChat: root.ownChat
+            onPicked: (what, item, options) => root.sendExtra(what === "gif" ? { gif: item } : { sticker: item }, options)
+        }
+    }
+    SendMenu {
+        id: sendMenu
+        canWhenOnline: root.can.when_online === true
+        ownChat: root.ownChat
+        onChosen: options => root.send(options)
     }
 
     leftPadding: Kirigami.Units.smallSpacing
@@ -385,6 +502,35 @@ QQC2.Control {
             }
         }
 
+        // Pictures and videos unchanged: larger, and with what the camera wrote into them.
+        QQC2.Switch {
+            id: asFileSwitch
+            objectName: "asFileSwitch"
+            visible: root.hasVisuals && root.may("file") && root.editing === null
+            enabled: !root.asFileOnly
+            Layout.fillWidth: true
+            Layout.leftMargin: Kirigami.Units.smallSpacing
+            implicitHeight: Style.touchTarget
+            focusPolicy: Qt.TabFocus
+            text: i18nc("@option:check", "Send the original as a file")
+            checked: root.asFile
+            onToggled: {
+                root.asFileChosen = checked;
+                checked = Qt.binding(() => root.asFile);
+            }
+        }
+        QQC2.Label {
+            objectName: "asFileHint"
+            visible: asFileSwitch.visible && root.asFile
+            Layout.fillWidth: true
+            Layout.leftMargin: Kirigami.Units.largeSpacing
+            Layout.rightMargin: Kirigami.Units.largeSpacing
+            wrapMode: Text.Wrap
+            font.pointSize: Style.smallPt
+            color: Kirigami.Theme.neutralTextColor
+            text: i18n("Nothing is taken out: the file may tell where and when it was taken.")
+        }
+
         // mention suggestions while typing "@…" in a group
         ColumnLayout {
             visible: root.mentionCandidates.length > 0
@@ -431,17 +577,22 @@ QQC2.Control {
 
             QQC2.ToolButton {
                 Layout.alignment: Qt.AlignBottom
-                visible: root.editing === null && !voice.active
+                visible: root.editing === null && !voice.active && (root.canAttach || root.may("location") || root.may("poll"))
                 implicitWidth: Style.touchTarget
                 implicitHeight: Style.touchTarget
                 objectName: "attachButton"
                 focusPolicy: Qt.TabFocus
                 icon.name: "mail-attachment"
                 display: QQC2.AbstractButton.IconOnly
-                text: i18nc("@action:button", "Attach files")
+                text: i18nc("@action:button", "Attach")
                 QQC2.ToolTip.text: text
                 QQC2.ToolTip.visible: hovered
-                onClicked: fileDialog.open()
+                onClicked: {
+                    if (root.may("location") || root.may("poll"))
+                        attachSheet.open();
+                    else
+                        fileDialog.open();
+                }
             }
 
             QQC2.ScrollView {
@@ -455,7 +606,8 @@ QQC2.Control {
                 QQC2.TextArea {
                     id: field
                     objectName: "composerField"
-                    placeholderText: i18nc("@info:placeholder", "Message")
+                    enabled: root.may("text") || root.editing !== null
+                    placeholderText: enabled ? i18nc("@info:placeholder", "Message") : i18nc("@info:placeholder", "No text allowed")
                     wrapMode: TextEdit.Wrap
                     leftPadding: Kirigami.Units.largeSpacing
                     rightPadding: Kirigami.Units.largeSpacing
@@ -518,6 +670,37 @@ QQC2.Control {
                 }
             }
 
+            // With nothing typed yet: stickers and GIFs, and what is scheduled.
+            QQC2.ToolButton {
+                objectName: "stickerButton"
+                Layout.alignment: Qt.AlignBottom
+                visible: root.empty && root.editing === null && !voice.active && (root.may("sticker") || root.may("gif"))
+                implicitWidth: Style.touchTarget
+                implicitHeight: Style.touchTarget
+                focusPolicy: Qt.TabFocus
+                icon.name: "stickers"
+                display: QQC2.AbstractButton.IconOnly
+                text: i18nc("@action:button", "Stickers and GIFs")
+                QQC2.ToolTip.text: text
+                QQC2.ToolTip.visible: hovered
+                onClicked: stickerPicker.open()
+            }
+            QQC2.ToolButton {
+                objectName: "scheduledButton"
+                Layout.alignment: Qt.AlignBottom
+                visible: root.hasScheduled && root.empty && root.editing === null && !voice.active
+                implicitWidth: Style.touchTarget
+                implicitHeight: Style.touchTarget
+                focusPolicy: Qt.TabFocus
+                icon.name: "clock"
+                display: QQC2.AbstractButton.IconOnly
+                text: root.ownChat ? i18nc("@action:button", "Reminders") : i18nc("@action:button", "Scheduled messages")
+                QQC2.ToolTip.text: text
+                QQC2.ToolTip.visible: hovered
+                onClicked: applicationWindow().openLayer("pages/ScheduledPage.qml", { threadId: root.threadId, ownChat: root.ownChat,
+                                                                                     canWhenOnline: root.can.when_online === true })
+            }
+
             QQC2.AbstractButton {
                 id: sendButton
                 objectName: "sendButton"
@@ -530,6 +713,21 @@ QQC2.Control {
                 text: root.editing ? i18nc("@action:button", "Save") : i18nc("@action:button", "Send")
                 Accessible.name: text
                 onClicked: root.send()
+                onPressAndHold: {
+                    if (root.editing) {
+                        root.send();
+                    } else {
+                        Qt.inputMethod.commit();
+                        sendMenu.open();
+                    }
+                }
+                TapHandler {
+                    // Touch has no buttons: without this every tap would open the menu.
+                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                    acceptedButtons: Qt.RightButton
+                    enabled: root.editing === null
+                    onTapped: sendMenu.open()
+                }
                 background: Rectangle {
                     radius: width / 2
                     color: !sendButton.enabled ? Kirigami.ColorUtils.linearInterpolation(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, 0.12)
@@ -549,7 +747,7 @@ QQC2.Control {
 
             VoiceRecordButton {
                 id: voice
-                visible: root.editing === null && (active || !root.canSend)
+                visible: root.editing === null && root.may("voice") && (active || !root.canSend)
                 Layout.fillWidth: active
                 Layout.alignment: Qt.AlignBottom
                 onRecorded: (path, durationMs) => root.sendVoice(path, durationMs)

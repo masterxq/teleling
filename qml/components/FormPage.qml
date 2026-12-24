@@ -18,11 +18,15 @@ Kirigami.ScrollablePage {
 
     // Runs an account command; done(data) once it worked.
     function run(cmd, values, done) {
+        runId(() => Teleling.account(cmd, values || {}), done);
+    }
+    // The same for any command; start() gives its id.
+    function runId(start, done) {
         if (busy)
             return;
         problem = "";
         command.done = done || null;
-        command.run(Teleling.account(cmd, values || {}));
+        command.run(start());
     }
     function close() {
         const layers = applicationWindow().pageStack.layers;

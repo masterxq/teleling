@@ -450,6 +450,8 @@ Kirigami.ApplicationWindow {
                 joinDialog.open();
             } else if (data.type === "login") {
                 loginLinkDialog.open();
+            } else if (data.type === "sticker_set" && data.title) {
+                root.openLayer("pages/StickerSetPage.qml", { setName: data.title });
             } else if (/^https?:/.test(data.url || link)) {
                 Teleling.openExternally(data.url || link);
             } else {
@@ -761,6 +763,21 @@ Kirigami.ApplicationWindow {
         case "voice":
             openThread(arg);
             return chatPage ? chatPage.previewComposer(state) : false;
+        case "stickers":
+        case "gifs":
+        case "sendmenu":
+        case "attachmenu":
+        case "location":
+        case "schedule":
+            // A menu, picker or dialog of the message field in the chat arg.
+            openThread(arg);
+            return chatPage ? chatPage.previewComposer(state) : false;
+        case "scheduled":
+            return openLayer("pages/ScheduledPage.qml", { threadId: arg }) !== null;
+        case "newpoll":
+            return openLayer("pages/PollPage.qml", { threadId: arg }) !== null;
+        case "stickerset":
+            return openLayer("pages/StickerSetPage.qml", { setName: arg }) !== null;
         case "search":
             openThread(arg);
             return chatPage ? chatPage.previewSearch("Treffpunkt") : false;

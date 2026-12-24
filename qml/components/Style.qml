@@ -49,6 +49,13 @@ QtObject {
         return /\.(jpe?g|png|webp|gif|bmp|heic|heif|avif)$/i.test(path);
     }
 
+    function isVideo(path) {
+        return /\.(mp4|m4v|mov|webm|mkv|3gp|avi)$/i.test(path);
+    }
+    function isAudio(path) {
+        return /\.(mp3|m4a|ogg|oga|opus|flac|wav|aac)$/i.test(path);
+    }
+
     // Escapes text for StyledText and marks every occurrence of query (case-insensitive) in bold with the
     // given color; no links (search results).
     function highlight(text, query, color) {
