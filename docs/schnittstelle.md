@@ -32,12 +32,12 @@ nur aus dem Speicher, nie wartend), `shutdown() -> bool` (höchstens 2 s), `tele
 | `message_properties` | `thread`, `id` | `data {can_edit, can_delete_me, can_delete_all, can_forward, can_reply, can_save, can_stop_poll, can_reschedule, reactions:[emoji]}`; beim Öffnen des Nachrichtenmenüs |
 | `thread_join` | `thread` | Kanal/Gruppe beitreten |
 | `thread_mark_unread` | `thread`, `marked` | |
-| `block` | `user`, `blocked` | |
+| `block` | `user` oder `thread`, `blocked` | `thread` für Kanäle und Gruppen (aus `blocked_load`); der Chat einer Person meint die Person |
 | `poll_vote` | `thread`, `id`, `options` `[index]` | `[]` zieht die Stimme zurück |
 | `link_resolve` | `url` (t.me, tg://) | `data {type, thread, id, title, member_count, url}`; `type` `thread` (öffnen, `id` 0 = ganzer Chat), `join` (nachfragen, dann `link_join` bzw. `thread_join`), `login` (Anmeldelink: nur ein Hinweis, siehe Eigenes Konto), `sticker_set` (`sticker_set_load` mit `name` = `title`), `unsupported` (im Browser öffnen) |
 | `link_join` | `url` | Einladung annehmen; `data {thread}`; nie ohne Zustimmung des Nutzers |
 | `profile_set` | `first_name`, `last_name`, `bio`, `avatar` | fehlt = unverändert, `avatar:""` entfernt das Bild |
-| `demo` | `action` `incoming {thread, text, from, silent}`, `typing {thread, started}`, `read {thread}`, `react {thread, id, emoji}`, `edit`/`delete {thread, id, text}`, `drop_connection`, `session_ended` | nur Demo |
+| `demo` | `action` `incoming {thread, text, from}`, `typing {thread, started}`, `read {thread}`, `react {thread, id, emoji}`, `edit`/`delete {thread, id, text}`, `drop_connection`, `session_ended` | nur Demo |
 | `connect` / `disconnect` | `mode` `persistent`/`drain` | Netz an/aus, siehe Verbindung |
 | `keepalive` | `ping` (Vorgabe true), `timeout_ms` (Vorgabe 5000) | true: Anfrage zum Server und zurück, alles davor Eingegangene verarbeitet; false: nur Ausstehendes fertig machen (unter 2 s); `rtt_ms`; Fehler `not_connected`, `timeout` |
 | `network` | `metered`, `type` `none`/`wifi`/`mobile`/`roaming`/`other`, `auto_download_max_bytes` (0 = nie), `reconnect` (bool) | Laufzeitzustand, von der Plattform beim Start und bei Änderung. Neu aufgebaut wird die Verbindung nur bei geändertem `type` oder `reconnect:true` (Routenwechsel). `metered`: nur Sprachnachrichten automatisch |
@@ -45,7 +45,7 @@ nur aus dem Speicher, nie wartend), `shutdown() -> bool` (höchstens 2 s), `tele
 | `threads_load` | `archived`, `limit` | weitere Chats laden; `data {end}` |
 | `thread_open` / `thread_close` | `thread` | Chat sichtbar / nicht mehr; Spiegel der Nachrichten darf danach geleert werden |
 | `history_load` | `thread`, `before_id` (0 = neueste), `limit`, `until_id` (optional) | lädt ältere in den Spiegel (höchstens 100), wiederholt intern, bis mindestens eine neue da ist oder `end:true`; keine `message_new`; `data {count, end}`. Mit `until_id` bis einschließlich dieser Nachricht (höchstens 2000), sonst Fehler `too_far`. Geht auch ohne `thread_open` |
-| `send` | `thread`, `body`, `styles`, `mentions`, `reply_to` (id), `attachments` `[{path, voice_note, as_file, duration_ms}]` oder genau eins aus `sticker`, `gif`, `location`, `poll`; `silent`, `send_at` / `when_online` | `message_new` (`pending`), dann `message_id_changed`; `data {ids}`. Mehrere Bilder/Videos werden Alben zu höchstens 10, `body` steht am ersten Teil. `as_file`: unverändert als Datei, auch als Album. Siehe Senden, Geplantes |
+| `send` | `thread`, `body`, `styles`, `mentions`, `reply_to` (id), `attachments` `[{path, voice_note, as_file, duration_ms, thumb}]` oder genau eins aus `sticker`, `gif`, `location`, `poll`; `silent`, `send_at` / `when_online` | `message_new` (`pending`), dann `message_id_changed`; `data {ids}`. Mehrere Bilder/Videos werden Alben zu höchstens 10, `body` steht am ersten Teil. `as_file`: Name und Inhalt unverändert als Datei, auch als Album; `thumb` (optional): Bilddatei als Vorschau für Videos, für Bilder macht der Kern sie selbst. Siehe Senden, Geplantes |
 | `resend` | `thread`, `id` | fehlgeschlagene erneut |
 | `edit` | `thread`, `id`, `body`, `styles`, `mentions` | |
 | `delete` | `thread`, `ids`, `scope` `me`/`everyone` | |
@@ -71,12 +71,12 @@ nur aus dem Speicher, nie wartend), `shutdown() -> bool` (höchstens 2 s), `tele
 |---|---|---|
 | `scheduled_load` | `thread` | `data {messages:[message]}`, die nächste zuerst; danach gelten `message`, `download`, `edit`, `delete`, `message_properties` auch für sie |
 | `scheduled_send` | `thread`, `ids` | jetzt senden |
-| `scheduled_move` | `thread`, `id`, `send_at` / `when_online` | anderer Zeitpunkt; bei Alben für alle Teile |
+| `scheduled_move` | `thread`, `id`, `send_at` / `when_online` | anderer Zeitpunkt; bei Alben für alle Teile; die Nachricht kann dabei eine neue ID bekommen |
 | `poll_stop` | `thread`, `id` | eigene Umfrage beenden |
 
-- `send_at`: ms seit Epoche, höchstens `limits.schedule_days` voraus; weniger als 10 s voraus wird sofort gesendet. `when_online`: sobald die Person online
+- `send_at`: ms seit Epoche, höchstens `limits.schedule_days` voraus, sonst `too_far`; weniger als 10 s voraus wird sofort gesendet. `when_online`: sobald die Person online
   ist, nur bei `thread.can.when_online`.
-- Geplante Nachrichten stehen nie in `messages`, Vorschau, Ungelesen oder `notify`; statt `message_*` kommt `scheduled_changed`. `delete` mit
+- Geplante Nachrichten stehen nie in `messages`, Vorschau, Ungelesen oder `notify`; statt `message_*` kommt `scheduled_changed`, auch nach `send` (`ids` sind dann vorläufig): neu laden. `status` ist `pending`, `failed` oder `scheduled`. `delete` mit
   `scope` `me` genügt. Zur Sendezeit verschwindet die geplante, die gesendete kommt als `message_new` mit neuer ID.
 - `sticker {file_id, emoji, width, height}`, `gif {file_id, width, height, duration_ms}` (mit `body` als Unterschrift): aus der Sammlung oder aus `attachments`.
 - `location {lat, lon, accuracy}`: Genauigkeit in Metern, 0 = unbekannt.
@@ -91,13 +91,14 @@ nur aus dem Speicher, nie wartend), `shutdown() -> bool` (höchstens 2 s), `tele
 | `sticker_set_load` | `set` (id) oder `name`, `offset`, `limit` | `data {set, stickers:[sticker], total}` |
 | `sticker_set_install` | `set`, `installed` | hinzufügen/entfernen |
 | `stickers_load` | `list` `recent`/`favorite`, `offset`, `limit` | `data {stickers, total}` |
-| `stickers_search` | `text` (Emoji oder Wort), `online`, `offset`, `limit` | `online` false: eigene, true: öffentliche Sets; `data {stickers}`, leer = Ende |
+| `stickers_search` | `text` (Emoji oder Wort), `thread` (optional), `online`, `offset`, `limit` | `online` false: eigene, true: öffentliche Sets; `data {stickers}`, leer = Ende |
 | `sticker_favorite` | `file_id`, `favorite` | |
 | `sticker_recent_remove` | `file_id` (fehlt = alle) | |
 | `gifs_load` | `offset`, `limit` | gespeicherte GIFs; `data {gifs:[gif], total}` |
 | `gif_save` | `file_id`, `saved` | |
 | `files_load` | `files:[file_id oder thumb_id]` | lädt Dateien der Sammlung, je Datei ein `file_ready` |
 
+- Je Antwort höchstens 100 Einträge, `files_load` höchstens 200 Dateien.
 - Nichts aus der Sammlung lädt von selbst: `files_load` für sichtbare Zellen, erst `thumb_id`, zum Abspielen `file_id`. `file`/`thumb` sind gesetzt, wenn die Datei
   schon da ist. `file_id` und `thumb_id` gelten nur bis zum Ende des Programms.
 - `format`: `webp` (Bild), `tgs` (Lottie, gzip), `webm` (Video). Vorschaubilder sind meist Standbilder, siehe `thumb_format`.
@@ -159,7 +160,7 @@ Antworten kommen im `result`, der Kern spiegelt diese Einstellungen nicht: beim 
 | `unread_total` | `count` (ohne stumme) |
 | `contacts_changed`, `profile_updated {profile}`, `group_updated {thread}` (Thread-ID) | |
 | `user_updated` | `user` (Objekt); bei Name, Bild, Benutzername, Sperre |
-| `notify` | `thread`, `message_id`, `title`, `body`, `kind`, `author`, `sender_name`, `avatar`, `silent` (lautlos gesendet: anzeigen ohne Ton); kommt bis zu 2 s nach `message_new` |
+| `notify` | `thread`, `message_id`, `title`, `body`, `kind`, `author`, `sender_name`, `avatar`; ob der Absender lautlos gesendet hat, sagt TDLib nicht rechtzeitig, das Feld fehlt deshalb |
 | `scheduled_changed` | `thread`: geplante Nachrichten neu laden |
 | `stickers_changed` | `list` `installed`/`recent`/`favorite`/`gifs` |
 | `file_ready` | `id`, `path`; leer = fehlgeschlagen |
@@ -182,7 +183,7 @@ thread = {"id":"…","kind":"contact|group|channel|bot|self","user":"","joined":
   "member_count":0,"can_send":true,"username":"","verified":false,"scam":false,"forum":false,
   "listed":true,"can_react":true,"unread_reactions":0,"online":false,"last_seen":0,"last_seen_kind":"|recently|week|month",
   "scheduled":false,"can":{"text":true,"image":true,"video":true,"audio":true,"voice":true,"file":true,"sticker":true,"gif":true,"poll":true,"location":true,"when_online":false}}
-message = {"id":0,"thread":"","author":"","author_name":"","outgoing":false,"ts":0,"status":"pending|sent|read|failed|''",
+message = {"id":0,"thread":"","author":"","author_name":"","outgoing":false,"ts":0,"status":"pending|sent|read|failed|scheduled|''",
   "kind":"text|system|sticker|poll|location|contact|unsupported","body":"","styles":[{"start":0,"length":0,"style":"bold|italic|strikethrough|monospace|spoiler|underline|quote|link|mention","url":""}],
   "mentions":[{"start":0,"length":0,"user":""}],"edited":false,"reply_to":{"id":0,"thread":"","author":"","author_name":"","kind":"","body":""},
   "forwarded_from":"","album":"","reactions":[{"emoji":"","custom":"","count":0,"mine":false,"authors":[]}],"views":0,
