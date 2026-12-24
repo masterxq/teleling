@@ -230,7 +230,7 @@ int main(int argc, char **argv)
     QStringList sizes = p.value(QStringLiteral("sizes")).split(QLatin1Char(','), Qt::SkipEmptyParts);
     if (check) {
         states = p.isSet(QStringLiteral("unregistered"))
-            ? QStringList{QStringLiteral("welcome"), QStringLiteral("login:phone"), QStringLiteral("login:code"), QStringLiteral("login:wrongcode"),
+            ? QStringList{QStringLiteral("welcome"), QStringLiteral("login:phone"), QStringLiteral("login:code"), QStringLiteral("login:wrongcode"), QStringLiteral("login:apponly"),
                           QStringLiteral("login:password"), QStringLiteral("login:forgot"), QStringLiteral("login:register"), QStringLiteral("login:email"), QStringLiteral("login:qr")}
             : QStringList{QStringLiteral("chatlist"), QStringLiteral("chat:Mia"), QStringLiteral("menu:Wander"), QStringLiteral("reactions:Mia"),
                           QStringLiteral("whoreacted:Wander"), QStringLiteral("select:Wander"), QStringLiteral("forward:Mia"),

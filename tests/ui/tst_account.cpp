@@ -582,6 +582,37 @@ private Q_SLOTS:
         QTRY_VERIFY(item("sessionEnded"));
     }
 
+    // The code goes only to a Telegram app the user may not have: said, with the ways out and without asking again.
+    void loginAppOnly()
+    {
+        QTRY_VERIFY(item("loginPhone"));
+        QTest::qWait(300);
+        click(item("loginPhone"));
+        QTRY_VERIFY(item("loginNumber"));
+        QTest::qWait(500);
+        type("loginNumber", u"015123456781"_s);
+        click(item("loginContinue"));
+        QTRY_VERIFY(item("loginCode"));
+        QVERIFY(!item("loginAppOnly"));
+        QVERIFY(!item("loginCodeQr"));
+        QVERIFY(item("loginResend"));
+        QTest::qWait(300);
+        click(item("loginOtherNumber"));
+        QTRY_VERIFY(item("loginNumber"));
+        QTest::qWait(300);
+        type("loginNumber", u"015123456787"_s);
+        click(item("loginContinue"));
+        QTRY_VERIFY(item("loginAppOnly"));
+        QVERIFY(!item("loginResend"));
+        QTest::qWait(300);
+        click(item("loginCodeQr"));
+        QTRY_COMPARE(api()->property("authStep").toString(), u"qr"_s);
+        api()->authStart();
+        QTRY_COMPARE(api()->property("authStep").toString(), u"phone"_s);
+        QMetaObject::invokeMethod(window->property("pageStack").value<QObject *>(), "pop");
+        QTest::qWait(300);
+    }
+
     // Logging in with a forgotten password, by the code sent to the e-mail address.
     void loginForgotten()
     {
