@@ -397,6 +397,7 @@ pub struct Core {
     contacts_due: Cell<bool>,
     /// Files of the collection of stickers and GIFs on their way.
     pub collecting: RefCell<HashSet<i64>>,
+    pub ads: crate::ads::Ads,
     pub session: session::Session,
     pub connection: connection::Connection,
     /// Messages are handed to TDLib in the order of the commands, also when preparing a file takes a moment.
@@ -431,6 +432,7 @@ impl Core {
             flushing: Cell::new(false),
             contacts_due: Cell::new(false),
             collecting: RefCell::default(),
+            ads: crate::ads::Ads::default(),
             session: session::Session::default(),
             connection: connection::Connection::default(),
             send_turn: tokio::sync::Mutex::new(()),
@@ -701,6 +703,7 @@ impl Core {
     /// Forgets everything of the account.
     pub fn reset_mirror(&self) {
         self.mirror_mut().reset();
+        self.ads.clear();
         *self.changed.borrow_mut() = Changed::default();
         self.emit("unread_total", json!({"count": 0}));
     }

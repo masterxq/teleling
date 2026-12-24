@@ -4,6 +4,7 @@
 //! events.
 
 mod account;
+mod ads;
 mod commands;
 mod connection;
 mod core;

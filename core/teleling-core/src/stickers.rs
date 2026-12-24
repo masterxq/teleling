@@ -8,7 +8,7 @@ use std::time::Duration;
 use anyhow::{bail, Result};
 use serde_json::{json, Value};
 
-use crate::commands::simple;
+use crate::commands::{fetch_file, simple};
 use crate::core::Core;
 use crate::json::{flag, int, list, text};
 use crate::translate;
@@ -140,9 +140,7 @@ fn load(core: &Rc<Core>, file: i64) {
     }
     let core = core.clone();
     tokio::task::spawn_local(async move {
-        // Answered when the download has ended, whatever its outcome.
-        let request = json!({"@type": "downloadFile", "file_id": file, "priority": 16, "offset": 0, "limit": 0, "synchronous": true});
-        let loaded = core.request_for(request, FILE_TIMEOUT).await.unwrap_or(Value::Null);
+        let loaded = fetch_file(&core, file, 16, FILE_TIMEOUT).await.unwrap_or(Value::Null);
         core.collecting.borrow_mut().remove(&file);
         core.emit("file_ready", json!({"id": file, "path": translate::local_path(&loaded)}));
     });

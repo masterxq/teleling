@@ -2,6 +2,7 @@
 //! Tests of the whole core on the demo account.
 
 mod account;
+mod ads;
 mod robustness;
 mod schema;
 mod sending;

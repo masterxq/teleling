@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 
 use crate::core::{Core, Hook};
 use crate::json::{flag, int, kind, list, now_ms, text};
-use crate::{account, connection, history, send, session, stickers, translate};
+use crate::{account, ads, connection, history, send, session, stickers, translate};
 
 const FOREVER: i64 = i32::MAX as i64;
 /// Members loaded by one `group_load`.
@@ -57,6 +57,10 @@ pub async fn dispatch(core: &Rc<Core>, name: &str, cmd: &Value) -> Result<Value>
                 bail!("offline");
             }
             account::dispatch(core, name, cmd).await
+        }
+        _ if ads::COMMANDS.contains(&name) => {
+            core.require_registered()?;
+            ads::dispatch(core, name, cmd).await
         }
         _ if stickers::COMMANDS.contains(&name) => {
             core.require_registered()?;
@@ -212,6 +216,14 @@ pub async fn download_file(core: &Core, file: i64, priority: i64) -> Result<()> 
         "synchronous": false}))
         .await
         .map(|_| ())
+}
+
+/// Downloads a file and waits for it: the complete `file`, or nothing when that fails or takes too long.
+pub async fn fetch_file(core: &Core, file: i64, priority: i64, timeout: Duration) -> Option<Value> {
+    // With `synchronous` answered when the download has ended, whatever its outcome.
+    let request = json!({"@type": "downloadFile", "file_id": file, "priority": priority, "offset": 0, "limit": 0, "synchronous": true});
+    let loaded = core.request_for(request, timeout).await.ok()?;
+    (!translate::local_path(&loaded).is_empty()).then_some(loaded)
 }
 
 /// The file a command means by `thread`, `id`, `index` and `thumbnail`.

@@ -593,6 +593,33 @@ fn shared_contact(content: &Value) -> Value {
     json!({"name": contact_name(c), "number": number(text(&c["phone_number"])), "user": user})
 }
 
+/// The picture shown for the sponsor of an advertisement.
+fn sponsor_photo(ad: &Value) -> &Value {
+    &photo_sizes(&ad["sponsor"]["photo"]).1["photo"]
+}
+
+/// Ids of the files a `sponsoredMessage` cannot be shown without.
+pub fn ad_files(ad: &Value) -> Vec<i64> {
+    let media = parts(&ad["content"]);
+    media.iter().flat_map(|p| [p.file, p.thumb]).chain([sponsor_photo(ad)]).map(|f| int(&f["id"])).collect()
+}
+
+/// Object `ad` of a `sponsoredMessage` whose files are complete; null when it cannot be shown.
+pub fn ad(m: &Mirror, chat: i64, ad: &Value) -> Value {
+    let content = &ad["content"];
+    if !matches!(kind(content), "messageText" | "messagePhoto" | "messageAnimation" | "messageVideo") {
+        return NULL;
+    }
+    let rich = rich(content);
+    let media = parts(content).first().map_or(NULL, |p| attachment(m, 0, p, false));
+    let sponsor = &ad["sponsor"];
+    json!({"id": int(&ad["message_id"]).to_string(), "thread": chat.to_string(), "recommended": flag(&ad["is_recommended"]),
+        "can_report": flag(&ad["can_be_reported"]), "title": text(&ad["title"]), "body": rich.body, "styles": rich.styles,
+        "button": text(&ad["button_text"]), "url": text(&sponsor["url"]), "trusted": crate::ads::trusted(text(&sponsor["url"])),
+        "photo": local_path(sponsor_photo(ad)), "sponsor_info": text(&sponsor["info"]),
+        "additional_info": text(&ad["additional_info"]), "color": int(&ad["accent_color_id"]), "media": media})
+}
+
 /// The picture of a link preview, whatever its type calls it.
 pub fn preview_photo(content: &Value) -> &Value {
     let t = &content["link_preview"]["type"];
