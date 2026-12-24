@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: teleling\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-24 03:48+0100\n"
+"POT-Creation-Date: 2026-12-24 04:39+0100\n"
 "PO-Revision-Date: 2026-11-26 12:00+0100\n"
 "Last-Translator: Teleling contributors\n"
 "Language-Team: German\n"
@@ -595,7 +595,7 @@ msgctxt "shared contact without name"
 msgid "Contact"
 msgstr "Kontakt"
 
-#: components/MessageDelegate.qml:652 Main.qml:786
+#: components/MessageDelegate.qml:652 Main.qml:791
 #: pages/ChatDetailsPage.qml:174 pages/ChatPage.qml:155 pages/ChatPage.qml:1042
 #: pages/ScheduledPage.qml:149
 #, kde-format
@@ -1180,36 +1180,42 @@ msgctxt "account or channel"
 msgid "Verified"
 msgstr "Verifiziert"
 
-#: components/VoiceRecordButton.qml:51
+#: components/VoiceRecordButton.qml:52
 #, kde-format
 msgid "The voice message was too short."
 msgstr "Die Sprachnachricht war zu kurz."
 
-#: components/VoiceRecordButton.qml:64
+#: components/VoiceRecordButton.qml:65
 #, kde-format
 msgctxt "@action:button"
 msgid "Delete recording"
 msgstr "Aufnahme löschen"
 
-#: components/VoiceRecordButton.qml:100
+#: components/VoiceRecordButton.qml:91
+#, kde-format
+msgctxt "@info the microphone does not record yet"
+msgid "Starting…"
+msgstr "Startet…"
+
+#: components/VoiceRecordButton.qml:102
 #, kde-format
 msgctxt "@info while recording a voice message"
 msgid "‹ Slide to cancel"
 msgstr "‹ Zum Abbrechen wischen"
 
-#: components/VoiceRecordButton.qml:117
+#: components/VoiceRecordButton.qml:119
 #, kde-format
 msgctxt "@action:button"
 msgid "Voice message"
 msgstr "Sprachnachricht"
 
-#: components/VoiceRecordButton.qml:119
+#: components/VoiceRecordButton.qml:121
 #, kde-format
 msgctxt "@info:tooltip"
 msgid "Hold to record, release to send. Tap to record without holding."
 msgstr "Halten zum Aufnehmen, loslassen zum Senden. Antippen nimmt ohne Halten auf."
 
-#: components/VoiceRecordButton.qml:221
+#: components/VoiceRecordButton.qml:226
 #, kde-format
 msgctxt "@action:button"
 msgid "Send voice message"
@@ -1221,80 +1227,80 @@ msgctxt "@title:window"
 msgid "Teleling"
 msgstr "Teleling"
 
-#: Main.qml:401
+#: Main.qml:406
 #, kde-format
 msgctxt "@title:dialog"
 msgid "Delete chat?"
 msgstr "Chat löschen?"
 
-#: Main.qml:401
+#: Main.qml:406
 #, kde-format
 msgctxt "@title:dialog"
 msgid "Leave channel?"
 msgstr "Kanal verlassen?"
 
-#: Main.qml:401
+#: Main.qml:406
 #, kde-format
 msgctxt "@title:dialog"
 msgid "Leave group?"
 msgstr "Gruppe verlassen?"
 
-#: Main.qml:402
+#: Main.qml:407
 #, kde-format
 msgid "You will no longer receive messages from “%1”."
 msgstr "Du erhältst keine Nachrichten mehr von „%1“."
 
-#: Main.qml:403
+#: Main.qml:408
 #, kde-format
 msgid "You leave “%1”, and the chat is removed from your list."
 msgstr "Du verlässt „%1“, und der Chat verschwindet aus deiner Liste."
 
-#: Main.qml:404
+#: Main.qml:409
 #, kde-format
 msgid "All messages of this chat will be deleted, on all your devices."
 msgstr "Alle Nachrichten dieses Chats werden gelöscht, auf allen deinen Geräten."
 
-#: Main.qml:408
+#: Main.qml:413
 #, kde-format
 msgctxt "@action:button leave a group or channel"
 msgid "Leave"
 msgstr "Verlassen"
 
-#: Main.qml:409
+#: Main.qml:414
 #, kde-format
 msgctxt "@action:button"
 msgid "Delete for me"
 msgstr "Für mich löschen"
 
-#: Main.qml:409 pages/ChatPage.qml:403 pages/ScheduledPage.qml:170
+#: Main.qml:414 pages/ChatPage.qml:403 pages/ScheduledPage.qml:170
 #, kde-format
 msgctxt "@action:button"
 msgid "Delete"
 msgstr "Löschen"
 
-#: Main.qml:415
+#: Main.qml:420
 #, kde-format
 msgctxt "@action:button"
 msgid "Delete for both"
 msgstr "Für beide löschen"
 
-#: Main.qml:428
+#: Main.qml:433
 #, kde-format
 msgid "Log in to Teleling first, then open the link again."
 msgstr "Melde dich zuerst in Teleling an und öffne den Link dann erneut."
 
-#: Main.qml:458
+#: Main.qml:463
 #, kde-format
 msgid "Teleling cannot open this kind of link."
 msgstr "Diese Art von Link kann Teleling nicht öffnen."
 
-#: Main.qml:466
+#: Main.qml:471
 #, kde-format
 msgctxt "@title:dialog"
 msgid "Join?"
 msgstr "Beitreten?"
 
-#: Main.qml:468
+#: Main.qml:473
 #, kde-format
 msgctxt "%2 a group or channel"
 msgid "“%2”, %1 member"
@@ -1302,36 +1308,36 @@ msgid_plural "“%2”, %1 members"
 msgstr[0] "„%2“, %1 Mitglied"
 msgstr[1] "„%2“, %1 Mitglieder"
 
-#: Main.qml:469
+#: Main.qml:474
 #, kde-format
 msgctxt "name of a group or channel"
 msgid "“%1”"
 msgstr "„%1“"
 
-#: Main.qml:473
+#: Main.qml:478
 #, kde-format
 msgctxt "@action:button"
 msgid "Join"
 msgstr "Beitreten"
 
-#: Main.qml:493
+#: Main.qml:498
 #, kde-format
 msgctxt "@title:dialog"
 msgid "This link logs somebody in"
 msgstr "Dieser Link meldet jemanden an"
 
-#: Main.qml:494
+#: Main.qml:499
 #, kde-format
 msgid "Whoever gave you this link would get full access to your account. Teleling does not open it. To log in a device of your own, scan the code it shows under Settings, Devices."
 msgstr "Wer dir diesen Link gegeben hat, bekäme vollen Zugriff auf dein Konto. Teleling öffnet ihn nicht. Um ein eigenes Gerät anzumelden, scanne den Code, den es anzeigt, unter Einstellungen, Geräte."
 
-#: Main.qml:505
+#: Main.qml:510
 #, kde-format
 msgctxt "@title:dialog"
 msgid "New terms of service"
 msgstr "Neue Nutzungsbedingungen"
 
-#: Main.qml:520 pages/LoginPage.qml:404
+#: Main.qml:525 pages/LoginPage.qml:404
 #, kde-format
 msgctxt "@option:check"
 msgid "I am at least %1 year old"
@@ -1339,31 +1345,31 @@ msgid_plural "I am at least %1 years old"
 msgstr[0] "Ich bin mindestens %1 Jahr alt"
 msgstr[1] "Ich bin mindestens %1 Jahre alt"
 
-#: Main.qml:525
+#: Main.qml:530
 #, kde-format
 msgctxt "@action:button"
 msgid "I do not agree…"
 msgstr "Ich stimme nicht zu…"
 
-#: Main.qml:535
+#: Main.qml:540
 #, kde-format
 msgctxt "@action:button"
 msgid "Later"
 msgstr "Später"
 
-#: Main.qml:541
+#: Main.qml:546
 #, kde-format
 msgctxt "@action:button"
 msgid "Agree"
 msgstr "Zustimmen"
 
-#: Main.qml:560
+#: Main.qml:565
 #, kde-format
 msgctxt "@title:dialog"
 msgid "Message from Telegram"
 msgstr "Mitteilung von Telegram"
 
-#: Main.qml:745 pages/PrivacyPage.qml:21
+#: Main.qml:750 pages/PrivacyPage.qml:21
 #, kde-format
 msgctxt "privacy: who sees it"
 msgid "Last seen and online"
@@ -4589,10 +4595,15 @@ msgstr "Die Aufnahme kann nicht gespeichert werden."
 msgid "No microphone found."
 msgstr "Kein Mikrofon gefunden."
 
-#: ../src/models/VoiceRecorder.cpp:145
+#: ../src/models/VoiceRecorder.cpp:142
 #, kde-format
 msgid "Recording failed: %1"
 msgstr "Aufnahme fehlgeschlagen: %1"
+
+#: ../src/models/VoiceRecorder.cpp:206
+#, kde-format
+msgid "The microphone was not ready yet, nothing was sent. Speak once the time is running."
+msgstr "Das Mikrofon war noch nicht bereit, es wurde nichts gesendet. Sprich erst, wenn die Zeit läuft."
 
 #: ../src/platform/ContactDirectory.cpp:31
 #, kde-format

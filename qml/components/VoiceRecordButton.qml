@@ -9,7 +9,8 @@ import org.teleling.ui
 // Voice message button of the composer, in the place of the send button while there is nothing to send.
 // Hold it to record and release to send; slide left to throw the recording away, slide up to go on without
 // holding. A tap (or Space/Enter) also records without holding; the bar then offers to delete or send. While
-// recording, the bar with the elapsed time takes the width of the composer row.
+// recording, the bar with the elapsed time takes the width of the composer row. The time runs and the dot blinks only
+// once the microphone delivers.
 RowLayout {
     id: root
 
@@ -72,9 +73,9 @@ RowLayout {
         implicitWidth: Math.round(Kirigami.Units.gridUnit * 0.6)
         implicitHeight: implicitWidth
         radius: width / 2
-        color: Kirigami.Theme.negativeTextColor
+        color: recorder.recording ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.disabledTextColor
         SequentialAnimation on opacity {
-            running: root.active
+            running: root.active && recorder.recording
             loops: Animation.Infinite
             NumberAnimation { to: 0.2; duration: 600 }
             NumberAnimation { to: 1; duration: 600 }
@@ -86,7 +87,8 @@ RowLayout {
         visible: root.active
         Layout.alignment: Qt.AlignVCenter
         font.features: { "tnum": 1 }
-        text: Style.formatDuration(Math.floor(recorder.duration / 1000) * 1000)
+        text: recorder.recording ? Style.formatDuration(Math.floor(recorder.duration / 1000) * 1000)
+                                 : i18nc("@info the microphone does not record yet", "Starting…")
     }
 
     QQC2.Label {
@@ -201,10 +203,13 @@ RowLayout {
                 else
                     recorder.finish();
             }
+            // Something else took the touch (a gesture of the system, a second finger): not the user's decision to
+            // throw the recording away. The bar offers to send or delete it.
             onCanceled: {
                 if (holding) {
                     holding = false;
-                    recorder.cancel();
+                    root.slide = 0;
+                    root.locked = true;
                 }
             }
         }

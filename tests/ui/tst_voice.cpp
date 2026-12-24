@@ -20,8 +20,10 @@
 #include <QQuickItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTest>
+#include <QTouchEvent>
 
 Q_IMPORT_QML_PLUGIN(org_teleling_uiPlugin)
 
@@ -52,6 +54,16 @@ class TestVoice : public QObject
         QTest::touchEvent(window, touch).release(0, pt, window);
         QTest::qWait(200);
     }
+    // The recorder of the open chat.
+    QObject *recorder() const
+    {
+        for (QObject *o : window->property("chatPage").value<QObject *>()->findChildren<QObject *>()) {
+            if (o->inherits("VoiceRecorder"))
+                return o;
+        }
+        return nullptr;
+    }
+    bool sounding() const { return recorder()->property("recording").toBool(); }
     QJsonArray messages() const
     {
         return session->core()
@@ -93,8 +105,9 @@ private Q_SLOTS:
         thread = session->threadByTitle(QStringLiteral("Mia"));
         QVERIFY(!thread.isEmpty());
         QMetaObject::invokeMethod(window, "openThread", Q_ARG(QVariant, thread));
-        QTest::qWait(800);
+        QTRY_VERIFY(!window->property("pageStack").value<QObject *>()->property("columnView").value<QObject *>()->property("moving").toBool());
         QVERIFY(item("voiceButton"));
+        QVERIFY(recorder());
     }
 
     // With text in the field the send button is there, without it the voice message button.
@@ -118,6 +131,7 @@ private Q_SLOTS:
         QTest::touchEvent(window, touch).press(0, pt, window);
         QTRY_VERIFY(item("voiceDuration")->isVisible());
         QVERIFY(!item("composerField")->isVisible());
+        QTRY_VERIFY(sounding());
         QTest::qWait(1700);
         QTest::touchEvent(window, touch).release(0, pt, window);
         QTRY_COMPARE(messages().size(), before + 1);
@@ -169,6 +183,7 @@ private Q_SLOTS:
         tap(item("voiceButton"));
         QTRY_VERIFY(item("voiceSendButton") && item("voiceSendButton")->isVisible());
         QVERIFY(item("voiceDuration")->isVisible());
+        QTRY_VERIFY(sounding());
         QTest::qWait(1500);
         tap(item("voiceSendButton"));
         QTRY_COMPARE(messages().size(), before + 1);
@@ -196,6 +211,64 @@ private Q_SLOTS:
         QCOMPARE(recordings(), files);
     }
 
+    // A microphone that starts late: the time runs only from then on, and what was held long enough is sent, or the user
+    // is told that nothing was recorded.
+    void lateMicrophone_data()
+    {
+        QTest::addColumn<int>("delay");
+        QTest::addColumn<int>("heldAfter"); // sound
+        QTest::addColumn<bool>("sent");
+        QTest::newRow("late") << 1200 << 1500 << true;
+        QTest::newRow("short after it") << 1200 << 600 << true;
+        QTest::newRow("never") << 60000 << -1 << false;
+    }
+    void lateMicrophone()
+    {
+        QFETCH(int, delay);
+        QFETCH(int, heldAfter);
+        QFETCH(bool, sent);
+        qputenv("TELELING_VOICE_SOURCE", QByteArray("tone:" + QByteArray::number(delay)));
+        const auto restore = qScopeGuard([] { qputenv("TELELING_VOICE_SOURCE", "tone"); });
+        const int before = messages().size();
+        const QStringList files = recordings();
+        QSignalSpy failed(recorder(), SIGNAL(failed(QString)));
+        const QPoint pt = centerOf(item("voiceButton"));
+        QTest::touchEvent(window, touch).press(0, pt, window);
+        QTRY_VERIFY(item("voiceDuration")->isVisible());
+        QCOMPARE(item("voiceDuration")->property("text").toString(), QStringLiteral("Starting…"));
+        if (heldAfter < 0) {
+            QTest::qWait(1500);
+            QVERIFY(!sounding());
+        } else {
+            QTRY_VERIFY(sounding());
+            QVERIFY(item("voiceDuration")->property("text").toString().contains(u':'));
+            QTest::qWait(heldAfter);
+        }
+        QTest::touchEvent(window, touch).release(0, pt, window);
+        QTRY_VERIFY(item("composerField")->isVisible());
+        QTRY_COMPARE(failed.size(), sent ? 0 : 1);
+        QTRY_COMPARE(messages().size(), before + (sent ? 1 : 0));
+        if (!sent)
+            QCOMPARE(recordings(), files);
+    }
+
+    // The touch is taken away while holding: the recording stays, with the choice to send it.
+    void takenTouchKeepsRecording()
+    {
+        const int before = messages().size();
+        const QPoint pt = centerOf(item("voiceButton"));
+        QTest::touchEvent(window, touch).press(0, pt, window);
+        QTRY_VERIFY(sounding());
+        QTouchEvent cancel(QEvent::TouchCancel, touch);
+        QCoreApplication::sendEvent(window, &cancel);
+        QTRY_VERIFY(item("voiceSendButton")->isVisible());
+        QVERIFY(sounding());
+        QTest::qWait(1200);
+        tap(item("voiceSendButton"));
+        QTRY_COMPARE(messages().size(), before + 1);
+        QTRY_VERIFY(item("voiceButton")->isVisible());
+    }
+
     // On the phone the keyboard closes when recording hides the text field: the window grows and the button moves
     // away under the resting finger. That is no slide (no lock, no cancel); releasing sends.
     void holdSurvivesLayoutShift()
@@ -206,6 +279,7 @@ private Q_SLOTS:
         const QPoint pt = centerOf(item("voiceButton"));
         QTest::touchEvent(window, touch).press(0, pt, window);
         QTRY_VERIFY(item("voiceDuration")->isVisible());
+        QTRY_VERIFY(sounding());
         window->resize(415, 920);
         QTest::qWait(300);
         QVERIFY(centerOf(item("voiceButton")).y() > pt.y() + 100);

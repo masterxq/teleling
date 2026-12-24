@@ -35,7 +35,7 @@ constexpr double ToneHz = 440.0;
 
 bool toneSource()
 {
-    return !RealDevices::allowed() || qEnvironmentVariable("TELELING_VOICE_SOURCE") == QLatin1String("tone");
+    return !RealDevices::allowed() || qEnvironmentVariable("TELELING_VOICE_SOURCE").startsWith(QLatin1String("tone"));
 }
 }
 
@@ -121,6 +121,8 @@ void VoiceRecorder::start()
         m_toneTimer->setInterval(ToneStepMs);
         connect(m_toneTimer, &QTimer::timeout, this, &VoiceRecorder::feedTone);
         m_toneFrames = 0;
+        m_toneDelay = qEnvironmentVariable("TELELING_VOICE_SOURCE").section(QLatin1Char(':'), 1).toInt();
+        m_toneClock.invalidate();
     } else {
         m_input = new QAudioInput(QMediaDevices::defaultAudioInput(), this);
         m_session->setAudioInput(m_input);
@@ -134,12 +136,7 @@ void VoiceRecorder::start()
     m_recorder->setEncodingMode(QMediaRecorder::ConstantBitRateEncoding);
     m_recorder->setOutputLocation(QUrl::fromLocalFile(m_path));
     connect(m_recorder, &QMediaRecorder::recorderStateChanged, this, &VoiceRecorder::onStateChanged);
-    connect(m_recorder, &QMediaRecorder::durationChanged, this, [this](qint64 ms) {
-        if (ms != m_duration) {
-            m_duration = ms;
-            Q_EMIT durationChanged();
-        }
-    });
+    connect(m_recorder, &QMediaRecorder::durationChanged, this, &VoiceRecorder::setDuration);
     connect(m_recorder, &QMediaRecorder::errorOccurred, this, [this](QMediaRecorder::Error, const QString &text) {
         qCWarning(lcVoice) << "recording failed:" << text;
         fail(i18n("Recording failed: %1", text));
@@ -148,6 +145,7 @@ void VoiceRecorder::start()
     m_end = End::None;
     m_duration = 0;
     m_active = true;
+    m_held.start();
     Q_EMIT activeChanged();
     Q_EMIT durationChanged();
     qCInfo(lcVoice) << "voice recording started from" << (tone ? "test tone" : "microphone");
@@ -163,6 +161,7 @@ void VoiceRecorder::finish()
         return;
     }
     m_end = End::Keep;
+    m_heldMs = m_held.elapsed();
     if (m_toneTimer) {
         m_toneTimer->stop();
     }
@@ -193,15 +192,19 @@ void VoiceRecorder::onStateChanged()
     const End end = m_end;
     const QString path = m_path;
     const qint64 ms = m_duration;
+    const qint64 held = m_heldMs;
     reset();
     const qint64 bytes = QFileInfo(path).size();
-    if (end == End::Keep && ms >= MinimumMs && bytes > 0) {
+    if (end == End::Keep && (ms >= MinimumMs || (held >= MinimumMs && ms >= MinimumLateMs)) && bytes > 0) {
         qCInfo(lcVoice) << "voice recording finished:" << ms << "ms," << bytes << "bytes";
         Q_EMIT finished(path, ms);
         return;
     }
     QFile::remove(path);
-    if (end == End::Keep) {
+    if (end == End::Keep && held >= MinimumMs) {
+        qCWarning(lcVoice) << "held for" << held << "ms, but only" << ms << "ms recorded";
+        Q_EMIT failed(i18n("The microphone was not ready yet, nothing was sent. Speak once the time is running."));
+    } else if (end == End::Keep) {
         qCInfo(lcVoice) << "voice recording too short:" << ms << "ms";
         Q_EMIT tooShort();
     }
@@ -241,13 +244,39 @@ void VoiceRecorder::reset()
     m_end = End::None;
     m_active = false;
     Q_EMIT activeChanged();
-    if (m_duration != 0) {
-        m_duration = 0;
-        Q_EMIT durationChanged();
+    setDuration(0);
+}
+
+void VoiceRecorder::setDuration(qint64 ms)
+{
+    if (ms == m_duration) {
+        return;
+    }
+    const bool other = (ms > 0) != (m_duration > 0);
+    m_duration = ms;
+    Q_EMIT durationChanged();
+    if (other) {
+        Q_EMIT recordingChanged();
     }
 }
 
 void VoiceRecorder::feedTone()
+{
+    if (m_held.elapsed() < m_toneDelay) {
+        return;
+    }
+    // In step with the clock from the first buffer the encoder takes, as a microphone.
+    do {
+        if (!sendTone()) {
+            return;
+        }
+        if (!m_toneClock.isValid()) {
+            m_toneClock.start();
+        }
+    } while (m_toneFrames * 1000 / SampleRate < m_toneClock.elapsed());
+}
+
+bool VoiceRecorder::sendTone()
 {
     QAudioFormat format;
     format.setSampleRate(SampleRate);
@@ -260,7 +289,9 @@ void VoiceRecorder::feedTone()
         samples[i] = qint16(8000 * qSin(2 * M_PI * ToneHz * double(m_toneFrames + i) / SampleRate));
     }
     const QAudioBuffer buffer(data, format, m_toneFrames * 1000000 / SampleRate);
-    if (m_toneInput->sendAudioBuffer(buffer)) {
-        m_toneFrames += frames;
+    if (!m_toneInput->sendAudioBuffer(buffer)) {
+        return false;
     }
+    m_toneFrames += frames;
+    return true;
 }
