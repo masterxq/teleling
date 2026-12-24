@@ -78,6 +78,11 @@ impl Session {
     }
 }
 
+/// Written by build.rs, so that the values are in no command line and no log of the build.
+mod built {
+    include!(concat!(env!("OUT_DIR"), "/api.rs"));
+}
+
 /// `api_id` and `api_hash` of the program: from the environment, else from that of the build.
 pub struct Credentials {
     id: i64,
@@ -86,11 +91,11 @@ pub struct Credentials {
 
 impl Credentials {
     pub fn find() -> Result<Self> {
-        let value = |name: &str, built: Option<&str>| {
-            std::env::var(name).ok().filter(|v| !v.is_empty()).or_else(|| built.map(str::to_owned)).unwrap_or_default()
+        let value = |name: &str, built: &str| {
+            std::env::var(name).ok().filter(|v| !v.is_empty()).unwrap_or_else(|| built.to_owned())
         };
-        let id = value("TELELING_API_ID", option_env!("TELELING_API_ID")).trim().parse().unwrap_or(0);
-        let hash = value("TELELING_API_HASH", option_env!("TELELING_API_HASH")).trim().to_owned();
+        let id = value("TELELING_API_ID", built::API_ID).trim().parse().unwrap_or(0);
+        let hash = value("TELELING_API_HASH", built::API_HASH).trim().to_owned();
         if id <= 0 || hash.is_empty() {
             bail!("no_api_credentials: this build has no TELELING_API_ID and TELELING_API_HASH");
         }
