@@ -1,0 +1,76 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The Debian package for arm64, built and tested by debian/build.sh on every
+# push to main, for version tags and on request (Actions, "Run workflow"),
+# against Debian testing, Mobian and the APT registry tuxling. The package is
+# only left as an artifact of the run, it is not published anywhere. A version
+# tag also builds the package for any Debian system (TUXLING=OFF).
+#
+# Secrets: TELELING_API_ID and TELELING_API_HASH, Teleling's credentials for
+# the Telegram API, built into the program. They never reach a pull request:
+# there is no such trigger. debian/build.sh fails when a value shows up in the
+# build log.
+name: deb
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deb-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deb:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    strategy:
+      matrix:
+        tuxling: ${{ fromJSON(startsWith(github.ref, 'refs/tags/') && '["ON", "OFF"]' || '["ON"]') }}
+    steps:
+      # Without them the package builds, but runs only its demo mode
+      - name: credentials
+        env:
+          TELELING_API_ID: ${{ secrets.TELELING_API_ID }}
+          TELELING_API_HASH: ${{ secrets.TELELING_API_HASH }}
+        run: |
+          [ -n "$TELELING_API_ID" ] && [ -n "$TELELING_API_HASH" ] || {
+            echo "::error::the secrets TELELING_API_ID and TELELING_API_HASH are not set"; exit 1; }
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # Downloaded crates for vendoring, keyed by the lockfile
+      - uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/cargo-home
+          key: cargo-vendor-${{ hashFiles('core/Cargo.lock') }}
+          restore-keys: cargo-vendor-
+      # Compiler cache (sccache: Rust, C, C++): the newest one is restored, each run saves its own
+      - uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/sccache
+          key: sccache-${{ matrix.tuxling }}-${{ github.run_id }}
+          restore-keys: sccache-${{ matrix.tuxling }}-
+      - id: build
+        env:
+          TUXLING: ${{ matrix.tuxling }}
+          TELELING_API_ID: ${{ secrets.TELELING_API_ID }}
+          TELELING_API_HASH: ${{ secrets.TELELING_API_HASH }}
+          TELELING_CARGO_HOME: ${{ runner.temp }}/cargo-home
+          TELELING_SCCACHE_DIR: ${{ runner.temp }}/sccache
+          SCCACHE_CACHE_SIZE: 1G
+        run: |
+          set -o pipefail
+          debian/build.sh "$RUNNER_TEMP/deb" | tee "$RUNNER_TEMP/build-sh.log"
+          cat "$RUNNER_TEMP/deb/VERSION" >> "$GITHUB_OUTPUT"
+          grep -E '^(built in|[0-9]+% tests passed)' "$RUNNER_TEMP/build-sh.log" >> "$GITHUB_STEP_SUMMARY" || true
+          { echo '```'; cat "$RUNNER_TEMP/deb/SHA256SUMS"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.tuxling == 'OFF' && 'generic-' || '' }}teleling_${{ steps.build.outputs.version }}_arm64
+          path: ${{ runner.temp }}/deb/
+          if-no-files-found: error
