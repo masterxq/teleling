@@ -204,6 +204,8 @@ void TelelingApi::onResult(const QJsonObject &p)
     if (!ok && cmd == QLatin1String("files_load"))
         m_askedFiles.clear();
 
+    if (id == m_authStartId)
+        m_authStartId = 0;
     Q_EMIT commandFinished(id, ok, error, p.value(QStringLiteral("data")).toObject().toVariantMap());
     if (!ok && !claimed && !showsOwnErrors(cmd)) {
         qCInfo(lcUi) << "command failed:" << cmd << error;
@@ -576,7 +578,10 @@ void TelelingApi::fetchNow()
 
 qint64 TelelingApi::authStart()
 {
-    return command(QStringLiteral("auth_start"));
+    // The core may take seconds and refuses a second one meanwhile.
+    if (m_authStartId <= 0)
+        m_authStartId = command(QStringLiteral("auth_start"));
+    return m_authStartId;
 }
 
 qint64 TelelingApi::authPhone(const QString &phone)

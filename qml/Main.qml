@@ -291,7 +291,7 @@ Kirigami.ApplicationWindow {
             pushPage("pages/WelcomePage.qml");
             // A login that still runs (the window was closed meanwhile) goes on where it was.
             if (Teleling.authStep.length > 0 && Teleling.authStep !== "phone")
-                pushPage("pages/LoginPage.qml");
+                pushPage("pages/LoginPage.qml", { way: "resume" });
         }
     }
 

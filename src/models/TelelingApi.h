@@ -418,6 +418,8 @@ private:
     QString m_accountReason;
     QString m_accountError;
     QVariantMap m_auth;
+    // "auth_start" in flight
+    qint64 m_authStartId = 0;
     QString m_connectionState = QStringLiteral("offline");
     QString m_connectionError;
     QString m_syncState = QStringLiteral("idle");

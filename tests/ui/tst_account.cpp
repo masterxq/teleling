@@ -582,6 +582,94 @@ private Q_SLOTS:
         QTRY_VERIFY(item("sessionEnded"));
     }
 
+    // The way chosen on the first page counts, whatever step an earlier attempt left behind: the phone number is asked for
+    // also while the core still leaves the QR code, and a code already sent is not lost.
+    void loginWays()
+    {
+        const auto step = [this] { return api()->property("authStep").toString(); };
+        const auto back = [this] {
+            auto *stack = window->property("pageStack").value<QObject *>();
+            // A page still sliding in takes the index back.
+            QTRY_VERIFY(!stack->property("columnView").value<QObject *>()->property("moving").toBool());
+            QVERIFY(QMetaObject::invokeMethod(stack, "goBack", Q_ARG(QVariant, QVariant())));
+            QTRY_COMPARE(stack->property("currentIndex").toInt(), 0);
+            QTRY_VERIFY(item("loginPhone"));
+            QTest::qWait(400);
+        };
+        QTRY_VERIFY(item("loginPhone"));
+        QTest::qWait(400);
+        click(item("loginQr"));
+        QTRY_COMPARE(step(), u"qr"_s);
+        QTRY_VERIFY(item("loginQrCode"));
+        QTest::qWait(400);
+        back();
+        QCOMPARE(step(), u"qr"_s);
+        click(item("loginPhone"));
+        bool flashed = false;
+        const auto watch = connect(window, &QQuickWindow::afterAnimating, this, [&] { flashed = flashed || item("loginQrCode"); });
+        QTRY_VERIFY(item("loginNumber"));
+        item("loginNumber")->setProperty("text", u"0151234"_s);
+        QTRY_COMPARE(step(), u"phone"_s);
+        QTest::qWait(500);
+        disconnect(watch);
+        QVERIFY(!flashed);
+        QCOMPARE(item("loginNumber")->property("text").toString(), u"0151234"_s);
+        QVERIFY(!item("loginProblem"));
+        QTRY_VERIFY(item("loginContinue")->isEnabled());
+
+        // Straight from the code page of the QR code, too.
+        back();
+        click(item("loginQr"));
+        QTRY_COMPARE(step(), u"qr"_s);
+        QTRY_VERIFY(item("loginUsePhone"));
+        QTest::qWait(400);
+        QVERIFY(item("loginUsePhone")->mapToScene(QPointF(0, item("loginUsePhone")->height())).y() <= window->height());
+        click(item("loginUsePhone"));
+        QTRY_VERIFY(item("loginNumber"));
+        QTRY_COMPARE(step(), u"phone"_s);
+
+        // A code that was sent is waited for again; the QR code takes over from it.
+        QTRY_VERIFY(item("loginContinue"));
+        type("loginNumber", u"015123456781"_s);
+        QTRY_VERIFY(item("loginContinue")->isEnabled());
+        click(item("loginContinue"));
+        QTRY_VERIFY(item("loginCode"));
+        QTest::qWait(400);
+        back();
+        click(item("loginPhone"));
+        QTRY_VERIFY(item("loginCode"));
+        QTest::qWait(400);
+        back();
+        click(item("loginQr"));
+        QTRY_VERIFY(item("loginQrCode"));
+        QTRY_COMPARE(step(), u"qr"_s);
+        QTest::qWait(400);
+
+        // Changing one's mind while the core still leaves the QR code.
+        back();
+        click(item("loginPhone"));
+        QTRY_VERIFY(item("loginNumber"));
+        QTest::qWait(300);
+        back();
+        click(item("loginQr"));
+        QTRY_VERIFY(item("loginQrCode"));
+        QTest::qWait(1500);
+        QTRY_COMPARE(step(), u"qr"_s);
+        QVERIFY(item("loginQrCode"));
+
+        // Built anew, the window goes on where the login was.
+        QMetaObject::invokeMethod(window, "resetStack");
+        QTRY_VERIFY(item("loginQrCode"));
+        QTest::qWait(500);
+        QCOMPARE(step(), u"qr"_s);
+        back();
+        click(item("loginPhone"));
+        QTRY_VERIFY(item("loginNumber"));
+        QTRY_COMPARE(step(), u"phone"_s);
+        QTest::qWait(400);
+        back();
+    }
+
     // The code goes only to a Telegram app the user may not have: said, with the ways out and without asking again.
     void loginAppOnly()
     {
@@ -609,7 +697,7 @@ private Q_SLOTS:
         QTRY_COMPARE(api()->property("authStep").toString(), u"qr"_s);
         api()->authStart();
         QTRY_COMPARE(api()->property("authStep").toString(), u"phone"_s);
-        QMetaObject::invokeMethod(window->property("pageStack").value<QObject *>(), "pop");
+        QMetaObject::invokeMethod(window->property("pageStack").value<QObject *>(), "goBack", Q_ARG(QVariant, QVariant()));
         QTest::qWait(300);
     }
 

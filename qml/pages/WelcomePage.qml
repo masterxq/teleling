@@ -74,7 +74,7 @@ Kirigami.ScrollablePage {
             implicitHeight: Style.touchTarget
             icon.name: "view-barcode-qr"
             text: i18nc("@action:button", "Log in with a QR code")
-            onClicked: applicationWindow().pushPage("pages/LoginPage.qml", { qr: true })
+            onClicked: applicationWindow().pushPage("pages/LoginPage.qml", { way: "qr" })
         }
 
         QQC2.Label {

@@ -12,10 +12,13 @@ import org.teleling.ui
 Kirigami.ScrollablePage {
     id: page
 
-    // Start with the QR code instead of the phone number.
-    property bool qr: false
+    // How it begins: with the phone number, unless a code or another answer is already waited for; with the QR code; or
+    // where the login was, whatever that is ("resume").
+    property string way: "phone"
     readonly property var auth: Teleling.auth
-    readonly property string step: Teleling.authStep || "phone"
+    // The page chosen by the user while the core is not there yet: leaving the QR code takes it some seconds.
+    property string wanted
+    readonly property string step: wanted || Teleling.authStep || "phone"
     property string problem
     // Password step: the ways out for somebody who does not know it.
     property bool forgotten: false
@@ -28,10 +31,41 @@ Kirigami.ScrollablePage {
     title: i18nc("@title", "Log in")
 
     Component.onCompleted: {
-        if (qr)
-            run(Teleling.authQr());
-        else if (!Teleling.authStep)
-            run(Teleling.authStart());
+        if (way === "qr")
+            askQr();
+        else if (!Teleling.authStep || (Teleling.authStep === "qr" && way === "phone"))
+            askNumber();
+    }
+    function askQr() {
+        way = "qr";
+        // Already there; or leaving since an earlier choice, then it is asked for again below.
+        if (Teleling.authStep === "qr") {
+            wanted = "";
+            return;
+        }
+        wanted = "qr";
+        run(Teleling.authQr());
+    }
+    function askNumber() {
+        way = "phone";
+        wanted = "phone";
+        run(Teleling.authStart());
+    }
+    Connections {
+        target: Teleling
+        property string last
+        Component.onCompleted: last = Teleling.authStep
+        function onAuthChanged() {
+            const now = Teleling.authStep;
+            if (now === last)
+                return;
+            const left = last === "qr" && now === "phone";
+            last = now;
+            if (left && page.way === "qr")
+                page.askQr();
+            else if (now)
+                page.wanted = "";
+        }
     }
     onStepChanged: {
         problem = "";
@@ -86,7 +120,7 @@ Kirigami.ScrollablePage {
         const number = { code: "0151 23456780", wrongcode: "0151 23456780", password: "0151 23456782", forgot: "0151 23456782", register: "0151 23456783",
                          email: "0151 23456784", apponly: "0151 23456787", phone: "" }[arg];
         if (arg === "qr") {
-            run(Teleling.authQr());
+            askQr();
             return true;
         }
         if (number === undefined)
@@ -114,6 +148,9 @@ Kirigami.ScrollablePage {
         id: command
         handlesErrors: true
         onFailed: (error, text) => {
+            // Sending a number leaves the QR code as well.
+            if (page.wanted === "qr")
+                page.wanted = "";
             page.flickable.contentY = 0;
             page.problem = text.charAt(0).toUpperCase() + text.slice(1) + (/[.!?]$/.test(text) ? "" : ".");
         }
@@ -156,7 +193,7 @@ Kirigami.ScrollablePage {
         Step {
             steps: ["phone"]
             heading: i18n("Your phone number")
-            explanation: i18n("Telegram sends a code to this number, or to a device where you are already logged in.")
+            explanation: i18n("Telegram sends you a code. If you are already logged in somewhere, it arrives there, in the chat “Telegram” of the app.")
             PhoneNumberField {
                 id: numberField
                 onAccepted: page.submitPhone()
@@ -171,7 +208,7 @@ Kirigami.ScrollablePage {
                 icon.name: "view-barcode-qr"
                 enabled: !page.busy
                 text: i18nc("@action:button", "Log in with a QR code")
-                onClicked: page.run(Teleling.authQr())
+                onClicked: page.askQr()
             }
         }
 
@@ -179,8 +216,9 @@ Kirigami.ScrollablePage {
         Step {
             steps: ["qr"]
             heading: i18n("Scan with your other device")
-            explanation: i18n("Open Telegram on a device where you are logged in, go to Settings, Devices, and scan this code there.")
+            explanation: i18n("Open Telegram on a phone where you are already logged in, go to Settings, Devices, and scan this code there.")
             Rectangle {
+                objectName: "loginQrCode"
                 Layout.alignment: Qt.AlignHCenter
                 Layout.topMargin: Kirigami.Units.largeSpacing
                 implicitWidth: Kirigami.Units.gridUnit * 15
@@ -200,10 +238,16 @@ Kirigami.ScrollablePage {
                     visible: running
                 }
             }
-            SideButton {
+            QQC2.Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: i18n("Only a device with a camera can scan it. Without one, use the phone number: the code then arrives as a message in your Telegram app, also on a computer.")
+            }
+            MainButton {
+                objectName: "loginUsePhone"
                 icon.name: "phone"
                 text: i18nc("@action:button", "Use the phone number instead")
-                onClicked: page.run(Teleling.authStart())
+                onClicked: page.askNumber()
             }
         }
 
@@ -250,13 +294,13 @@ Kirigami.ScrollablePage {
                 enabled: !page.busy
                 icon.name: "view-barcode-qr"
                 text: i18nc("@action:button", "Log in with a QR code")
-                onClicked: page.run(Teleling.authQr())
+                onClicked: page.askQr()
             }
             SideButton {
                 objectName: "loginOtherNumber"
                 enabled: !page.busy
                 text: page.appOnly ? i18nc("@action:button", "Another number") : i18nc("@action:button", "Wrong number?")
-                onClicked: page.run(Teleling.authStart())
+                onClicked: page.askNumber()
             }
         }
 
@@ -432,7 +476,7 @@ Kirigami.ScrollablePage {
                 icon.name: "view-barcode-qr"
                 enabled: !page.busy
                 text: i18nc("@action:button", "Log in with a QR code")
-                onClicked: page.run(Teleling.authQr())
+                onClicked: page.askQr()
             }
             SideButton {
                 visible: !!page.auth.support_email
@@ -442,7 +486,7 @@ Kirigami.ScrollablePage {
             }
             SideButton {
                 text: i18nc("@action:button", "Use another number")
-                onClicked: page.run(Teleling.authStart())
+                onClicked: page.askNumber()
             }
         }
 
