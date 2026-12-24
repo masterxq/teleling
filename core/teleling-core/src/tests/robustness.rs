@@ -71,7 +71,7 @@ fn damaged_objects() {
     for v in [Value::Null, json!([]), json!("text"), json!({"@type": 5})] {
         mirror.apply(&v);
         translate::message(&mirror, &v);
-        translate::properties(&v, &v);
+        translate::properties(&v, &v, &v);
     }
 }
 

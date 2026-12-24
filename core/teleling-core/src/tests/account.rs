@@ -90,6 +90,17 @@ pub fn own_account(rig: &mut Rig) {
     assert_eq!((&r["total"], &r["entries"][0]["user"], &r["entries"][0]["name"]), (&json!(1), &json!("1003"), &json!("Robert Klein")));
     rig.ok(json!({"cmd": "block", "user": "1003", "blocked": false}));
     assert_eq!(rig.ok(json!({"cmd": "blocked_load"}))["entries"], json!([]));
+    // Channels and groups are named by their chat; the chat of a person means the person.
+    for (thread, user) in [(NEWS, ""), ("1003", "1003")] {
+        rig.ok(json!({"cmd": "block", "thread": thread, "blocked": true}));
+        assert_eq!(rig.thread(thread)["blocked"], true);
+        let entry = rig.ok(json!({"cmd": "blocked_load"}))["entries"][0].clone();
+        assert_eq!((&entry["thread"], text(&entry["user"])), (&json!(thread), user));
+        rig.ok(json!({"cmd": "block", "thread": entry["thread"], "blocked": false}));
+        assert_eq!(rig.ok(json!({"cmd": "blocked_load"}))["total"], 0);
+        assert_eq!(rig.thread(thread)["blocked"], false);
+    }
+    assert_eq!(rig.error(json!({"cmd": "block", "blocked": true})), "invalid_command");
 
     // Name, number, terms
     for (name, state) in [("freier_name", "free"), ("belegt", "taken"), ("miasommer", "taken"), ("x", "invalid"), ("@alexberg", "free")] {

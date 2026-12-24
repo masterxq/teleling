@@ -16,6 +16,12 @@ static NULL: Value = Value::Null;
 pub const CLOSED_WINDOW: usize = 30;
 /// Default for pictures and stickers that are downloaded without being asked for.
 const AUTO_DOWNLOAD_BYTES: i64 = 2 << 20;
+/// Limits of Telegram that TDLib does not name: characters of a question, an answer and an explanation of a poll,
+/// and how far ahead a message may be scheduled.
+pub const POLL_QUESTION: usize = 255;
+pub const POLL_OPTION: usize = 100;
+pub const POLL_EXPLANATION: usize = 200;
+pub const SCHEDULE_DAYS: i64 = 365;
 /// A mute time beyond this is "for ever".
 const FOREVER_SECONDS: i64 = 366 * 86400;
 
@@ -33,6 +39,8 @@ pub enum Effect {
     Profile,
     User(i64),
     Group(i64),
+    /// The scheduled messages of a chat changed.
+    Scheduled(i64),
     /// TDLib's authorization or connection state.
     Authorization(Value),
     Connection(String),
@@ -79,6 +87,8 @@ pub struct Chat {
     /// Who is doing something: author and kind.
     pub typing: Vec<(String, &'static str)>,
     pub window: Option<Window>,
+    /// Scheduled messages as far as they are known; never part of the window.
+    pub scheduled: BTreeMap<i64, Value>,
     pub members: Option<Members>,
     pub open: bool,
 }
@@ -126,6 +136,8 @@ pub struct Policy {
 
 pub struct Mirror {
     me: i64,
+    /// Limits TDLib names, by the name of the option.
+    options: HashMap<String, i64>,
     chats: HashMap<i64, Chat>,
     users: HashMap<i64, Value>,
     users_full: HashMap<i64, Value>,
@@ -160,6 +172,7 @@ impl Default for Mirror {
     fn default() -> Self {
         Self {
             me: 0,
+            options: HashMap::new(),
             chats: HashMap::new(),
             users: HashMap::new(),
             users_full: HashMap::new(),
@@ -183,6 +196,11 @@ impl Default for Mirror {
             auth_at: std::time::Instant::now(),
         }
     }
+}
+
+/// A part of the collection of stickers and GIFs changed.
+fn collection(list: &str) -> Vec<Effect> {
+    vec![Effect::Emit("stickers_changed", json!({"list": list}))]
 }
 
 /// End of a mute time of TDLib (seconds from now).
@@ -341,13 +359,20 @@ impl Mirror {
         }
     }
 
-    pub fn can_send(&self, c: &Chat) -> bool {
+    /// Whether the user may send what needs this field of `chatPermissions`.
+    pub fn allowed(&self, c: &Chat, permission: &str) -> bool {
         if let Some(user) = self.private_user(c) {
-            return kind(&self.user(user)["type"]) != "userTypeDeleted" && kind(&c.raw["type"]) != "chatTypeSecret";
+            let possible = kind(&self.user(user)["type"]) != "userTypeDeleted" && kind(&c.raw["type"]) != "chatTypeSecret";
+            return possible
+                && match permission {
+                    "can_send_polls" => matches!(self.chat_kind(c), "self" | "bot"),
+                    "can_send_voice_notes" => !flag(&self.user_full(user)["has_restricted_voice_and_video_note_messages"]),
+                    _ => true,
+                };
         }
         let group = self.group_of(c);
         let status = &group["status"];
-        let everyone = flag(&c.raw["permissions"]["can_send_basic_messages"]);
+        let everyone = flag(&c.raw["permissions"][permission]);
         if kind(&c.raw["type"]) == "chatTypeBasicGroup" && !flag(&group["is_active"]) {
             return false;
         }
@@ -357,9 +382,22 @@ impl Mirror {
                 !flag(&c.raw["type"]["is_channel"]) || flag(&status["rights"]["can_post_messages"])
             }
             "chatMemberStatusMember" => !flag(&c.raw["type"]["is_channel"]) && everyone,
-            "chatMemberStatusRestricted" => everyone && flag(&status["permissions"]["can_send_basic_messages"]),
+            "chatMemberStatusRestricted" => everyone && flag(&status["permissions"][permission]),
             _ => false,
         }
+    }
+
+    /// Whether a message can wait until the other person is online: only when Telegram shows that exactly.
+    pub fn when_online(&self, c: &Chat) -> bool {
+        let status = self.private_user(c).map_or("", |user| kind(&self.user(user)["status"]));
+        self.chat_kind(c) == "contact"
+            && self.allowed(c, "can_send_basic_messages")
+            && matches!(status, "userStatusOnline" | "userStatusOffline")
+    }
+
+    /// A limit named by TDLib; `default` as long as it has not been.
+    pub fn limit(&self, option: &str, default: i64) -> i64 {
+        self.options.get(option).copied().filter(|l| *l > 0).unwrap_or(default)
     }
 
     fn scope(&self, c: &Chat) -> usize {
@@ -391,10 +429,10 @@ impl Mirror {
         self.failed_downloads.contains(&file)
     }
 
-    /// A message from the loaded ones, the newest of the chat or a replied one.
+    /// A message from the loaded ones, the scheduled ones, the newest of the chat or a replied one.
     pub fn message(&self, chat: i64, id: i64) -> Option<&Value> {
         let c = self.chats.get(&chat);
-        c.and_then(|c| c.window.as_ref()?.messages.get(&id))
+        c.and_then(|c| c.window.as_ref().and_then(|w| w.messages.get(&id)).or_else(|| c.scheduled.get(&id)))
             .or_else(|| c.map(|c| &c.raw["last_message"]).filter(|m| m.is_object() && int(&m["id"]) == id))
             .or_else(|| self.replies.get(&(chat, id)).filter(|m| m.is_object()))
     }
@@ -439,6 +477,15 @@ impl Mirror {
             "messages" => self.messages_json(thread(), int(&q["before_id"]), int(&q["limit"])),
             "message" => self.message(thread(), int(&q["id"])).map_or(Value::Null, |m| translate::message(self, m)),
             "unread_total" => json!(self.unread),
+            "limits" => json!({
+                "message_length": self.limit("message_text_length_max", 4096),
+                "caption_length": self.limit("message_caption_length_max", 1024),
+                "poll_question": POLL_QUESTION,
+                "poll_option": POLL_OPTION,
+                "poll_options": self.limit("poll_answer_count_max", 10),
+                "poll_explanation": POLL_EXPLANATION,
+                "schedule_days": SCHEDULE_DAYS,
+            }),
             "contacts" => self.contacts_json(text(&q["filter"]), int(&q["offset"]), int(&q["limit"])),
             "user" => match int(&q["user"]) {
                 id if self.users.contains_key(&id) => translate::contact(self, id),
@@ -484,6 +531,9 @@ impl Mirror {
     // ------------------------------------------------------------------------------------------------- helpers
 
     fn message_event(&self, name: &'static str, m: &Value) -> Effect {
+        if m["scheduling_state"].is_object() {
+            return Effect::Scheduled(int(&m["chat_id"]));
+        }
         Effect::Emit(name, json!({"message": translate::message(self, m)}))
     }
 
@@ -605,7 +655,8 @@ impl Mirror {
             change(last);
             effects.push(Effect::Thread(chat));
         }
-        if let Some(m) = c.window.as_mut().and_then(|w| w.messages.get_mut(&id)) {
+        let loaded = c.window.as_mut().and_then(|w| w.messages.get_mut(&id));
+        if let Some(m) = loaded.or_else(|| c.scheduled.get_mut(&id)) {
             change(m);
             let m = m.clone();
             self.add_message_files(&m);
@@ -615,6 +666,8 @@ impl Mirror {
     }
 
     fn drop_message_files(&mut self, chat: i64, gone: impl Fn(i64) -> bool) {
+        let scheduled = self.chats.get(&chat).map(|c| &c.scheduled);
+        let gone = |id: i64| gone(id) && !scheduled.is_some_and(|s| s.contains_key(&id));
         self.files.retain(|_, f| {
             f.owners.retain(|o| !matches!(o, Owner::Message(c, id) if *c == chat && gone(*id)));
             !f.owners.is_empty()
@@ -701,6 +754,32 @@ impl Mirror {
         }
     }
 
+    /// Takes over all scheduled messages of a chat.
+    pub fn set_scheduled(&mut self, chat: i64, messages: &[Value]) -> Vec<Effect> {
+        let Some(c) = self.chats.get_mut(&chat) else { return Vec::new() };
+        let messages: Vec<Value> = messages.iter().filter(|m| m["scheduling_state"].is_object()).cloned().collect();
+        let new = messages.iter().map(|m| (int(&m["id"]), m.clone())).collect();
+        let old = std::mem::replace(&mut c.scheduled, new);
+        self.drop_message_files(chat, |id| old.contains_key(&id));
+        let mut effects = Vec::new();
+        for m in &messages {
+            self.add_message_files(m);
+            self.want_for_message(m, &mut effects);
+        }
+        effects
+    }
+
+    /// The scheduled messages of a chat, the next one first.
+    pub fn scheduled_json(&self, chat: i64) -> Value {
+        let Some(c) = self.chat(chat) else { return json!([]) };
+        let mut found: Vec<&Value> = c.scheduled.values().collect();
+        found.sort_by_key(|m| {
+            let state = &m["scheduling_state"];
+            (kind(state) == "messageSchedulingStateSendWhenOnline", int(&state["send_date"]), int(&m["id"]))
+        });
+        found.into_iter().map(|m| translate::message(self, m)).collect()
+    }
+
     pub fn add_reply(&mut self, chat: i64, id: i64, original: Value) -> Vec<Effect> {
         let Some(key) = self.message(chat, id).and_then(translate::replied) else { return Vec::new() };
         self.replies.insert(key, original);
@@ -743,13 +822,15 @@ impl Mirror {
     fn new_message(&mut self, m: &Value) -> Vec<Effect> {
         let (chat, id) = (int(&m["chat_id"]), int(&m["id"]));
         let mut effects = Vec::new();
-        if !m["scheduling_state"].is_null() {
-            return effects;
-        }
         if kind(&m["sending_state"]) == "messageSendingStatePending" {
             self.sending.insert((chat, id));
         }
         let Some(c) = self.chats.get_mut(&chat) else { return effects };
+        if !m["scheduling_state"].is_null() {
+            c.scheduled.insert(id, m.clone());
+            self.add_message_files(m);
+            return vec![Effect::Scheduled(chat)];
+        }
         let known = c.window.as_ref().is_some_and(|w| w.messages.contains_key(&id));
         // In a chat that is not shown TDLib may leave out messages; the check is at `updateChatLastMessage`.
         if c.window.is_some() {
@@ -774,6 +855,16 @@ impl Mirror {
         let (chat, id) = (int(&m["chat_id"]), int(&m["id"]));
         self.sending.remove(&(chat, old));
         let mut effects = vec![Effect::SendingDone];
+        if !m["scheduling_state"].is_null() {
+            if let Some(c) = self.chats.get_mut(&chat) {
+                c.scheduled.remove(&old);
+                c.scheduled.insert(id, m.clone());
+            }
+            self.drop_message_files(chat, |i| i == old);
+            self.add_message_files(m);
+            effects.push(Effect::Scheduled(chat));
+            return effects;
+        }
         self.drop_message_files(chat, |i| i == old);
         let mut replies = Vec::new();
         if let Some(w) = self.chats.get_mut(&chat).and_then(|c| c.window.as_mut()) {
@@ -801,7 +892,7 @@ impl Mirror {
         effects
     }
 
-    fn delete_messages(&mut self, chat: i64, ids: Vec<i64>) -> Vec<Effect> {
+    fn delete_messages(&mut self, chat: i64, mut ids: Vec<i64>) -> Vec<Effect> {
         self.held.retain(|m| int(&m["chat_id"]) != chat || !ids.contains(&int(&m["id"])));
         let mut effects = Vec::new();
         for id in &ids {
@@ -815,8 +906,18 @@ impl Mirror {
                 w.messages.remove(id);
             }
         }
+        let waiting: Vec<i64> = match self.chats.get_mut(&chat) {
+            Some(c) => ids.iter().copied().filter(|id| c.scheduled.remove(id).is_some()).collect(),
+            None => Vec::new(),
+        };
         self.drop_message_files(chat, |id| ids.contains(&id));
-        effects.push(Effect::Emit("message_removed", json!({"thread": chat.to_string(), "ids": ids})));
+        if !waiting.is_empty() {
+            effects.push(Effect::Scheduled(chat));
+            ids.retain(|id| !waiting.contains(id));
+        }
+        if !ids.is_empty() {
+            effects.push(Effect::Emit("message_removed", json!({"thread": chat.to_string(), "ids": ids})));
+        }
         effects
     }
 
@@ -905,6 +1006,16 @@ impl Mirror {
                 self.me = int(&u["value"]["value"]);
                 Vec::new()
             }
+            "updateOption" => {
+                if kind(&u["value"]) == "optionValueInteger" {
+                    self.options.insert(text(&u["name"]).to_owned(), int(&u["value"]["value"]));
+                }
+                Vec::new()
+            }
+            "updateInstalledStickerSets" if kind(&u["sticker_type"]) == "stickerTypeRegular" => collection("installed"),
+            "updateRecentStickers" if !flag(&u["is_attached"]) => collection("recent"),
+            "updateFavoriteStickers" => collection("favorite"),
+            "updateSavedAnimations" => collection("gifs"),
             "updateUser" => self.new_user(&u["user"]),
             "updateUserStatus" => {
                 let user = int(&u["user_id"]);
@@ -960,6 +1071,7 @@ impl Mirror {
                 effects.extend(self.group_effect(chat));
                 effects
             }
+            "updateChatHasScheduledMessages" => field(self, "has_scheduled_messages"),
             "updateChatPermissions" => field(self, "permissions"),
             "updateChatHasProtectedContent" => field(self, "has_protected_content"),
             "updateChatAvailableReactions" => field(self, "available_reactions"),
@@ -1109,6 +1221,7 @@ impl Mirror {
             mute: own_mute(&raw["notification_settings"]),
             typing: Vec::new(),
             window: None,
+            scheduled: BTreeMap::new(),
             members: None,
             open: false,
         };
@@ -1190,7 +1303,8 @@ impl Mirror {
         for (chat, c) in &self.chats {
             let last = Some(&c.raw["last_message"]).filter(|m| is_it(m)).into_iter();
             let loaded = c.window.iter().flat_map(|w| w.messages.values()).filter(|m| is_it(m));
-            found.extend(last.chain(loaded).map(|m| (*chat, int(&m["id"]))));
+            let scheduled = c.scheduled.values().filter(|m| is_it(m));
+            found.extend(last.chain(loaded).chain(scheduled).map(|m| (*chat, int(&m["id"]))));
         }
         found.sort_unstable();
         found.dedup();

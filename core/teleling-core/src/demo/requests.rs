@@ -37,7 +37,8 @@ pub fn needs_server(s: &Server, r: &Value) -> bool {
         | "searchMessages" | "searchChatsOnServer" | "searchPublicChats" | "searchPublicChat" | "searchUserByPhoneNumber"
         | "getMessageLinkInfo" | "checkChatInviteLink" | "joinChatByInviteLink" | "joinChat" | "leaveChat"
         | "editMessageText" | "editMessageCaption" | "setPollAnswer" | "setMessageSenderBlockList" | "setName" | "setBio"
-        | "setProfilePhoto" | "deleteProfilePhoto" => true,
+        | "setProfilePhoto" | "deleteProfilePhoto" | "stopPoll" | "editMessageSchedulingState" | "searchStickerSets"
+        | "searchStickerSet" | "searchStickers" | "changeStickerSet" => true,
         _ => false,
     }
 }
@@ -267,6 +268,14 @@ impl Server {
                 }
                 self.emit(update);
             }
+            "setMessageSenderBlockList" if kind(&r["sender_id"]) == "messageSenderChat" => {
+                let chat = int(&r["sender_id"]["chat_id"]);
+                if !self.w.chats.contains_key(&chat) {
+                    return fail(400, "Chat not found");
+                }
+                self.announce(chat);
+                self.set_chat(chat, "block_list", &r["block_list"], "updateChatBlockList");
+            }
             "setMessageSenderBlockList" => {
                 let user = int(&r["sender_id"]["user_id"]);
                 if !self.w.users.contains_key(&user) {
@@ -309,13 +318,14 @@ impl Server {
                         _ => json!({"@type": "messageOriginUser", "sender_user_id": int(&m["sender_id"]["user_id"])}),
                     };
                     let info = json!({"@type": "messageForwardInfo", "origin": origin, "date": m["date"]});
-                    let answer = self.post(chat, vec![m["content"].clone()], &json!({"forward_info": info}))?;
+                    let options = json!({"forward_info": info, "scheduling_state": r["options"]["scheduling_state"]});
+                    let answer = self.post(chat, vec![m["content"].clone()], &options)?;
                     sent.extend(list(&answer["messages"]).iter().cloned());
                 }
                 return Ok(messages(sent));
             }
             "editMessageText" | "editMessageCaption" => {
-                if !self.w.chats[&chat].messages.contains_key(&id) {
+                if self.w.chats[&chat].find(id).is_none() {
                     return fail(400, "Message not found");
                 }
                 let new = if kind(r) == "editMessageText" { &r["input_message_content"]["text"] } else { &r["caption"] };
@@ -340,10 +350,15 @@ impl Server {
                 self.show_reactions(chat, id);
             }
             "getMessageProperties" => {
-                let Some(m) = self.w.chats[&chat].messages.get(&id) else { return fail(400, "Message not found") };
+                let Some(m) = self.w.chats[&chat].find(id) else { return fail(400, "Message not found") };
+                if m["scheduling_state"].is_object() {
+                    let editable = m["content"]["text"].is_object() || m["content"]["caption"].is_object();
+                    return Ok(json!({"@type": "messageProperties", "can_be_deleted_only_for_self": true, "can_be_edited": editable,
+                        "can_edit_scheduling_state": m["sending_state"].is_null()}));
+                }
                 let own = flag(&m["is_outgoing"]);
                 let sent = m["sending_state"].is_null();
-                let editable = m["content"]["text"].is_object() || m["content"]["caption"].is_object();
+                let editable = ["text", "caption", "poll"].iter().any(|f| m["content"][*f].is_object());
                 let save = flag(&m["can_be_saved"]);
                 let channel = flag(&m["is_channel_post"]);
                 return Ok(json!({"@type": "messageProperties", "can_be_copied": save, "can_be_deleted_only_for_self": !channel,
@@ -358,10 +373,31 @@ impl Server {
                 return Ok(json!({"@type": "availableReactions", "top_reactions": top, "recent_reactions": [],
                     "popular_reactions": [], "allow_custom_emoji": false, "are_tags": false}));
             }
+            "stopPoll" => {
+                if !self.w.chats[&chat].find(id).is_some_and(|m| flag(&m["is_outgoing"]) && m["content"]["poll"].is_object()) {
+                    return fail(400, "Poll can't be stopped");
+                }
+                self.w.change(chat, id, |m| m["content"]["poll"]["is_closed"] = json!(true));
+                self.show_poll(chat, id);
+            }
+            "getChatScheduledMessages" => {
+                let ids: Vec<i64> = self.w.chats[&chat].scheduled.keys().rev().copied().collect();
+                return Ok(messages(ids.into_iter().filter_map(|id| self.w.message_value(chat, id)).collect()));
+            }
+            "editMessageSchedulingState" => return self.reschedule(chat, id, &r["scheduling_state"]),
             "setPollAnswer" => self.vote(chat, id, &ids(&r["option_ids"])),
             "searchChatMessages" | "searchMessages" => return self.search(chat, r),
 
             // Files
+            "downloadFile" if flag(&r["synchronous"]) => {
+                let file = int(&r["file_id"]);
+                if !self.w.files.contains_key(&file) {
+                    return fail(400, "Invalid file identifier");
+                }
+                self.w.finish_download(file);
+                self.show_file(file);
+                return Ok(self.w.files[&file].value.clone());
+            }
             "downloadFile" => return self.download(int(&r["file_id"])),
             "cancelDownloadFile" => {
                 let file = int(&r["file_id"]);
@@ -474,6 +510,7 @@ impl Server {
             "deleteProfilePhoto" => self.change_me(|me| {
                 me.as_object_mut().map(|o| o.remove("profile_photo"));
             }),
+            name if super::stickers::REQUESTS.contains(&name) => return self.perform_stickers(r),
             other => return fail(400, &format!("Demo: no answer to {other}")),
         }
         Ok(ok())
@@ -550,7 +587,9 @@ impl Server {
             options["reply_to"] = json!({"@type": "messageReplyToMessage", "chat_id": chat, "message_id": reply,
                 "checklist_task_id": 0, "poll_option_id": "", "origin_send_date": 0});
         }
+        options["scheduling_state"] = r["options"]["scheduling_state"].clone();
         let sent = self.post(chat, contents, &options)?;
+        self.used_sticker(&sent["messages"][0]["content"]["sticker"]);
         if flag(&inputs[0]["clear_draft"]) && self.w.chats[&chat].raw["draft_message"].is_object() {
             let _ = self.perform(&json!({"@type": "setChatDraftMessage", "chat_id": chat}));
         }
@@ -594,6 +633,10 @@ impl Server {
                 o["vote_percentage"] = json!(int(&o["voter_count"]) * 100 / total.max(1));
             }
         });
+        self.show_poll(chat, id);
+    }
+
+    fn show_poll(&self, chat: i64, id: i64) {
         if let Some(m) = self.w.message_value(chat, id) {
             self.emit(json!({"@type": "updatePoll", "poll": m["content"]["poll"]}));
         }
@@ -648,6 +691,9 @@ fn link_type(link: &str) -> Value {
         return json!({"@type": "internalLinkTypeUnknownDeepLink", "link": link});
     };
     match path.trim_end_matches('/').split_once('/') {
+        Some(("addstickers", name)) => {
+            json!({"@type": "internalLinkTypeStickerSet", "sticker_set_name": name, "expect_custom_emoji": false})
+        }
         None if path.starts_with('+') => json!({"@type": "internalLinkTypeChatInvite", "invite_link": link}),
         Some(("joinchat", _)) => json!({"@type": "internalLinkTypeChatInvite", "invite_link": link}),
         None => json!({"@type": "internalLinkTypePublicChat", "chat_username": path, "draft_text": "", "open_profile": false}),

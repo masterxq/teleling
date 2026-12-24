@@ -3,7 +3,7 @@
 //! Commands run concurrently on it; queries are answered on the calling thread from the mirror.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -54,6 +54,11 @@ impl Config {
 
     pub fn files_dir(&self) -> PathBuf {
         self.data_dir.join("files")
+    }
+
+    /// Preview pictures made for files that are being sent.
+    pub fn previews_dir(&self) -> PathBuf {
+        self.outbox_dir().join("previews")
     }
 
     /// Where the application puts files it is about to send.
@@ -390,8 +395,12 @@ pub struct Core {
     /// They are sent a little later.
     flushing: Cell<bool>,
     contacts_due: Cell<bool>,
+    /// Files of the collection of stickers and GIFs on their way.
+    pub collecting: RefCell<HashSet<i64>>,
     pub session: session::Session,
     pub connection: connection::Connection,
+    /// Messages are handed to TDLib in the order of the commands, also when preparing a file takes a moment.
+    pub send_turn: tokio::sync::Mutex<()>,
     /// Signalled when a message was sent or failed.
     pub sending_done: tokio::sync::Notify,
 }
@@ -401,6 +410,7 @@ struct Changed {
     threads: BTreeSet<i64>,
     users: BTreeSet<i64>,
     groups: BTreeSet<i64>,
+    scheduled: BTreeSet<i64>,
     unread: bool,
     contacts: bool,
     profile: bool,
@@ -420,8 +430,10 @@ impl Core {
             changed: RefCell::default(),
             flushing: Cell::new(false),
             contacts_due: Cell::new(false),
+            collecting: RefCell::default(),
             session: session::Session::default(),
             connection: connection::Connection::default(),
+            send_turn: tokio::sync::Mutex::new(()),
             sending_done: tokio::sync::Notify::new(),
         }
     }
@@ -466,6 +478,9 @@ impl Core {
             }
             Effect::Group(id) => {
                 self.changed.borrow_mut().groups.insert(id);
+            }
+            Effect::Scheduled(id) => {
+                self.changed.borrow_mut().scheduled.insert(id);
             }
             Effect::UnreadTotal => self.changed.borrow_mut().unread = true,
             Effect::Contacts => self.changed.borrow_mut().contacts = true,
@@ -553,6 +568,9 @@ impl Core {
         }
         for id in changed.groups {
             self.emit("group_updated", json!({"thread": id.to_string()}));
+        }
+        for id in changed.scheduled {
+            self.emit("scheduled_changed", json!({"thread": id.to_string()}));
         }
         if changed.unread {
             self.emit("unread_total", json!({"count": mirror.unread_total()}));

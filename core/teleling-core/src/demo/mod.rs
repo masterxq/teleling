@@ -6,6 +6,7 @@ mod account;
 mod fixtures;
 mod media;
 mod requests;
+mod stickers;
 mod world;
 
 use std::collections::BTreeMap;
@@ -338,6 +339,10 @@ impl Server {
         self.registered.store(true, Ordering::Relaxed);
         self.emit(json!({"@type": "updateOption", "name": "my_id",
             "value": {"@type": "optionValueInteger", "value": ME.to_string()}}));
+        for (name, value) in [("poll_answer_count_max", 12), ("message_text_length_max", 4096), ("message_caption_length_max", 1024)] {
+            self.emit(json!({"@type": "updateOption", "name": name,
+                "value": {"@type": "optionValueInteger", "value": value.to_string()}}));
+        }
         for (scope, mute) in [("PrivateChats", 0), ("GroupChats", 0), ("ChannelChats", 0)] {
             self.emit(json!({"@type": "updateScopeNotificationSettings",
                 "scope": {"@type": format!("notificationSettingsScope{scope}")},
@@ -497,6 +502,7 @@ impl Server {
         let last = c.last().map(|m| int(&m["id"]));
         ids.iter().for_each(|id| {
             c.messages.remove(id);
+            c.scheduled.remove(id);
         });
         let last_gone = last.is_some_and(|id| ids.contains(&id));
         self.emit(json!({"@type": "updateDeleteMessages", "chat_id": chat, "message_ids": ids, "is_permanent": true,
@@ -504,6 +510,7 @@ impl Server {
         if last_gone {
             self.show_last(chat);
         }
+        self.show_scheduled(chat);
         self.show_read(chat);
     }
 
@@ -566,6 +573,7 @@ impl Server {
                 s.show_reactions(chat, id);
             }),
             "edit" => self.happens(move |s| s.change_content(chat, id, &content)),
+            "send_scheduled" => self.happens(move |s| s.send_next_scheduled(chat)),
             "delete" => self.happens(move |s| s.remove_messages(chat, &[id])),
             _ => return fail(400, "UNKNOWN_ACTION"),
         }
@@ -580,10 +588,11 @@ impl Server {
             return fail(400, "Chat not found");
         }
         self.announce(chat);
+        let state = &options["scheduling_state"];
         let album = if contents.len() > 1 { (now() << 20) + self.next_job as i64 } else { 0 };
         let mut posted = Vec::new();
         for content in contents {
-            let id = self.w.chats[&chat].next_pending_id();
+            let id = if state.is_object() { self.w.next_scheduled_id() } else { self.w.chats[&chat].next_pending_id() };
             let mut m = self.w.message(chat, id, ME, now(), content);
             m["is_outgoing"] = json!(true);
             m["media_album_id"] = json!(album.to_string());
@@ -592,6 +601,11 @@ impl Server {
                 if options[field].is_object() {
                     m[field] = options[field].clone();
                 }
+            }
+            if state.is_object() {
+                self.post_scheduled(chat, id, &mut m, state);
+                posted.push(m);
+                continue;
             }
             if let Some(c) = self.w.chats.get_mut(&chat) {
                 c.messages.insert(id, m.clone());
@@ -609,17 +623,7 @@ impl Server {
     fn deliver(&mut self, chat: i64, old: i64) {
         // Deleted while it waited.
         let Some(mut m) = self.w.message_value(chat, old) else { return };
-        for file in requests::uploads(&m) {
-            if let Some(f) = self.w.files.get_mut(&file) {
-                let size = f.value["size"].clone();
-                let remote = &mut f.value["remote"];
-                remote["is_uploading_active"] = json!(false);
-                remote["is_uploading_completed"] = json!(true);
-                remote["uploaded_size"] = size;
-            }
-            self.show_file(file);
-        }
-        self.w.refresh(&mut m);
+        self.finish_uploads(&mut m);
         if text(&m["content"]["text"]["text"]).trim().eq_ignore_ascii_case(FAILING) {
             let error = json!({"@type": "error", "code": 400, "message": "DEMO_FAILED"});
             m["sending_state"] = json!({"@type": "messageSendingStateFailed", "error": error, "can_retry": true,
@@ -653,6 +657,128 @@ impl Server {
         } else if chat > 0 {
             self.after(self.options.delay * 4, move |s| s.happens(move |s| s.others_read(chat)));
         }
+    }
+
+    fn finish_uploads(&mut self, m: &mut Value) {
+        for file in requests::uploads(m) {
+            if let Some(f) = self.w.files.get_mut(&file) {
+                let size = f.value["size"].clone();
+                let remote = &mut f.value["remote"];
+                remote["is_uploading_active"] = json!(false);
+                remote["is_uploading_completed"] = json!(true);
+                remote["uploaded_size"] = size;
+            }
+            self.show_file(file);
+        }
+        self.w.refresh(m);
+    }
+
+    // ---------------------------------------------------------------------------------------------- scheduled
+
+    /// Reports whether a chat has scheduled messages, when that changed.
+    fn show_scheduled(&mut self, chat: i64) {
+        let Some(c) = self.w.chats.get_mut(&chat) else { return };
+        let has = !c.scheduled.is_empty();
+        if flag(&c.raw["has_scheduled_messages"]) != has {
+            c.raw["has_scheduled_messages"] = json!(has);
+            self.emit(json!({"@type": "updateChatHasScheduledMessages", "chat_id": chat, "has_scheduled_messages": has}));
+        }
+    }
+
+    fn post_scheduled(&mut self, chat: i64, id: i64, m: &mut Value, state: &Value) {
+        m["scheduling_state"] = state.clone();
+        if state["send_date"].is_i64() {
+            m["date"] = state["send_date"].clone();
+        }
+        if let Some(c) = self.w.chats.get_mut(&chat) {
+            c.scheduled.insert(id, m.clone());
+        }
+        self.emit(json!({"@type": "updateNewMessage", "message": m}));
+        self.show_scheduled(chat);
+        self.online(move |s| {
+            // Deleted while it waited.
+            let Some(mut m) = s.w.chats.get_mut(&chat).and_then(|c| c.scheduled.remove(&id)) else { return };
+            s.finish_uploads(&mut m);
+            let new = s.w.next_scheduled_id();
+            m["id"] = json!(new);
+            m.as_object_mut().map(|o| o.remove("sending_state"));
+            if let Some(c) = s.w.chats.get_mut(&chat) {
+                c.scheduled.insert(new, m.clone());
+            }
+            s.emit(json!({"@type": "updateMessageSendSucceeded", "message": m, "old_message_id": id}));
+            s.await_time(chat, new);
+        });
+    }
+
+    /// Sends a scheduled message when its time has come.
+    fn await_time(&mut self, chat: i64, id: i64) {
+        let Some(date) = self.w.chats[&chat].find(id).map(|m| int(&m["scheduling_state"]["send_date"])).filter(|d| *d > 0) else { return };
+        let left = Duration::from_secs((date - now()).max(0) as u64);
+        self.after(left, move |s| s.happens(move |s| s.send_scheduled(chat, &[id])));
+    }
+
+    /// Scheduled messages leave their list and come back as new ones.
+    fn send_scheduled(&mut self, chat: i64, ids: &[i64]) {
+        for id in ids {
+            let Some(mut m) = self.w.chats.get_mut(&chat).and_then(|c| c.scheduled.remove(id)) else { continue };
+            self.emit(json!({"@type": "updateDeleteMessages", "chat_id": chat, "message_ids": [id], "is_permanent": true,
+                "from_cache": false}));
+            let Some(c) = self.w.chats.get_mut(&chat) else { return };
+            let new = c.next_id();
+            m["id"] = json!(new);
+            m["date"] = json!(now());
+            m.as_object_mut().map(|o| o.remove("scheduling_state"));
+            c.messages.insert(new, m.clone());
+            c.archived.get_or_insert(false);
+            self.emit(json!({"@type": "updateNewMessage", "message": m}));
+            self.show_last(chat);
+        }
+        self.show_scheduled(chat);
+    }
+
+    fn send_next_scheduled(&mut self, chat: i64) {
+        let due = |m: &Value| match int(&m["scheduling_state"]["send_date"]) {
+            0 => i64::MAX,
+            date => date,
+        };
+        let next = self.w.chats[&chat].scheduled.iter().min_by_key(|(_, m)| due(m)).map(|(id, _)| *id);
+        self.send_scheduled(chat, &next.map(|id| self.scheduled_album(chat, id)).unwrap_or_default());
+    }
+
+    /// The scheduled messages that belong together with one.
+    fn scheduled_album(&self, chat: i64, id: i64) -> Vec<i64> {
+        let all = &self.w.chats[&chat].scheduled;
+        match all.get(&id).map(|m| int(&m["media_album_id"])) {
+            None => Vec::new(),
+            Some(0) => vec![id],
+            Some(album) => all.iter().filter(|(_, m)| int(&m["media_album_id"]) == album).map(|(id, _)| *id).collect(),
+        }
+    }
+
+    fn reschedule(&mut self, chat: i64, id: i64, state: &Value) -> Answer {
+        let ids = self.scheduled_album(chat, id);
+        if ids.is_empty() {
+            return fail(400, "Message not found");
+        }
+        if state.is_null() {
+            self.send_scheduled(chat, &ids);
+            return Ok(ok());
+        }
+        for old in ids {
+            // The time is part of the id.
+            let new = self.w.next_scheduled_id();
+            let Some(c) = self.w.chats.get_mut(&chat) else { break };
+            let Some(mut m) = c.scheduled.remove(&old) else { continue };
+            m["id"] = json!(new);
+            m["scheduling_state"] = state.clone();
+            m["date"] = json!(int(&state["send_date"]));
+            c.scheduled.insert(new, m.clone());
+            self.emit(json!({"@type": "updateDeleteMessages", "chat_id": chat, "message_ids": [old], "is_permanent": true,
+                "from_cache": false}));
+            self.emit(json!({"@type": "updateNewMessage", "message": m}));
+            self.await_time(chat, new);
+        }
+        Ok(ok())
     }
 
     // ---------------------------------------------------------------------------------------------- downloads

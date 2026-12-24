@@ -4,6 +4,7 @@
 mod account;
 mod robustness;
 mod schema;
+mod sending;
 mod tdlib;
 
 use std::path::Path;

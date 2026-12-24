@@ -21,6 +21,9 @@ pub enum Make {
     Avatar(media::Avatar, [u8; 3], [u8; 3]),
     Photo(media::Photo, u32, u32),
     Sticker([u8; 3]),
+    AnimatedSticker([u8; 3]),
+    /// A file that is part of the program.
+    Included(&'static [u8]),
     Voice(u32),
     Text(&'static str),
     /// Zeros, for what only has to have a size.
@@ -37,6 +40,8 @@ pub struct Chat {
     /// `chat` without the last message and the positions.
     pub raw: Value,
     pub messages: BTreeMap<i64, Value>,
+    /// They have ids of their own.
+    pub scheduled: BTreeMap<i64, Value>,
     /// `None`: in no list, else whether it is archived.
     pub archived: Option<bool>,
     pub pinned: bool,
@@ -53,6 +58,10 @@ impl Chat {
 
     pub fn next_pending_id(&self) -> i64 {
         self.messages.keys().next_back().unwrap_or(&0) + 1
+    }
+
+    pub fn find(&self, id: i64) -> Option<&Value> {
+        self.messages.get(&id).or_else(|| self.scheduled.get(&id))
     }
 
     pub fn last(&self) -> Option<&Value> {
@@ -101,6 +110,25 @@ pub struct World {
     pub chats: BTreeMap<i64, Chat>,
     pub files: BTreeMap<i64, File>,
     dir: PathBuf,
+    pub collection: Collection,
+    scheduled: i64,
+    polls: i64,
+}
+
+/// Stickers and GIFs, as TDLib objects.
+#[derive(Default)]
+pub struct Collection {
+    pub sets: Vec<Value>,
+    pub recent: Vec<Value>,
+    pub favorite: Vec<Value>,
+    pub gifs: Vec<Value>,
+}
+
+impl Collection {
+    pub fn sticker(&self, file: i64) -> Option<Value> {
+        let all = self.sets.iter().flat_map(|s| crate::json::list(&s["stickers"]));
+        all.chain(&self.recent).chain(&self.favorite).find(|s| int(&s["sticker"]["id"]) == file).cloned()
+    }
 }
 
 /// Fields of a sample person.
@@ -179,6 +207,9 @@ impl World {
             chats: BTreeMap::new(),
             files: BTreeMap::new(),
             dir: files_dir.join("demo"),
+            collection: Collection::default(),
+            scheduled: 0,
+            polls: 0,
         }
     }
 
@@ -226,6 +257,8 @@ impl World {
                     Make::Avatar(kind, a, b) => std::fs::write(&f.path, media::avatar(*kind, *a, *b, seed)),
                     Make::Photo(kind, w, h) => std::fs::write(&f.path, media::photo(*kind, *w, *h, seed)),
                     Make::Sticker(color) => std::fs::write(&f.path, media::sticker(*color)),
+                    Make::AnimatedSticker(color) => std::fs::write(&f.path, media::animated_sticker(*color)),
+                    Make::Included(bytes) => std::fs::write(&f.path, bytes),
                     Make::Voice(ms) => std::fs::write(&f.path, media::voice(*ms, seed)),
                     Make::Text(text) => std::fs::write(&f.path, text),
                     Make::Empty(size) => std::fs::File::create(&f.path).and_then(|file| file.set_len(*size)),
@@ -310,13 +343,14 @@ impl World {
             "unread_mention_count": 0, "unread_reaction_count": 0,
             "notification_settings": {"@type": "chatNotificationSettings", "use_default_mute_for": true, "mute_for": 0},
             "available_reactions": {"@type": "chatAvailableReactionsAll", "max_reaction_count": 11},
-            "message_auto_delete_time": 0});
+            "message_auto_delete_time": 0, "has_scheduled_messages": false});
         if photo.is_object() {
             raw["photo"] = photo;
         }
         let chat = Chat {
             raw,
             messages: BTreeMap::new(),
+            scheduled: BTreeMap::new(),
             archived: Some(false),
             pinned: false,
             announced: false,
@@ -391,7 +425,7 @@ impl World {
     }
 
     pub fn message_value(&self, chat: i64, id: i64) -> Option<Value> {
-        let mut m = self.chats.get(&chat)?.messages.get(&id)?.clone();
+        let mut m = self.chats.get(&chat)?.find(id)?.clone();
         self.refresh(&mut m);
         Some(m)
     }
@@ -428,7 +462,8 @@ impl World {
     }
 
     pub fn change(&mut self, chat: i64, id: i64, change: impl FnOnce(&mut Value)) {
-        if let Some(m) = self.chats.get_mut(&chat).and_then(|c| c.messages.get_mut(&id)) {
+        let Some(c) = self.chats.get_mut(&chat) else { return };
+        if let Some(m) = c.messages.get_mut(&id).or_else(|| c.scheduled.get_mut(&id)) {
             change(m);
         }
     }
@@ -473,7 +508,54 @@ impl World {
         });
     }
 
+    pub fn next_scheduled_id(&mut self) -> i64 {
+        self.scheduled += 1;
+        (1 << 50) + self.scheduled * 8 + 4
+    }
+
     // ------------------------------------------------------------------------------------------------- content
+
+    /// A sticker that is only at the server; `format` is `Webp`, `Tgs` or `Webm`.
+    pub fn sticker(&mut self, set: i64, emoji: &str, format: &str, color: [u8; 3]) -> Value {
+        let (make, name, size) = match format {
+            "Tgs" => (Make::AnimatedSticker(color), "sticker.tgs", 600),
+            "Webm" => (Make::Included(media::VIDEO_STICKER), "sticker.webm", media::VIDEO_STICKER.len() as u64),
+            _ => (Make::Sticker(color), "sticker.webp", 40_000),
+        };
+        let file = self.file(make, name, size, false);
+        let thumb = self.file(Make::Sticker(color), "thumb.webp", 40_000, false);
+        json!({"@type": "sticker", "id": int(&file["id"]).to_string(), "set_id": set.to_string(), "width": 512, "height": 512,
+            "emoji": emoji, "format": {"@type": format!("stickerFormat{format}")},
+            "full_type": {"@type": "stickerFullTypeRegular"},
+            "thumbnail": {"@type": "thumbnail", "format": {"@type": "thumbnailFormatWebp"}, "width": 128, "height": 128, "file": thumb},
+            "sticker": file})
+    }
+
+    pub fn gif(&mut self, motif: media::Photo) -> Value {
+        let file = self.file(Make::Included(media::GIF), "gif.mp4", media::GIF.len() as u64, false);
+        let thumb = self.file(Make::Photo(motif, 320, 240), "gif.jpg", 9_000, false);
+        json!({"@type": "animation", "duration": 2, "width": 320, "height": 240, "file_name": "gif.mp4", "mime_type": "video/mp4",
+            "has_stickers": false, "thumbnail": {"@type": "thumbnail", "format": {"@type": "thumbnailFormatJpeg"}, "width": 320,
+                "height": 240, "file": thumb}, "animation": file})
+    }
+
+    /// The file of an `InputFile`.
+    fn input_file(&mut self, input: &Value) -> Value {
+        match kind(input) {
+            "inputFileId" => self.files.get(&int(&input["id"])).map(|f| f.value.clone()).unwrap_or_default(),
+            _ => self.local_file(text(&input["path"])),
+        }
+    }
+
+    /// The `thumbnail` of an `inputThumbnail`, null without one.
+    fn sent_thumbnail(&mut self, input: &Value) -> Value {
+        if !input.is_object() {
+            return Value::Null;
+        }
+        let file = self.input_file(&input["thumbnail"]);
+        json!({"@type": "thumbnail", "format": {"@type": "thumbnailFormatJpeg"}, "width": input["width"],
+            "height": input["height"], "file": file})
+    }
 
     pub fn photo(&mut self, motif: media::Photo, w: u32, h: u32, caption: &str, here: bool) -> Value {
         let (small_w, small_h) = (320, 320 * h / w);
@@ -525,8 +607,44 @@ impl World {
                 let v = &input["video"];
                 let path = path(&v["video"]);
                 let file = self.local_file(&path);
+                let thumb = self.sent_thumbnail(&v["thumbnail"]);
                 json!({"@type": "messageVideo", "caption": caption, "video": {"@type": "video", "duration": v["duration"],
-                    "width": v["width"], "height": v["height"], "file_name": name(&path), "mime_type": "video/mp4", "video": file}})
+                    "width": v["width"], "height": v["height"], "file_name": name(&path), "mime_type": "video/mp4", "thumbnail": thumb, "video": file}})
+            }
+            "inputMessageAnimation" if kind(&input["animation"]["animation"]) == "inputFileId" => {
+                let id = int(&input["animation"]["animation"]["id"]);
+                let saved = self.collection.gifs.iter().find(|a| int(&a["animation"]["id"]) == id).cloned();
+                let gif = saved.unwrap_or_else(|| json!({"@type": "animation", "mime_type": "video/mp4",
+                    "animation": self.input_file(&input["animation"]["animation"])}));
+                json!({"@type": "messageAnimation", "caption": caption, "animation": gif})
+            }
+            "inputMessageSticker" => {
+                let file = &input["sticker"]["sticker"];
+                let sticker = self.collection.sticker(int(&file["id"])).unwrap_or_else(|| {
+                    json!({"@type": "sticker", "width": 512, "height": 512, "emoji": input["emoji"],
+                        "format": {"@type": "stickerFormatWebp"}, "sticker": self.input_file(file)})
+                });
+                json!({"@type": "messageSticker", "sticker": sticker, "is_premium": false})
+            }
+            "inputMessageLocation" => json!({"@type": "messageLocation", "location": input["location"]}),
+            "inputMessagePoll" => {
+                let options: Vec<Value> = crate::json::list(&input["options"]).iter().map(|o| json!({"@type": "pollOption",
+                    "id": o["text"]["text"], "text": o["text"], "voter_count": 0, "vote_percentage": 0, "recent_voter_ids": [],
+                    "is_chosen": false, "is_being_chosen": false})).collect();
+                let order: Vec<usize> = (0..options.len()).collect();
+                let poll_type = match kind(&input["type"]) {
+                    // Its author sees the answer.
+                    "inputPollTypeQuiz" => json!({"@type": "pollTypeQuiz", "explanation": input["type"]["explanation"],
+                        "correct_option_ids": input["type"]["correct_option_ids"]}),
+                    _ => json!({"@type": "pollTypeRegular"}),
+                };
+                self.polls += 1;
+                json!({"@type": "messagePoll", "description": formatted(""), "can_add_option": false, "poll": {"@type": "poll",
+                    "id": (10_000 + self.polls).to_string(), "question": input["question"], "options": options,
+                    "total_voter_count": 0, "recent_voter_ids": [], "can_get_voters": false, "can_see_results": true,
+                    "is_anonymous": input["is_anonymous"], "allows_multiple_answers": input["allows_multiple_answers"],
+                    "allows_revoting": input["allows_revoting"], "option_order": order, "type": poll_type, "open_period": 0,
+                    "close_date": 0, "is_closed": false}})
             }
             "inputMessageAnimation" => {
                 let v = &input["animation"];
@@ -547,8 +665,10 @@ impl World {
             "inputMessageDocument" => {
                 let path = path(&input["document"]["document"]);
                 let file = self.local_file(&path);
+                let thumb = self.sent_thumbnail(&input["document"]["thumbnail"]);
                 json!({"@type": "messageDocument", "caption": caption, "document": {"@type": "document",
-                    "file_name": name(&path), "mime_type": "application/octet-stream", "document": file}})
+                    "file_name": name(&path), "mime_type": "application/octet-stream", "thumbnail": thumb,
+                    "document": file}})
             }
             _ => text_content(input["text"].clone()),
         }

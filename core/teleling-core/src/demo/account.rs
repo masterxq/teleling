@@ -252,7 +252,10 @@ impl Server {
             }
             "getBlockedMessageSenders" => {
                 let blocked = self.w.chats.values().filter(|c| c.raw["block_list"].is_object());
-                let all: Vec<Value> = blocked.map(|c| user_sender(int(&c.raw["id"]))).collect();
+                let all: Vec<Value> = blocked.map(|c| match int(&c.raw["id"]) {
+                    id if id > 0 => user_sender(id),
+                    id => json!({"@type": "messageSenderChat", "chat_id": id}),
+                }).collect();
                 let page: Vec<&Value> = all.iter().skip(int(&r["offset"]) as usize).take(int(&r["limit"]) as usize).collect();
                 return Ok(json!({"@type": "messageSenders", "total_count": all.len(), "senders": page}));
             }

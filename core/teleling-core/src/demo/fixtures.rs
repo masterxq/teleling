@@ -21,6 +21,9 @@ const PHOTOS: i64 = -1_000_000_002_003;
 const COMMUNITY: i64 = -1_000_000_002_004;
 /// Only reached by the link.
 pub const INVITED: i64 = -1_000_000_002_005;
+pub const TEXT_ONLY: i64 = -1_000_000_002_006;
+/// Reached by "https://t.me/addstickers/<name>".
+const STICKER_SET: &str = "tuxling_demo";
 pub const INVITE: &str = "https://t.me/+DemoEinladung";
 
 const BLUE: [u8; 3] = [0x5b, 0x8d, 0xd6];
@@ -52,6 +55,7 @@ pub fn fill(w: &mut World, more_people: u64, more_chats: u64) {
     family(w);
     channels(w);
     small_chats(w);
+    collection(w);
     for i in 0..(more_people + more_chats) as i64 {
         let id = 100_000 + i;
         let name = FIRST[i as usize % FIRST.len()];
@@ -132,6 +136,13 @@ fn private_chats(w: &mut World) {
     let first = w.say(MIA, MIA, 12, t("Perfekt, ich freu mich!"));
     w.say(MIA, MIA, 11, t("Nimmst du die Kamera mit?"));
     w.unread_from(MIA, first);
+    let id = w.next_scheduled_id();
+    let tomorrow = super::world::now() + 86_400;
+    let mut later = w.message(MIA, id, ME, tomorrow, t("Alles Gute zum Geburtstag! 🎂"));
+    later["scheduling_state"] = json!({"@type": "messageSchedulingStateSendAtDate", "send_date": tomorrow, "repeat_period": 0});
+    let mia = w.private_chat(MIA);
+    mia.scheduled.insert(id, later);
+    mia.raw["has_scheduled_messages"] = json!(true);
 
     w.say(LENA, LENA, 5000, t("Danke für das Buch 📚"));
     let voice = w.voice(4, false);
@@ -255,11 +266,38 @@ fn channels(w: &mut World) {
     w.supergroup(2005, false, "Radtour Sommer", "", "", 23, "left", vec![member(LENA, "owner")], Value::Null).archived = None;
     w.say(INVITED, LENA, 5000, t("Die Route steht."));
 
+    let members = vec![member(JONAS, "owner"), member(ME, "member")];
+    w.supergroup(2006, false, "Nur Text", "", "Keine Bilder, Sticker und Umfragen.", 2, "member", members, Value::Null);
+    w.say(TEXT_ONLY, JONAS, 9500, t("Hier wird nur geschrieben."));
+    if let Some(c) = w.chats.get_mut(&TEXT_ONLY) {
+        c.raw["permissions"] = permissions(false);
+        c.raw["permissions"]["can_send_basic_messages"] = json!(true);
+    }
+
     for channel in [NEWS, PHOTOS] {
         if let Some(c) = w.chats.get_mut(&channel) {
             c.raw["permissions"] = permissions(false);
         }
     }
+}
+
+/// Two installed sets, one that is only reached by its link, and GIFs.
+fn collection(w: &mut World) {
+    const EMOJI: [&str; 12] = ["😀", "😂", "😍", "😎", "😢", "😡", "👍", "🎉", "❤", "☕", "🌲", "👋"];
+    let color = |i: usize| [(40 + i * 53 % 200) as u8, (60 + i * 97 % 180) as u8, (50 + i * 31 % 190) as u8];
+    let sets = [(501, "Gesichter", "tuxling_gesichter", "Webp", 130, true), (502, "Bewegt", "tuxling_bewegt", "Tgs", 12, true),
+        (503, "Filmchen", STICKER_SET, "Webm", 6, false)];
+    for (id, title, name, format, count, installed) in sets {
+        let stickers: Vec<Value> = (0..count).map(|i| w.sticker(id, EMOJI[i % EMOJI.len()], format, color(i))).collect();
+        w.collection.sets.push(json!({"@type": "stickerSet", "id": id.to_string(), "title": title, "name": name,
+            "thumbnail": stickers[0]["thumbnail"], "is_owned": false, "is_installed": installed, "is_archived": false,
+            "is_official": false, "sticker_type": {"@type": "stickerTypeRegular"}, "is_viewed": true, "stickers": stickers,
+            "emojis": []}));
+    }
+    let of = |w: &World, set: usize, i: usize| w.collection.sets[set]["stickers"][i].clone();
+    w.collection.recent = vec![of(w, 1, 0), of(w, 0, 3), of(w, 0, 7)];
+    w.collection.favorite = vec![of(w, 0, 1), of(w, 1, 2)];
+    w.collection.gifs = [Photo::Lake, Photo::Sunset, Photo::City].into_iter().map(|motif| w.gif(motif)).collect();
 }
 
 /// Enough chats for a second page.

@@ -2,11 +2,17 @@
 //! Generated pictures and sounds of the demo data: profile pictures, photos, a sticker and voice messages.
 //! Deterministic for a seed, so screenshots stay the same.
 
-use std::io::Cursor;
+use std::io::{Cursor, Write};
 
 use image::{ImageFormat, Rgb, RgbImage, Rgba, RgbaImage};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
+use serde_json::json;
+
+/// A moving disc, VP9 with transparency; made with ffmpeg.
+pub const VIDEO_STICKER: &[u8] = include_bytes!("media/sticker.webm");
+/// The same as a silent H.264 film, which is what Telegram calls a GIF.
+pub const GIF: &[u8] = include_bytes!("media/gif.mp4");
 
 /// Motif of a profile or group picture.
 #[derive(Clone, Copy)]
@@ -179,6 +185,30 @@ pub fn sticker(color: Color) -> Vec<u8> {
     encode(img.into(), ImageFormat::Png)
 }
 
+/// An animated sticker: gzipped Lottie, a disc that pulses.
+pub fn animated_sticker(color: Color) -> Vec<u8> {
+    let [r, g, b] = color.map(|c| f64::from(c) / 255.0);
+    let still = |k: serde_json::Value| json!({"a": 0, "k": k});
+    let ease = json!({"i": {"x": [0.5], "y": [1]}, "o": {"x": [0.5], "y": [0]}});
+    let key = |t: u32, size: u32| {
+        let mut k = ease.clone();
+        k["t"] = json!(t);
+        k["s"] = json!([size, size]);
+        k
+    };
+    let shapes = json!([{"ty": "gr", "it": [
+        {"ty": "el", "p": still(json!([0, 0])), "s": {"a": 1, "k": [key(0, 260), key(30, 440), {"t": 60, "s": [260, 260]}]}},
+        {"ty": "fl", "c": still(json!([r, g, b, 1])), "o": still(json!(100))},
+        {"ty": "tr", "p": still(json!([0, 0])), "a": still(json!([0, 0])), "s": still(json!([100, 100])),
+            "r": still(json!(0)), "o": still(json!(100))}]}]);
+    let layer = json!({"ty": 4, "ind": 1, "ip": 0, "op": 60, "st": 0, "sr": 1, "shapes": shapes, "ks": {
+        "p": still(json!([256, 256, 0])), "a": still(json!([0, 0, 0])), "s": still(json!([100, 100, 100])),
+        "r": still(json!(0)), "o": still(json!(100))}});
+    let animation = json!({"tgs": 1, "v": "5.5.2", "fr": 60, "ip": 0, "op": 60, "w": 512, "h": 512, "assets": [], "layers": [layer]});
+    let mut out = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    out.write_all(animation.to_string().as_bytes()).and_then(|()| out.finish()).expect("writing to memory does not fail")
+}
+
 /// A WAV voice message (16 kHz mono) of `ms` milliseconds: syllable-like tones.
 pub fn voice(ms: u32, seed: u64) -> Vec<u8> {
     const RATE: u32 = 16_000;
@@ -224,6 +254,9 @@ mod tests {
         let img = image::load_from_memory(&p).unwrap();
         assert_eq!((img.width(), img.height()), (320, 200));
         assert!(image::load_from_memory(&sticker([0xff, 0xc8, 0x3d])).is_ok());
+        let mut lottie = String::new();
+        std::io::Read::read_to_string(&mut flate2::read::GzDecoder::new(&animated_sticker([9, 9, 9])[..]), &mut lottie).unwrap();
+        assert_eq!(serde_json::from_str::<serde_json::Value>(&lottie).unwrap()["w"], 512);
         assert_eq!(photo(Photo::City, 64, 48, 5), photo(Photo::City, 64, 48, 5));
     }
 }

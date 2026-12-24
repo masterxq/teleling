@@ -9,6 +9,20 @@ use crate::json::{flag, int, kind, list, ms, now_ms, text};
 use crate::mirror::{Chat, Mirror};
 use crate::text::{from_td, shorten, Rich};
 
+/// What can be sent, and the field of `chatPermissions` it needs.
+pub const SENDABLE: [(&str, &str); 10] = [
+    ("text", "can_send_basic_messages"),
+    ("image", "can_send_photos"),
+    ("video", "can_send_videos"),
+    ("audio", "can_send_audios"),
+    ("voice", "can_send_voice_notes"),
+    ("file", "can_send_documents"),
+    ("sticker", "can_send_other_messages"),
+    ("gif", "can_send_other_messages"),
+    ("poll", "can_send_polls"),
+    ("location", "can_send_basic_messages"),
+];
+
 const NULL: Value = Value::Null;
 /// Longest text of a chat list entry or notification.
 const SNIPPET: usize = 200;
@@ -100,6 +114,75 @@ fn waveform(encoded: &Value) -> Vec<u8> {
         .collect()
 }
 
+fn minithumbnail(mini: &Value) -> String {
+    match text(&mini["data"]) {
+        "" => String::new(),
+        data => format!("data:image/jpeg;base64,{data}"),
+    }
+}
+
+fn sticker_format(format: &Value) -> &'static str {
+    match kind(format) {
+        "stickerFormatWebp" => "webp",
+        "stickerFormatTgs" => "tgs",
+        "stickerFormatWebm" => "webm",
+        _ => "",
+    }
+}
+
+fn thumb_format(thumbnail: &Value) -> &'static str {
+    match kind(&thumbnail["format"]) {
+        "thumbnailFormatJpeg" => "jpeg",
+        "thumbnailFormatGif" => "gif",
+        "thumbnailFormatMpeg4" => "mp4",
+        "thumbnailFormatPng" => "png",
+        "thumbnailFormatTgs" => "tgs",
+        "thumbnailFormatWebm" => "webm",
+        "thumbnailFormatWebp" => "webp",
+        _ => "",
+    }
+}
+
+/// Id of a sticker set, empty for none.
+fn set_id(id: &Value) -> String {
+    match int(id) {
+        0 => String::new(),
+        id => id.to_string(),
+    }
+}
+
+/// Path of a file that is complete, from the file object itself.
+pub fn local_path(file: &Value) -> &str {
+    let local = &file["local"];
+    if flag(&local["is_downloading_completed"]) { text(&local["path"]) } else { "" }
+}
+
+/// A sticker of the collection.
+pub fn sticker(s: &Value) -> Value {
+    let (file, thumb) = (&s["sticker"], &s["thumbnail"]["file"]);
+    json!({"file_id": int(&file["id"]), "thumb_id": int(&thumb["id"]), "set": set_id(&s["set_id"]), "emoji": text(&s["emoji"]),
+        "width": int(&s["width"]), "height": int(&s["height"]), "format": sticker_format(&s["format"]),
+        "file": local_path(file), "thumb": local_path(thumb), "thumb_format": thumb_format(&s["thumbnail"])})
+}
+
+/// A `stickerSet` or `stickerSetInfo`.
+pub fn sticker_set(s: &Value) -> Value {
+    let thumb = &s["thumbnail"]["file"];
+    let covers: Vec<Value> = list(&s["covers"]).iter().map(sticker).collect();
+    json!({"id": set_id(&s["id"]), "title": text(&s["title"]), "name": text(&s["name"]),
+        "installed": flag(&s["is_installed"]) && !flag(&s["is_archived"]), "official": flag(&s["is_official"]),
+        "count": int(&s["size"]).max(list(&s["stickers"]).len() as i64), "thumb_id": int(&thumb["id"]),
+        "thumb": local_path(thumb), "thumb_format": thumb_format(&s["thumbnail"]), "covers": covers})
+}
+
+/// A saved GIF.
+pub fn gif(a: &Value) -> Value {
+    let (file, thumb) = (&a["animation"], &a["thumbnail"]["file"]);
+    json!({"file_id": int(&file["id"]), "thumb_id": int(&thumb["id"]), "width": int(&a["width"]), "height": int(&a["height"]),
+        "duration_ms": ms(&a["duration"]), "mime": text(&a["mime_type"]), "file": local_path(file),
+        "thumb": local_path(thumb), "thumb_format": thumb_format(&a["thumbnail"]), "preview": minithumbnail(&a["minithumbnail"])})
+}
+
 fn attachment(m: &Mirror, index: usize, p: &Part, pending: bool) -> Value {
     let file = m.file(p.file);
     let (local, remote) = (&file["local"], &file["remote"]);
@@ -128,10 +211,6 @@ fn attachment(m: &Mirror, index: usize, p: &Part, pending: bool) -> Value {
         ("video", "") => "video/mp4",
         (_, mime) => mime,
     };
-    let preview = match text(&p.mini["data"]) {
-        "" => String::new(),
-        data => format!("data:image/jpeg;base64,{data}"),
-    };
     json!({
         "index": index,
         "kind": p.kind,
@@ -146,13 +225,16 @@ fn attachment(m: &Mirror, index: usize, p: &Part, pending: bool) -> Value {
         "thumb": m.path(p.thumb),
         "state": state,
         "progress": if size > 0 { (done as f64 / size as f64).clamp(0.0, 1.0) } else { 0.0 },
-        "preview": preview,
+        "preview": minithumbnail(p.mini),
         "emoji": text(&media["emoji"]),
         "round": round,
         "title": text(&media["title"]),
         "performer": text(&media["performer"]),
         "waveform": waveform(&media["waveform"]),
         "spoiler": p.spoiler,
+        "file_id": int(&file["id"]),
+        "format": sticker_format(&media["format"]),
+        "sticker_set": set_id(&media["set_id"]),
     })
 }
 
@@ -435,6 +517,9 @@ fn status(m: &Mirror, chat: Option<&Chat>, message: &Value) -> &'static str {
     if !flag(&message["is_outgoing"]) {
         return "";
     }
+    if message["scheduling_state"].is_object() {
+        return "scheduled";
+    }
     let read = chat.is_some_and(|c| {
         int(&message["id"]) <= int(&c.raw["last_read_outbox_message_id"]) || m.chat_kind(c) == "self"
     });
@@ -470,7 +555,8 @@ fn poll(content: &Value) -> Value {
                 "mine": flag(&o["is_chosen"]) || flag(&o["is_being_chosen"]), "voters": voters})
         })
         .collect();
-    json!({"question": text(&p["question"]["text"]), "multiple": flag(&p["allows_multiple_answers"]),
+    let correct: Vec<i64> = list(&p["type"]["correct_option_ids"]).iter().map(int).collect();
+    json!({"question": text(&p["question"]["text"]), "correct": correct, "explanation": text(&p["type"]["explanation"]["text"]), "multiple": flag(&p["allows_multiple_answers"]),
         "quiz": kind(&p["type"]) == "pollTypeQuiz", "anonymous": flag(&p["is_anonymous"]), "ended": flag(&p["is_closed"]),
         "voters": int(&p["total_voter_count"]), "options": options})
 }
@@ -483,8 +569,16 @@ fn location(content: &Value) -> Value {
         _ => return Value::Null,
     };
     json!({"lat": place["latitude"].as_f64().unwrap_or(0.0), "lon": place["longitude"].as_f64().unwrap_or(0.0),
+        "accuracy": place["horizontal_accuracy"].as_f64().unwrap_or(0.0),
         "title": text(&venue["title"]), "address": text(&venue["address"]),
         "live": kind(content) == "messageLiveLocation" && int(&content["expires_in"]) > 0})
+}
+
+fn scheduled(state: &Value) -> Value {
+    if !state.is_object() {
+        return Value::Null;
+    }
+    json!({"ts": ms(&state["send_date"]), "when_online": kind(state) == "messageSchedulingStateSendWhenOnline"})
 }
 
 fn shared_contact(content: &Value) -> Value {
@@ -584,6 +678,7 @@ pub fn message(m: &Mirror, v: &Value) -> Value {
         "location": location(content),
         "contact": shared_contact(content),
         "poll": poll(content),
+        "scheduled": scheduled(&v["scheduling_state"]),
     })
 }
 
@@ -621,6 +716,9 @@ pub fn thread(m: &Mirror, id: i64, c: &Chat) -> Value {
     // Older databases may hold the former shape of a draft.
     let draft_text = text(&draft["content"]["text"]["text"]);
     let typing: Vec<&str> = c.typing.iter().map(|(a, _)| a.as_str()).collect();
+    let mut can: serde_json::Map<String, Value> =
+        SENDABLE.iter().map(|(what, permission)| ((*what).to_owned(), json!(m.allowed(c, permission)))).collect();
+    can.insert("when_online".into(), json!(m.when_online(c)));
     json!({
         "id": id.to_string(),
         "kind": kind_name,
@@ -652,7 +750,9 @@ pub fn thread(m: &Mirror, id: i64, c: &Chat) -> Value {
         "typing": typing,
         "blocked": kind(&raw["block_list"]) == "blockListMain",
         "member_count": int(&group["member_count"]).max(int(&m.group_full(c)["member_count"])),
-        "can_send": m.can_send(c),
+        "can_send": m.allowed(c, "can_send_basic_messages"),
+        "can": can,
+        "scheduled": flag(&raw["has_scheduled_messages"]),
         "can_react": kind(&raw["available_reactions"]) == "chatAvailableReactionsAll"
             || !list(&raw["available_reactions"]["reactions"]).is_empty(),
         "username": match user { 0 => first_username(group), user => m.username(user) },
@@ -731,8 +831,9 @@ pub fn group(m: &Mirror, id: i64, c: &Chat) -> Value {
         "members_complete": loaded.complete})
 }
 
-/// `message_properties` from TDLib's answer and the reactions the chat allows.
-pub fn properties(p: &Value, reactions: &Value) -> Value {
+/// `message_properties` from the message, TDLib's answer and the reactions the chat allows.
+pub fn properties(message: &Value, p: &Value, reactions: &Value) -> Value {
+    let poll = &message["content"]["poll"];
     let mut emoji: Vec<&str> = Vec::new();
     for group in ["top_reactions", "recent_reactions", "popular_reactions"] {
         for r in list(&reactions[group]) {
@@ -742,7 +843,9 @@ pub fn properties(p: &Value, reactions: &Value) -> Value {
             }
         }
     }
-    json!({"can_edit": flag(&p["can_be_edited"]), "can_delete_me": flag(&p["can_be_deleted_only_for_self"]),
+    let edit = flag(&p["can_be_edited"]);
+    json!({"can_edit": edit && !poll.is_object(), "can_stop_poll": edit && poll.is_object() && !flag(&poll["is_closed"]),
+        "can_reschedule": flag(&p["can_edit_scheduling_state"]), "can_delete_me": flag(&p["can_be_deleted_only_for_self"]),
         "can_delete_all": flag(&p["can_be_deleted_for_all_users"]), "can_forward": flag(&p["can_be_forwarded"]),
         "can_reply": flag(&p["can_be_replied"]), "can_save": flag(&p["can_be_saved"]), "reactions": emoji})
 }

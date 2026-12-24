@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 
 use crate::core::{Core, Hook};
 use crate::json::{flag, int, kind, list, now_ms, text};
-use crate::{account, connection, history, send, session, translate};
+use crate::{account, connection, history, send, session, stickers, translate};
 
 const FOREVER: i64 = i32::MAX as i64;
 /// Members loaded by one `group_load`.
@@ -58,6 +58,10 @@ pub async fn dispatch(core: &Rc<Core>, name: &str, cmd: &Value) -> Result<Value>
             }
             account::dispatch(core, name, cmd).await
         }
+        _ if stickers::COMMANDS.contains(&name) => {
+            core.require_registered()?;
+            stickers::dispatch(core, name, cmd).await
+        }
         _ if !KNOWN.contains(&name) => bail!("unknown_command: {name}"),
         _ => {
             core.require_registered()?;
@@ -71,7 +75,7 @@ const KNOWN: &[&str] = &[
     "forward", "react", "mark_read", "thread_mark_unread", "typing", "set_draft", "thread_mute", "thread_archive",
     "thread_pin", "thread_delete", "thread_join", "download", "download_cancel", "content_open", "message_properties",
     "poll_vote", "search", "contact_lookup", "chat_with", "block", "group_load", "user_load", "link_resolve", "link_join",
-    "profile_set", "avatar_load",
+    "profile_set", "avatar_load", "scheduled_load", "scheduled_send", "scheduled_move", "poll_stop",
 ];
 
 async fn step(core: &Rc<Core>, request: Value) -> Result<Value> {
@@ -109,6 +113,10 @@ async fn with_account(core: &Rc<Core>, name: &str, cmd: &Value) -> Result<Value>
         "edit" => send::edit(core, cmd).await,
         "delete" => send::delete(core, cmd).await,
         "forward" => send::forward(core, cmd).await,
+        "scheduled_load" => send::scheduled_load(core, chat).await,
+        "scheduled_send" => send::scheduled_send(core, chat, cmd).await,
+        "scheduled_move" => send::scheduled_move(core, chat, id, cmd).await,
+        "poll_stop" => simple(core, json!({"@type": "stopPoll", "chat_id": chat, "message_id": id})).await,
         "react" => send::react(core, cmd).await,
         "mark_read" => mark_read(core, chat, int(&cmd["up_to_id"])).await,
         "thread_mark_unread" => mark_unread(core, chat, flag(&cmd["marked"])).await,
@@ -155,7 +163,18 @@ async fn with_account(core: &Rc<Core>, name: &str, cmd: &Value) -> Result<Value>
             Ok(json!({"thread": int(&chat["id"]).to_string()}))
         }
         "block" => {
-            let sender = json!({"@type": "messageSenderUser", "user_id": int(&cmd["user"])});
+            let user = match int(&cmd["user"]) {
+                0 => {
+                    let mirror = core.mirror();
+                    mirror.chat(chat).and_then(|c| mirror.private_user(c)).unwrap_or(0)
+                }
+                user => user,
+            };
+            let sender = match (user, chat) {
+                (0, 0) => bail!("invalid_command: nobody named"),
+                (0, chat) => json!({"@type": "messageSenderChat", "chat_id": chat}),
+                (user, _) => json!({"@type": "messageSenderUser", "user_id": user}),
+            };
             let mut request = json!({"@type": "setMessageSenderBlockList", "sender_id": sender});
             if flag(&cmd["blocked"]) {
                 request["block_list"] = json!({"@type": "blockListMain"});
@@ -313,7 +332,8 @@ async fn message_properties(core: &Rc<Core>, chat: i64, id: i64) -> Result<Value
     let request = json!({"@type": "getMessageAvailableReactions", "chat_id": chat, "message_id": id, "row_size": 8});
     // Usually known; the menu does not wait for the server.
     let reactions = core.request_for(request, Duration::from_millis(1500)).await.unwrap_or(Value::Null);
-    Ok(translate::properties(&properties, &reactions))
+    let mirror = core.mirror();
+    Ok(translate::properties(mirror.message(chat, id).unwrap_or(&Value::Null), &properties, &reactions))
 }
 
 async fn search(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
@@ -464,6 +484,10 @@ async fn link_resolve(core: &Rc<Core>, url: &str) -> Result<Value> {
             Ok(json!({"type": if member { "thread" } else { "join" },
                 "thread": if id == 0 { String::new() } else { id.to_string() }, "id": 0, "title": text(&info["title"]),
                 "member_count": int(&info["member_count"]), "url": invite}))
+        }
+        "internalLinkTypeStickerSet" if !flag(&link["expect_custom_emoji"]) => {
+            Ok(json!({"type": "sticker_set", "thread": "", "id": 0, "title": text(&link["sticker_set_name"]),
+                "member_count": 0, "url": url}))
         }
         _ => Ok(unsupported),
     }
