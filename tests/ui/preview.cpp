@@ -244,6 +244,9 @@ int main(int argc, char **argv)
                           QStringLiteral("page:PeoplePicker"), QStringLiteral("page:Blocked"), QStringLiteral("page:Username"),
                           QStringLiteral("page:PhoneChange"), QStringLiteral("page:DeleteAccount"), QStringLiteral("loginlink"),
                           QStringLiteral("notice:new_session"), QStringLiteral("notice:service_notice"), QStringLiteral("notice:terms"),
+                          QStringLiteral("attach:Mia"), QStringLiteral("attachfile:Mia"), QStringLiteral("stickers:Mia"), QStringLiteral("gifs:Mia"),
+                          QStringLiteral("sendmenu:Mia"), QStringLiteral("attachmenu:Wander"), QStringLiteral("location:Mia"), QStringLiteral("schedule:Mia"),
+                          QStringLiteral("scheduled:Mia"), QStringLiteral("newpoll:Wander"), QStringLiteral("stickerset:tuxling_demo"),
                           // last: another device logs this one out
                           QStringLiteral("sessionended")};
         sizes = {QStringLiteral("415x920"), QStringLiteral("1280x800")};
@@ -287,7 +290,7 @@ int main(int argc, char **argv)
                 continue;
             QString arg = state.section(QLatin1Char(':'), 1);
             if (!arg.isEmpty() && name != QLatin1String("login") && name != QLatin1String("page") && name != QLatin1String("privacy")
-                && name != QLatin1String("notice")
+                && name != QLatin1String("notice") && name != QLatin1String("stickerset")
                 && name != QLatin1String("newchat") && name != QLatin1String("listsearch"))
                 arg = threadByTitle(arg);
             if (name == QLatin1String("sessionended")) {
@@ -308,8 +311,8 @@ int main(int argc, char **argv)
             if (name == QLatin1String("typing")) {
                 session.typing(arg);
                 QMetaObject::invokeMethod(window, "preview", Q_ARG(QVariant, QStringLiteral("chat")), Q_ARG(QVariant, arg));
-            } else if (name == QLatin1String("attach")) {
-                // Files chosen to send in the chat arg: a picture across, one upright, a document.
+            } else if (name == QLatin1String("attach") || name == QLatin1String("attachfile")) {
+                // Files chosen to send in the chat arg: a picture across, one upright, a document; attachfile: as original files.
                 QMetaObject::invokeMethod(window, "preview", Q_ARG(QVariant, QStringLiteral("chat")), Q_ARG(QVariant, arg));
                 wait(500);
                 const QStringList files = sampleAttachments();
@@ -318,7 +321,8 @@ int main(int argc, char **argv)
                     if (QByteArray(o->metaObject()->className()).startsWith("Composer_QMLTYPE") && o->property("visible").toBool())
                         composer = o;
                 }
-                if (!composer || !QMetaObject::invokeMethod(composer, "previewAttachments", Q_ARG(QVariant, files))) {
+                if (!composer || !QMetaObject::invokeMethod(composer, "previewAttachments", Q_ARG(QVariant, files))
+                    || !composer->setProperty("asFileChosen", name == QLatin1String("attachfile"))) {
                     qWarning("preview state %s failed", qPrintable(state));
                     ++failures;
                 }

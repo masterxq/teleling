@@ -864,6 +864,8 @@ private Q_SLOTS:
             QTest::keyClick(window, c);
         tap(chat->findChild<QQuickItem *>(QStringLiteral("sendButton")));
         QTRY_COMPARE(newestBody(), QStringLiteral("Ok"));
+        // A tap sends; only a long press asks how.
+        QVERIFY(!chat->findChild<QObject *>(QStringLiteral("sendMenu"))->property("opened").toBool());
         QTRY_VERIFY(list->property("atNewest").toBool());
         QTest::qWait(1200);
         QVERIFY(list->property("atNewest").toBool());

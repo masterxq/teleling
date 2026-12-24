@@ -19,6 +19,17 @@ if(MSGFMT_EXECUTABLE AND EXISTS ${CMAKE_SOURCE_DIR}/qml/po/de/teleling.po)
     add_dependencies(teleling-ui-preview teleling-ui-preview-mo)
 endif()
 
+# Every text has a German translation, and the C++ parts find it.
+add_test(NAME catalog COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/check-catalog.sh ${CMAKE_SOURCE_DIR})
+if(TARGET teleling-ui-preview-mo)
+    add_executable(tst_catalog tst_catalog.cpp)
+    target_link_libraries(tst_catalog PRIVATE teleling_demo teleling_models teleling_platform Qt6::Test KF6::I18n)
+    target_compile_definitions(tst_catalog PRIVATE TELELING_LOCALE_DIR="${CMAKE_CURRENT_BINARY_DIR}/locale")
+    add_dependencies(tst_catalog teleling-ui-preview-mo)
+    add_test(NAME catalog-domain COMMAND tst_catalog)
+    set_tests_properties(catalog-domain PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endif()
+
 # Loads every page once offscreen and fails on QML warnings.
 add_test(NAME ui-smoke COMMAND teleling-ui-preview --check)
 set_tests_properties(ui-smoke PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_MOBILE=1" TIMEOUT 120)
@@ -60,6 +71,15 @@ target_link_libraries(tst_account PRIVATE
     Qt6::Quick Qt6::QuickControls2 Qt6::Test KF6::I18n KF6::I18nQml)
 add_test(NAME ui-account COMMAND tst_account)
 set_tests_properties(ui-account PROPERTIES ENVIRONMENT
+    "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_MOBILE=1;PIPEWIRE_REMOTE=nonexistent" TIMEOUT 240)
+
+# Sending: files, silent and scheduled messages, stickers, the position, polls.
+add_executable(tst_send tst_send.cpp)
+target_link_libraries(tst_send PRIVATE
+    teleling_demo teleling_models teleling_platform teleling_qmlplugin
+    Qt6::Quick Qt6::QuickControls2 Qt6::Test KF6::I18n KF6::I18nQml)
+add_test(NAME ui-send COMMAND tst_send)
+set_tests_properties(ui-send PROPERTIES ENVIRONMENT
     "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_MOBILE=1;PIPEWIRE_REMOTE=nonexistent" TIMEOUT 240)
 
 # The onboarding pages (welcome, login) without an account.
