@@ -216,6 +216,7 @@ done
 	tail -100 /b/build.log; gzip -9n < /b/build.log > /out/build-failed.log.gz; echo "whole log: build-failed.log.gz"; exit 1; }
 echo "built in $(( ($(date +%s) - t0) / 60 )) min"
 grep -E '^[0-9]+% tests passed|\*\*\*(Skipped|Failed)' /b/build.log || [ -n "${NOCHECK:-}" ] || { echo "no tests ran"; exit 1; }
+if grep -q '\*\*\*Skipped' /b/build.log; then echo "tests were skipped"; exit 1; fi
 if [ -n "${SCCACHE_DIR:-}" ]; then
 	sccache --show-stats | grep -E '^(Compile requests|Cache hits|Cache misses|Non-cacheable calls|Cache size)' || true
 	sccache --stop-server > /dev/null 2>&1 || true
