@@ -59,6 +59,25 @@ class TestTouch : public QObject
         return item;
     }
 
+    // The same once it rests: on a slow machine a page that was just closed still slides out over the list, and the
+    // list may still be building its rows anew.
+    QQuickItem *restingRow(const char *listName, int row) const
+    {
+        QPointer<QQuickItem> last;
+        QPoint at;
+        for (int same = 0, tries = 0; tries < 100; ++tries) {
+            QQuickItem *item = rowOf(listName, row);
+            const bool rests = item && item == last && centerOf(item) == at && !window->property("chatPage").value<QObject *>();
+            same = rests ? same + 1 : 0;
+            if (same >= 5)
+                return item;
+            last = item;
+            at = item ? centerOf(item) : QPoint();
+            QTest::qWait(100);
+        }
+        return nullptr;
+    }
+
     QPoint centerOf(QQuickItem *item) const
     {
         return item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint();
@@ -409,7 +428,7 @@ private Q_SLOTS:
         });
         QVERIFY(row);
         tap(bubbleOf(row));
-        QVERIFY2(opened("messageMenu"), "a tap on the message opens its menu");
+        QTRY_VERIFY2(opened("messageMenu"), "a tap on the message opens its menu");
         QVERIFY(focusPart("focusBubble"));
         QVERIFY(focusPart("focusCard"));
         QTest::keyClick(window, Qt::Key_Escape);
@@ -549,7 +568,7 @@ private Q_SLOTS:
         itemsNamed(row, QStringLiteral("reactionPill"), pills);
         QVERIFY(!pills.isEmpty());
         tap(pills.first());
-        QVERIFY(opened("messageMenu"));
+        QTRY_VERIFY(opened("messageMenu"));
         auto *menu = find("messageMenu")->property("item").value<QObject *>();
         QVERIFY(menu && menu->property("showingReactions").toBool());
         auto *reactors = qobject_cast<QQuickItem *>(focusPart("reactorList"));
@@ -798,10 +817,10 @@ private Q_SLOTS:
 
     void longPressOpensMenu()
     {
-        QQuickItem *row = rowOf("threadList", 0);
+        QQuickItem *row = restingRow("threadList", 0);
         QVERIFY(row);
         longPress(row);
-        QVERIFY(opened("threadSheet"));
+        QTRY_VERIFY(opened("threadSheet"));
         QVERIFY(TelelingModels::api()->activeThread().isEmpty());
         closePopup("threadSheet");
     }
@@ -812,7 +831,7 @@ private Q_SLOTS:
         QVERIFY(row);
         QTest::mouseClick(window, Qt::RightButton, {}, centerOf(row));
         QTest::qWait(300);
-        QVERIFY(opened("threadSheet"));
+        QTRY_VERIFY(opened("threadSheet"));
         QVERIFY(TelelingModels::api()->activeThread().isEmpty());
         closePopup("threadSheet");
     }
@@ -1140,10 +1159,21 @@ private Q_SLOTS:
         openChat("Wandergruppe");
         auto *list = chatPage()->findChild<QQuickItem *>(QStringLiteral("messageList"));
         QVERIFY(list);
-        const auto shot = [this, list] {
-            QTest::qWait(1500); // the scroll bar fades
+        const auto grab = [this, list] {
             const QRectF area = list->mapRectToScene(QRectF(0, 0, list->width() - 30, list->height()));
             return window->screen()->grabWindow(window->winId()).toImage().copy(area.toRect());
+        };
+        // The view at rest: the scroll bar faded, pictures arrived.
+        const auto shot = [&grab] {
+            QTest::qWait(1500);
+            QImage last = grab();
+            for (int same = 0, tries = 0; same < 3 && tries < 40; ++tries) {
+                QTest::qWait(250);
+                const QImage next = grab();
+                same = next == last ? same + 1 : 0;
+                last = next;
+            }
+            return last;
         };
         const qreal start = list->property("contentY").toReal();
         const QImage before = shot();
@@ -1156,7 +1186,16 @@ private Q_SLOTS:
             QTest::qWait(20);
         }
         QCOMPARE(list->property("contentY").toReal(), start);
-        QCOMPARE(shot(), before);
+        const QImage after = shot();
+        QCOMPARE(after.size(), before.size());
+        QRect changed;
+        for (int y = 0; y < before.height(); ++y) {
+            for (int x = 0; x < before.width(); ++x) {
+                if (before.pixel(x, y) != after.pixel(x, y))
+                    changed |= QRect(x, y, 1, 1);
+            }
+        }
+        QVERIFY2(changed.isEmpty(), qPrintable(QStringLiteral("changed: %1,%2 %3x%4").arg(changed.x()).arg(changed.y()).arg(changed.width()).arg(changed.height())));
     }
 
     // The menu of a protected message offers neither copying nor forwarding.
