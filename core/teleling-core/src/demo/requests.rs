@@ -5,7 +5,8 @@ use std::sync::atomic::Ordering;
 
 use serde_json::{json, Value};
 
-use super::world::{formatted, member, status, ME};
+use super::world::{member, status, ME};
+use super::account::{self, email_pattern, terms};
 use super::{fail, fixtures, ids, ok, ordered, Answer, Server, CODE, PASSWORD};
 use crate::json::{flag, int, kind, list, set, text};
 
@@ -27,7 +28,9 @@ pub fn needs_server(s: &Server, r: &Value) -> bool {
             // Only the server knows that there is nothing before the first message.
             c.messages.range(c.stored_from..from).next().is_none()
         }
-        "setAuthenticationPhoneNumber" | "requestQrCodeAuthentication" | "setAuthenticationEmailAddress"
+        name if account::REQUESTS.contains(&name) => true,
+        "requestAuthenticationPasswordRecovery" | "recoverAuthenticationPassword" | "resetAuthenticationEmailAddress"
+        | "setAuthenticationPhoneNumber" | "requestQrCodeAuthentication" | "setAuthenticationEmailAddress"
         | "checkAuthenticationEmailCode" | "checkAuthenticationCode" | "resendAuthenticationCode"
         | "checkAuthenticationPassword" | "registerUser" | "logOut" | "testNetwork" | "getContacts" | "getUserFullInfo"
         | "getBasicGroupFullInfo" | "getSupergroupFullInfo" | "getSupergroupMembers" | "searchChatMessages"
@@ -114,26 +117,37 @@ impl Server {
                 if name.is_empty() || !host.contains('.') {
                     return fail(400, "EMAIL_INVALID");
                 }
-                let pattern = format!("{}***@{host}", name.chars().next().unwrap_or('*'));
-                self.set_auth(json!({"@type": "authorizationStateWaitEmailCode", "allow_apple_id": false,
-                    "allow_google_id": false, "code_info": {"@type": "emailAddressAuthenticationCodeInfo",
-                        "email_address_pattern": pattern, "length": 5}}));
+                self.wait_for_email_code(&email_pattern(text(&r["email_address"])),
+                    json!({"@type": "emailAddressResetStateAvailable", "wait_period": 604_800}));
             }
             "checkAuthenticationEmailCode" if text(&r["code"]["code"]) != CODE => return fail(400, "EMAIL_CODE_INVALID"),
             "checkAuthenticationEmailCode" => {
                 self.wait_for_code(json!({"@type": "authenticationCodeTypeTelegramMessage", "length": 5}));
             }
+            "resetAuthenticationEmailAddress" => {
+                if kind(&self.auth["email_address_reset_state"]) != "emailAddressResetStateAvailable" {
+                    return fail(400, "TASK_ALREADY_EXISTS");
+                }
+                let pattern = text(&self.auth["code_info"]["email_address_pattern"]).to_owned();
+                self.wait_for_email_code(&pattern, json!({"@type": "emailAddressResetStatePending", "reset_in": 604_800}));
+            }
             "resendAuthenticationCode" => self.wait_for_code(json!({"@type": "authenticationCodeTypeSms", "length": 5})),
             "checkAuthenticationCode" if text(&r["code"]) != CODE => return fail(400, "PHONE_CODE_INVALID"),
-            "checkAuthenticationCode" if ending == '2' => self.set_auth(json!({"@type": "authorizationStateWaitPassword",
-                "password_hint": "Name dieses Modus", "has_recovery_email_address": false, "has_passport_data": false,
-                "recovery_email_address_pattern": ""})),
+            "checkAuthenticationCode" if matches!(ending, '2' | '5') => self.wait_for_password(ending == '2', ""),
             "checkAuthenticationCode" if ending == '3' => self.set_auth(json!({"@type": "authorizationStateWaitRegistration",
-                "terms_of_service": {"@type": "termsOfService", "text": formatted("Sei nett zu den anderen."),
-                    "min_user_age": 0, "show_popup": false}})),
+                "terms_of_service": terms("Sei nett zu den anderen.")})),
             "checkAuthenticationCode" => self.sign_in(),
             "checkAuthenticationPassword" if text(&r["password"]) != PASSWORD => return fail(400, "PASSWORD_HASH_INVALID"),
             "checkAuthenticationPassword" => self.sign_in(),
+            "requestAuthenticationPasswordRecovery" => {
+                if !flag(&self.auth["has_recovery_email_address"]) {
+                    return fail(400, "PASSWORD_RECOVERY_NA");
+                }
+                self.wait_for_password(true, &email_pattern("alex@example.org"));
+            }
+            "recoverAuthenticationPassword" if text(&r["recovery_code"]) != CODE => return fail(400, "CODE_INVALID"),
+            "recoverAuthenticationPassword" => self.sign_in(),
+            "deleteAccount" if kind(&self.auth) == "authorizationStateWaitPassword" => self.log_out_soon(),
             "registerUser" => {
                 if text(&r["first_name"]).trim().is_empty() {
                     return fail(400, "FIRSTNAME_INVALID");
@@ -149,6 +163,17 @@ impl Server {
         Ok(ok())
     }
 
+    fn wait_for_password(&mut self, has_recovery: bool, sent_to: &str) {
+        self.set_auth(json!({"@type": "authorizationStateWaitPassword", "password_hint": "Name dieses Modus",
+            "has_recovery_email_address": has_recovery, "has_passport_data": false, "recovery_email_address_pattern": sent_to}));
+    }
+
+    fn wait_for_email_code(&mut self, pattern: &str, reset: Value) {
+        self.set_auth(json!({"@type": "authorizationStateWaitEmailCode", "allow_apple_id": false, "allow_google_id": false,
+            "code_info": {"@type": "emailAddressAuthenticationCodeInfo", "email_address_pattern": pattern, "length": 5},
+            "email_address_reset_state": reset}));
+    }
+
     fn perform_signed_in(&mut self, r: &Value) -> Answer {
         let chat = int(&r["chat_id"]);
         let id = int(&r["message_id"]);
@@ -157,6 +182,7 @@ impl Server {
             return fail(400, "Chat not found");
         }
         match kind(r) {
+            name if account::REQUESTS.contains(&name) => return self.perform_account(r),
             "logOut" => self.log_out(),
             "demo" => return self.act(r),
             "getMe" => {
@@ -432,6 +458,7 @@ impl Server {
                 let members: Vec<Value> = g.members.iter().skip(offset).take(limit).cloned().collect();
                 return Ok(json!({"@type": "chatMembers", "total_count": g.members.len(), "members": members}));
             }
+            "setName" if text(&r["first_name"]).trim().is_empty() => return fail(400, "FIRSTNAME_INVALID"),
             "setName" => self.change_me(|me| {
                 me["first_name"] = r["first_name"].clone();
                 me["last_name"] = r["last_name"].clone();
@@ -452,7 +479,7 @@ impl Server {
         Ok(ok())
     }
 
-    fn change_me(&mut self, change: impl FnOnce(&mut Value)) {
+    pub fn change_me(&mut self, change: impl FnOnce(&mut Value)) {
         if let Some(me) = self.w.users.get_mut(&ME) {
             change(me);
         }
@@ -613,6 +640,9 @@ impl Server {
 }
 
 fn link_type(link: &str) -> Value {
+    if link.starts_with("tg://login") {
+        return json!({"@type": "internalLinkTypeQrCodeAuthentication"});
+    }
     let path = link.trim_start_matches("https://").trim_start_matches("http://");
     let Some(path) = path.strip_prefix("t.me/") else {
         return json!({"@type": "internalLinkTypeUnknownDeepLink", "link": link});

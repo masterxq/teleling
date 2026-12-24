@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 
 use crate::core::{Core, Hook};
 use crate::json::{flag, int, kind, list, now_ms, text};
-use crate::{connection, history, send, session, translate};
+use crate::{account, connection, history, send, session, translate};
 
 const FOREVER: i64 = i32::MAX as i64;
 /// Members loaded by one `group_load`.
@@ -33,8 +33,12 @@ pub async fn dispatch(core: &Rc<Core>, name: &str, cmd: &Value) -> Result<Value>
         }
         "auth_register" => {
             step(core, json!({"@type": "registerUser", "first_name": text(&cmd["first_name"]),
-                "last_name": text(&cmd["last_name"]), "disable_notification": false})).await
+                "last_name": text(&cmd["last_name"]), "disable_notification": flag(&cmd["silent"])})).await
         }
+        "auth_recover" => session::auth_recover(core).await,
+        "auth_recover_code" => session::auth_recover_code(core, cmd).await,
+        "auth_email_reset" => session::auth_email_reset(core).await,
+        "auth_delete_account" => session::auth_delete_account(core).await,
         "logout" => session::logout(core).await,
         "network" => connection::network(core, cmd).await,
         "app_active" => connection::app_active(core, cmd).await,
@@ -46,6 +50,14 @@ pub async fn dispatch(core: &Rc<Core>, name: &str, cmd: &Value) -> Result<Value>
             request["@type"] = json!("demo");
             simple(core, request).await
         }
+        _ if account::COMMANDS.contains(&name) => {
+            core.require_registered()?;
+            // Only the server knows these; TDLib would wait for the connection.
+            if !core.connection.ready() {
+                bail!("offline");
+            }
+            account::dispatch(core, name, cmd).await
+        }
         _ if !KNOWN.contains(&name) => bail!("unknown_command: {name}"),
         _ => {
             core.require_registered()?;
@@ -54,7 +66,7 @@ pub async fn dispatch(core: &Rc<Core>, name: &str, cmd: &Value) -> Result<Value>
     }
 }
 
-const KNOWN: [&str; 35] = [
+const KNOWN: &[&str] = &[
     "keepalive", "threads_load", "thread_open", "thread_close", "history_load", "send", "resend", "edit", "delete",
     "forward", "react", "mark_read", "thread_mark_unread", "typing", "set_draft", "thread_mute", "thread_archive",
     "thread_pin", "thread_delete", "thread_join", "download", "download_cancel", "content_open", "message_properties",
@@ -67,7 +79,7 @@ async fn step(core: &Rc<Core>, request: Value) -> Result<Value> {
 }
 
 /// Sends a request that only succeeds or fails.
-async fn simple(core: &Rc<Core>, request: Value) -> Result<Value> {
+pub async fn simple(core: &Rc<Core>, request: Value) -> Result<Value> {
     core.request(request).await?;
     Ok(json!({}))
 }
@@ -423,6 +435,10 @@ async fn link_resolve(core: &Rc<Core>, url: &str) -> Result<Value> {
     let unsupported = json!({"type": "unsupported", "thread": "", "id": 0, "title": "", "member_count": 0, "url": url});
     let link = core.request(json!({"@type": "getInternalLinkType", "link": url})).await?;
     match kind(&link) {
+        // Whoever sent such a link would get the account; it is not even handed back.
+        "internalLinkTypeQrCodeAuthentication" | "internalLinkTypeAuthenticationCode" => {
+            Ok(json!({"type": "login", "thread": "", "id": 0, "title": "", "member_count": 0, "url": ""}))
+        }
         "internalLinkTypePublicChat" => {
             let name = text(&link["chat_username"]);
             Ok(thread(&core.request(json!({"@type": "searchPublicChat", "username": name})).await?, 0))

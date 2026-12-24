@@ -3,6 +3,7 @@
 //! what the application shows. Knows nothing about Qt; the C++ side talks to it through JSON commands, queries and
 //! events.
 
+mod account;
 mod commands;
 mod connection;
 mod core;

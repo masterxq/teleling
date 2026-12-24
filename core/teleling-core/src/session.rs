@@ -30,6 +30,8 @@ enum Ending {
     Logout,
     /// Signed out on another device.
     Elsewhere,
+    /// The account was deleted.
+    Deleted,
     /// Signing in starts over.
     Restart,
 }
@@ -234,32 +236,54 @@ fn code_type(t: &Value) -> &'static str {
     }
 }
 
+/// Fields of a code that was sent to a phone number.
+pub fn code_fields(info: &Value) -> Value {
+    let t = &info["type"];
+    let hint = ["first_letter", "first_word", "phone_number_prefix", "pattern"].iter().map(|f| text(&t[f]));
+    json!({"phone": crate::translate::number(text(&info["phone_number"])), "code_type": code_type(t),
+        "code_length": int(&t["length"]), "resend_in": int(&info["timeout"]), "next_type": code_type(&info["next_type"]),
+        "hint": hint.into_iter().find(|h| !h.is_empty()).unwrap_or_default(), "url": text(&t["url"])})
+}
+
+/// Body, styles and minimum age of terms of service.
+pub fn terms_fields(terms: &Value) -> (String, Vec<Value>, i64) {
+    let rich = crate::text::from_td(&terms["text"]);
+    (rich.body, rich.styles, int(&terms["min_user_age"]))
+}
+
 /// The event `auth` for an authorization state (`None`: nothing for the user).
 fn auth_step(state: &Value) -> Option<Value> {
     Some(match kind(state) {
         "authorizationStateWaitPhoneNumber" => json!({"step": "phone"}),
         "authorizationStateWaitOtherDeviceConfirmation" => json!({"step": "qr", "url": text(&state["link"])}),
         "authorizationStateWaitCode" => {
-            let info = &state["code_info"];
-            let t = &info["type"];
-            let hint = ["first_letter", "first_word", "phone_number_prefix", "pattern"]
-                .iter()
-                .map(|f| text(&t[f]))
-                .find(|h| !h.is_empty())
-                .unwrap_or_default();
-            json!({"step": "code", "phone": crate::translate::number(text(&info["phone_number"])),
-                "code_type": code_type(t), "code_length": int(&t["length"]), "resend_in": int(&info["timeout"]),
-                "next_type": code_type(&info["next_type"]), "hint": hint, "url": text(&t["url"])})
+            let mut step = code_fields(&state["code_info"]);
+            step["step"] = json!("code");
+            step
         }
         "authorizationStateWaitEmailAddress" => json!({"step": "email"}),
-        "authorizationStateWaitEmailCode" => json!({"step": "email_code",
-            "hint": text(&state["code_info"]["email_address_pattern"]), "code_length": int(&state["code_info"]["length"])}),
-        "authorizationStateWaitPassword" => json!({"step": "password", "hint": text(&state["password_hint"]),
-            "has_recovery": flag(&state["has_recovery_email_address"])}),
-        "authorizationStateWaitRegistration" => {
-            json!({"step": "register", "terms": text(&state["terms_of_service"]["text"]["text"])})
+        "authorizationStateWaitEmailCode" => {
+            let reset = &state["email_address_reset_state"];
+            let (email_reset, wait) = match kind(reset) {
+                "emailAddressResetStateAvailable" => ("available", int(&reset["wait_period"])),
+                "emailAddressResetStatePending" => ("pending", int(&reset["reset_in"])),
+                _ => ("", 0),
+            };
+            json!({"step": "email_code", "hint": text(&state["code_info"]["email_address_pattern"]),
+                "code_length": int(&state["code_info"]["length"]), "email_reset": email_reset, "email_reset_in": wait})
         }
-        "authorizationStateWaitPremiumPurchase" => json!({"step": "unsupported", "reason": "premium_required"}),
+        "authorizationStateWaitPassword" => {
+            // The pattern is known once a code was sent there.
+            let email = text(&state["recovery_email_address_pattern"]);
+            json!({"step": "password", "hint": text(&state["password_hint"]),
+                "has_recovery": flag(&state["has_recovery_email_address"]), "email": email, "recovery_sent": !email.is_empty()})
+        }
+        "authorizationStateWaitRegistration" => {
+            let (terms, styles, min_age) = terms_fields(&state["terms_of_service"]);
+            json!({"step": "register", "terms": terms, "terms_styles": styles, "min_age": min_age})
+        }
+        "authorizationStateWaitPremiumPurchase" => json!({"step": "unsupported", "reason": "premium_required",
+            "support_email": text(&state["support_email_address"])}),
         "authorizationStateReady" => json!({"step": "ready"}),
         _ => return None,
     })
@@ -279,6 +303,7 @@ pub fn on_authorization(core: &Rc<Core>, state: Value) {
             let mut account = without_account("unregistered");
             match core.session.ending.take() {
                 Some(Ending::Logout) => account["reason"] = json!("logout"),
+                Some(Ending::Deleted) => account["reason"] = json!("deleted"),
                 Some(Ending::Elsewhere) => account["reason"] = json!("session_ended"),
                 Some(Ending::Restart) | None => {}
             }
@@ -322,11 +347,16 @@ async fn reopen(core: &Rc<Core>) {
     }
 }
 
-/// There is an account: loads what the application shows first.
-async fn ready(core: &Rc<Core>) {
+/// Reports the account and its number.
+pub async fn show_account(core: &Rc<Core>) {
     let me = core.request(json!({"@type": "getMe"})).await.unwrap_or(Value::Null);
     let number = crate::translate::number(text(&me["phone_number"]));
     set_account(core, json!({"state": "registered", "user": int(&me["id"]).to_string(), "number": number}));
+}
+
+/// There is an account: loads what the application shows first.
+async fn ready(core: &Rc<Core>) {
+    show_account(core).await;
     for (archived, count) in [(false, FIRST_CHATS.0), (true, FIRST_CHATS.1)] {
         if load_chats(core, archived, count).await.is_err() {
             warn!(archived, "cannot load chats");
@@ -389,19 +419,30 @@ pub async fn auth_start(core: &Rc<Core>) -> Result<Value> {
     Ok(json!({}))
 }
 
+/// The number of a command as TDLib wants it.
+pub fn phone_number(cmd: &Value) -> Result<String> {
+    let phone: String = text(&cmd["phone"]).chars().filter(|c| c.is_ascii_digit() || *c == '+').collect();
+    if phone.len() < 5 {
+        bail!("invalid_phone");
+    }
+    Ok(phone)
+}
+
+/// How the code may be sent: not by calls that only a phone app could answer by itself.
+pub fn phone_settings() -> Value {
+    json!({"@type": "phoneNumberAuthenticationSettings", "allow_flash_call": false, "allow_missed_call": false,
+        "is_current_phone_number": false, "has_unknown_phone_number": false, "allow_sms_retriever_api": false,
+        "authentication_tokens": []})
+}
+
 pub async fn auth_phone(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
     require_no_account(core)?;
     if core.session.td_state() == "authorizationStateWaitOtherDeviceConfirmation" {
         auth_start(core).await?;
     }
-    let phone: String = text(&cmd["phone"]).chars().filter(|c| c.is_ascii_digit() || *c == '+').collect();
-    if phone.len() < 5 {
-        bail!("invalid_phone");
-    }
-    let settings = json!({"@type": "phoneNumberAuthenticationSettings", "allow_flash_call": false,
-        "allow_missed_call": false, "is_current_phone_number": false, "has_unknown_phone_number": false,
-        "allow_sms_retriever_api": false, "authentication_tokens": []});
-    answer_step(core, json!({"@type": "setAuthenticationPhoneNumber", "phone_number": phone, "settings": settings})).await
+    let phone = phone_number(cmd)?;
+    let request = json!({"@type": "setAuthenticationPhoneNumber", "phone_number": phone, "settings": phone_settings()});
+    answer_step(core, request).await
 }
 
 pub async fn auth_code(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
@@ -419,6 +460,52 @@ pub async fn answer_step(core: &Rc<Core>, request: Value) -> Result<Value> {
     require_no_account(core)?;
     core.request(request).await?;
     Ok(json!({}))
+}
+
+/// Sends a code to the recovery address of the password.
+pub async fn auth_recover(core: &Rc<Core>) -> Result<Value> {
+    let state = core.session.td.borrow().clone();
+    if kind(&state) != "authorizationStateWaitPassword" || !flag(&state["has_recovery_email_address"]) {
+        bail!("not_supported: no password with a recovery address");
+    }
+    answer_step(core, json!({"@type": "requestAuthenticationPasswordRecovery"})).await
+}
+
+/// The address for the sign-in codes is out of reach.
+pub async fn auth_email_reset(core: &Rc<Core>) -> Result<Value> {
+    if core.session.td_state() != "authorizationStateWaitEmailCode" {
+        bail!("not_supported: no code was sent by e-mail");
+    }
+    answer_step(core, json!({"@type": "resetAuthenticationEmailAddress"})).await
+}
+
+/// Sets a new password with the code sent to the recovery address, and signs in.
+pub async fn auth_recover_code(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
+    answer_step(core, json!({"@type": "recoverAuthenticationPassword", "recovery_code": text(&cmd["code"]).trim(),
+        "new_password": text(&cmd["new"]), "new_hint": text(&cmd["hint"])})).await
+}
+
+/// The last resort without the password.
+pub async fn auth_delete_account(core: &Rc<Core>) -> Result<Value> {
+    if core.session.td_state() != "authorizationStateWaitPassword" {
+        bail!("not_supported: only instead of the password");
+    }
+    delete_account(core, "Forgot password", "").await
+}
+
+/// The instance ends like after signing out, and a new one follows.
+pub async fn delete_account(core: &Rc<Core>, reason: &str, password: &str) -> Result<Value> {
+    core.session.ending.set(Some(Ending::Deleted));
+    let before = core.session.td_state();
+    let request = json!({"@type": "deleteAccount", "reason": reason, "password": password});
+    match core.request(request).await {
+        // The end of the instance may overtake the answer.
+        Err(e) if core.session.td_state() == before => {
+            core.session.ending.set(None);
+            Err(e)
+        }
+        _ => Ok(json!({})),
+    }
 }
 
 pub async fn logout(core: &Rc<Core>) -> Result<Value> {

@@ -1074,6 +1074,17 @@ impl Mirror {
                 "messageVideoNote" => set(&mut m["content"], "is_viewed", json!(true)),
                 _ => {}
             }),
+            "updateTermsOfService" => {
+                let (body, styles, min_age) = crate::session::terms_fields(&u["terms_of_service"]);
+                let id = text(&u["terms_of_service_id"]);
+                vec![Effect::Emit("terms", json!({"id": id, "body": body, "styles": styles, "min_age": min_age}))]
+            }
+            "updateServiceNotification" => {
+                let content = &u["content"];
+                let rich = crate::text::from_td(if content["text"].is_object() { &content["text"] } else { &content["caption"] });
+                vec![Effect::Emit("service_notice", json!({"body": rich.body, "styles": rich.styles}))]
+            }
+            "updateUnconfirmedSession" => crate::account::unconfirmed(u),
             "updatePoll" => self.poll(&u["poll"]),
             // Messages only leave TDLib's cache with `from_cache`.
             "updateDeleteMessages" if !flag(&u["from_cache"]) => {

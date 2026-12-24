@@ -356,6 +356,11 @@ impl std::fmt::Display for TdError {
 
 impl std::error::Error for TdError {}
 
+/// Text of a TDLib error.
+pub fn td_message(e: &anyhow::Error) -> &str {
+    e.downcast_ref::<TdError>().map_or("", |e| text(&e.0["message"]))
+}
+
 /// Numeric code of a TDLib error.
 pub fn td_code(e: &anyhow::Error) -> i64 {
     e.downcast_ref::<TdError>().map_or(0, |e| int(&e.0["code"]))

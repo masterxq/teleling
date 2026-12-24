@@ -2,6 +2,7 @@
 //! Demo mode: a stand-in for TDLib and Telegram together, with a sample account and without network. It answers
 //! the requests of the core like TDLib does, so everything above the transport is the real code.
 
+mod account;
 mod fixtures;
 mod media;
 mod requests;
@@ -39,6 +40,8 @@ pub struct Options {
     pub delay: Duration,
     /// Incoming messages and typing every few seconds while connected.
     pub simulate: bool,
+    /// The account has a password with a recovery address.
+    pub password: bool,
     /// Additional contacts and chats, for measurements.
     pub people: u64,
     pub chats: u64,
@@ -62,6 +65,7 @@ impl Options {
             link_delay: ms("link_delay_ms", 8000),
             delay: ms("delay_ms", 300),
             simulate: flag(&v["simulate"]),
+            password: flag(&v["password"]),
             people: number("people", 0).min(100_000),
             chats: number("chats", 0).min(100_000),
         })
@@ -157,11 +161,13 @@ struct Server {
     auth_generation: u64,
     simulated: u32,
     closed: bool,
+    account: account::Account,
 }
 
 impl Server {
     fn new(options: Options, registered: Arc<AtomicBool>, w: World, out: UnboundedSender<Value>) -> Self {
         Self {
+            account: account::Account::new(options.password),
             options,
             registered,
             w,
@@ -512,7 +518,6 @@ impl Server {
 
     /// Command `demo`.
     fn act(&mut self, r: &Value) -> Answer {
-        let chat = int(&r["thread"]);
         let action = text(&r["action"]).to_owned();
         if action == "drop_connection" {
             if self.link != Link::Off {
@@ -520,10 +525,21 @@ impl Server {
             }
             return Ok(ok());
         }
-        if action == "session_ended" {
-            self.happens(Self::log_out);
-            return Ok(ok());
+        let message = text(&r["text"]).to_owned();
+        match action.as_str() {
+            "session_ended" => self.happens(Self::log_out),
+            "new_session" => self.happens(Self::new_session),
+            "terms" => self.happens(|s| s.new_terms()),
+            "service_notice" => {
+                self.happens(move |s| s.service_notice(if message.is_empty() { "Mitteilung von Telegram" } else { &message }));
+            }
+            _ => return self.act_in_chat(r, &action),
         }
+        Ok(ok())
+    }
+
+    fn act_in_chat(&mut self, r: &Value, action: &str) -> Answer {
+        let chat = int(&r["thread"]);
         if !self.w.chats.contains_key(&chat) {
             return fail(400, "Chat not found");
         }
@@ -540,7 +556,7 @@ impl Server {
             text => text,
         });
         let r = r.clone();
-        match action.as_str() {
+        match action {
             "incoming" => self.happens(move |s| s.incoming(chat, sender, world::text_content(content))),
             "typing" => self.happens(move |s| s.show_action(chat, sender, flag(&r["started"]))),
             "read" => self.happens(move |s| s.others_read(chat)),

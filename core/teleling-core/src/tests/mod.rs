@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Tests of the whole core on the demo account.
 
+mod account;
 mod robustness;
 mod schema;
 mod tdlib;

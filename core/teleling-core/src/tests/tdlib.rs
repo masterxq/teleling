@@ -103,19 +103,11 @@ fn tdlib_understands_the_requests() {
         return;
     }
     let (transport, mut incoming) = Offline.open().unwrap();
-    let requests: Vec<Value> = super::schema::recorded_session()
-        .into_iter()
-        .chain(super::schema::recorded_sign_in())
-        .filter(|v| {
-            let name = kind(v);
-            // Answers and updates of the demo are in the log as well; these end the instance or open a database.
-            v.get("@extra").is_some() && !matches!(name, "demo" | "close" | "destroy" | "logOut" | "setTdlibParameters")
-        })
-        .collect();
     let mut kinds = std::collections::BTreeSet::new();
-    for r in &requests {
-        // Object names start like functions; TDLib refuses them, so only what the core sent is of interest.
-        if is_request(kind(r)) {
+    let logs = [super::schema::recorded_session(), super::schema::recorded_sign_in(), super::schema::recorded_ends()];
+    for r in logs.iter().flat_map(|log| &log.requests) {
+        // These end the instance or open a database; "demo" is not one of TDLib.
+        if !matches!(kind(r), "demo" | "close" | "destroy" | "logOut" | "deleteAccount" | "setTdlibParameters") {
             kinds.insert(kind(r).to_owned());
             transport.send(r);
         }
@@ -128,14 +120,5 @@ fn tdlib_understands_the_requests() {
         }
     }
     assert!(refused.is_empty(), "{}", refused.join("\n"));
-    assert!(kinds.len() > 50, "{kinds:?}");
-}
-
-/// Functions of TDLib start with a verb.
-fn is_request(name: &str) -> bool {
-    const VERBS: [&str; 26] = [
-        "add", "cancel", "check", "close", "create", "delete", "download", "edit", "forward", "get", "join", "leave", "load",
-        "open", "register", "remove", "request", "resend", "search", "send", "set", "test", "toggle", "view", "destroy", "log",
-    ];
-    VERBS.iter().any(|v| name.strip_prefix(v).is_some_and(|rest| rest.starts_with(char::is_uppercase)))
+    assert!(kinds.len() > 80, "{kinds:?}");
 }

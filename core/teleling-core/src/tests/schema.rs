@@ -81,8 +81,8 @@ fn requests_and_demo_objects_fit_the_schema() {
     let schema = Schema::parse(&std::fs::read_to_string(path).unwrap());
     assert!(schema.fields.len() > 1000);
     let mut wrong = Vec::new();
-    for log in [recorded_sign_in(), recorded_session()] {
-        for v in log.iter().filter(|v| kind(v) != "demo") {
+    for log in [recorded_sign_in(), recorded_session(), recorded_ends()] {
+        for v in log.requests.iter().chain(&log.incoming).filter(|v| kind(v) != "demo") {
             schema.check_object(v, "", &mut wrong);
         }
     }
@@ -91,13 +91,17 @@ fn requests_and_demo_objects_fit_the_schema() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-fn logs(rig: &Rig) -> Vec<Value> {
-    let mut all = rig.requests.lock().unwrap().clone();
-    all.extend(rig.incoming.lock().unwrap().iter().cloned());
-    all
+/// What passed the transport.
+pub struct Recorded {
+    pub requests: Vec<Value>,
+    pub incoming: Vec<Value>,
 }
 
-pub fn recorded_sign_in() -> Vec<Value> {
+fn logs(rig: &Rig) -> Recorded {
+    Recorded { requests: rig.requests.lock().unwrap().clone(), incoming: rig.incoming.lock().unwrap().clone() }
+}
+
+pub fn recorded_sign_in() -> Recorded {
     let mut rig = start(r#"{"state":"unregistered"}"#);
     for cmd in [
         json!({"cmd": "auth_phone", "phone": "+491514"}),
@@ -121,9 +125,24 @@ pub fn recorded_sign_in() -> Vec<Value> {
     logs(&rig)
 }
 
-pub fn recorded_session() -> Vec<Value> {
+pub fn recorded_ends() -> Recorded {
+    let mut rigs = super::account::lost_access();
+    let mut rig = connected();
+    rig.ok(json!({"cmd": "account_delete"}));
+    rig.wait("deleted", |e| e["reason"] == "deleted");
+    rigs.push(rig);
+    let (mut requests, mut incoming) = (Vec::new(), Vec::new());
+    for log in rigs.iter().map(logs) {
+        requests.extend(log.requests);
+        incoming.extend(log.incoming);
+    }
+    Recorded { requests, incoming }
+}
+
+pub fn recorded_session() -> Recorded {
     let mut rig = connected();
     everything(&mut rig);
+    super::account::own_account(&mut rig);
     for name in ["a.png", "b.png", "c.gif", "d.mp4", "e.mp3", "f.txt", "g.ogg"] {
         let path = rig.dir.path().join("outbox").join(name);
         if name.ends_with("png") { image::RgbImage::new(20, 20).save(&path).unwrap() } else { std::fs::write(&path, "x").unwrap() }
