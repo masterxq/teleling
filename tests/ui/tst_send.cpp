@@ -22,6 +22,8 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <algorithm>
+
 Q_IMPORT_QML_PLUGIN(org_teleling_uiPlugin)
 
 using namespace Qt::StringLiterals;
@@ -128,7 +130,7 @@ class TestSend : public QObject
         closeLayers();
         QVERIFY(QMetaObject::invokeMethod(window, "openThread", Q_ARG(QVariant, session->threadByTitle(title))));
         QTRY_VERIFY(item("composerField"));
-        QTest::qWait(400);
+        pagesRest();
         m_new.clear();
     }
     void closeLayers()
@@ -136,8 +138,24 @@ class TestSend : public QObject
         auto *layers = window->property("pageStack").value<QObject *>()->property("layers").value<QObject *>();
         if (layers->property("depth").toInt() > 1) {
             QMetaObject::invokeMethod(layers, "clear");
-            QTest::qWait(400);
+            QTRY_VERIFY(!layers->property("busy").toBool());
         }
+    }
+    // No page slides and no dialog fades any more: a click meets what is there.
+    void pagesRest()
+    {
+        auto *stack = window->property("pageStack").value<QObject *>();
+        QTRY_VERIFY(!stack->property("columnView").value<QObject *>()->property("moving").toBool());
+        QTRY_VERIFY(!stack->property("layers").value<QObject *>()->property("busy").toBool());
+        // A dialog that fades out still takes the clicks.
+        QTRY_VERIFY(!modalShown());
+    }
+    bool modalShown() const
+    {
+        const auto all = window->findChildren<QObject *>();
+        return std::any_of(all.cbegin(), all.cend(), [](QObject *o) {
+            return o->inherits("QQuickPopup") && o->property("modal").toBool() && o->property("visible").toBool();
+        });
     }
     QObject *composer() const
     {

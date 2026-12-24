@@ -67,6 +67,11 @@ Kirigami.ApplicationWindow {
         }
     }
 
+    // A tap while a chat slides in does not close it.
+    PageSlide {
+        columnView: root.pageStack.columnView
+    }
+
     // One column: the back button and the back swipe only scroll the row back to the list; the chat page would stay
     // beside it, still the active chat (no notifications for it, read receipts) and with whatever it showed (a
     // tooltip of the back button that a touch left "hovered"). Once it slid out, the chat is left and the page hidden;

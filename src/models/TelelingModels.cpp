@@ -8,6 +8,7 @@
 #include "MessageSearchModel.h"
 #include "NavigationTiming.h"
 #include "OwnLocation.h"
+#include "PageSlide.h"
 #include "StickerAnimation.h"
 #include "PhoneBookImageProvider.h"
 #include "TelelingApi.h"
@@ -41,6 +42,7 @@ TelelingApi *initialize(CoreBackend *core, ContactDirectory *contacts)
         qmlRegisterType<GroupMemberModel>(uri, 1, 0, "GroupMemberModel");
         qmlRegisterType<NavigationTiming>(uri, 1, 0, "NavigationTiming");
         qmlRegisterType<OwnLocation>(uri, 1, 0, "OwnLocation");
+        qmlRegisterType<PageSlide>(uri, 1, 0, "PageSlide");
         qmlRegisterType<StickerAnimation>(uri, 1, 0, "StickerAnimation");
         qmlRegisterType<VoiceRecorder>(uri, 1, 0, "VoiceRecorder");
         TouchInput::install();

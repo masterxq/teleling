@@ -133,6 +133,7 @@ class TestTouch : public QObject
         QTest::qWait(300);
         QMetaObject::invokeMethod(window, "openThread", Q_ARG(QVariant, session->threadByTitle(QString::fromLatin1(title))));
         QTest::qWait(800);
+        QTRY_VERIFY(!window->property("pageStack").value<QObject *>()->property("columnView").value<QObject *>()->property("moving").toBool());
         QTRY_VERIFY(rowOf("messageList", 0));
         // The chat stays at its newest message for a moment after it opened.
         QTest::qWait(800);
@@ -309,11 +310,69 @@ private Q_SLOTS:
         QVERIFY2(!opened("threadSheet"), "a tap must not open the chat menu");
     }
 
+    // A tap while a chat slides in: near the end it does what it is aimed at, earlier it does nothing. It never goes back to
+    // the list, which Kirigami does by itself.
+    void tapWhileChatSlidesIn_data()
+    {
+        QTest::addColumn<bool>("mouse");
+        QTest::addColumn<double>("missing"); // pixels to the end at most
+        QTest::addColumn<bool>("works");
+        QTest::newRow("touch early") << false << 250.0 << false;
+        QTest::newRow("touch near") << false << 8.0 << true;
+        QTest::newRow("touch last") << false << 0.5 << true;
+        QTest::newRow("mouse early") << true << 250.0 << false;
+        QTest::newRow("mouse near") << true << 8.0 << true;
+    }
+    void tapWhileChatSlidesIn()
+    {
+        QFETCH(bool, mouse);
+        QFETCH(double, missing);
+        QFETCH(bool, works);
+        QTest::qWait(500);
+        QMetaObject::invokeMethod(window, "closeThread");
+        QTRY_VERIFY(!chatPage());
+        auto *view = window->property("pageStack").value<QObject *>()->property("columnView").value<QQuickItem *>();
+        QVERIFY(view);
+        QTRY_VERIFY(!view->property("moving").toBool() && view->property("contentX").toDouble() == 0);
+        // Slow enough to be met.
+        const QVariant duration = view->property("scrollDuration");
+        const auto restore = qScopeGuard([&] { view->setProperty("scrollDuration", duration); });
+        view->setProperty("scrollDuration", 3000);
+        QMetaObject::invokeMethod(window, "openThread", Q_ARG(QVariant, session->threadByTitle(QStringLiteral("Mia Sommer"))));
+        QVERIFY(view->property("moving").toBool());
+        const auto left = [&] { return window->width() - view->property("contentX").toDouble(); };
+        QTRY_VERIFY_WITH_TIMEOUT(left() <= missing, 5000);
+        QVERIFY2(view->property("moving").toBool() && left() > 0, qPrintable(QString::number(left())));
+        QVERIFY(works == (left() <= 12));
+        auto *field = chatPage()->findChild<QQuickItem *>(QStringLiteral("composerField"));
+        QVERIFY(field);
+        QVERIFY(!field->hasActiveFocus());
+        const QPoint at = field->mapToScene(QPointF(field->width() / 2, field->height() / 2)).toPoint();
+        if (mouse)
+            QTest::mousePress(window, Qt::LeftButton, {}, at);
+        else
+            QTest::touchEvent(window, touch).press(0, at, window);
+        QTest::qWait(60);
+        if (mouse)
+            QTest::mouseRelease(window, Qt::LeftButton, {}, at);
+        else
+            QTest::touchEvent(window, touch).release(0, at, window);
+        QTRY_VERIFY_WITH_TIMEOUT(!view->property("moving").toBool(), 5000);
+        QTest::qWait(600);
+        QVERIFY2(chatPage(), "the tap closed the chat");
+        QCOMPARE(left(), 0.0);
+        QCOMPARE(field->hasActiveFocus(), works);
+        // The next touch is an ordinary one.
+        tap(field);
+        QVERIFY(field->hasActiveFocus());
+    }
+
     // One column: the back button closes the chat (no longer active, page hidden with its back button's tooltip). The
     // page is kept for the next chat, which opens in it.
     void backClosesChat()
     {
         QTest::qWait(500);
+        QTRY_VERIFY(!window->property("pageStack").value<QObject *>()->property("columnView").value<QObject *>()->property("moving").toBool());
         QVERIFY(window->property("chatPage").value<QObject *>());
         // Kirigami's back button in the chat header (an inline component "NavButton").
         QQuickItem *back = nullptr;
