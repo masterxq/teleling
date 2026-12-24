@@ -20,6 +20,7 @@ Kirigami.ScrollablePage {
     // Password step: the ways out for somebody who does not know it.
     property bool forgotten: false
     readonly property bool recovering: step === "password" && !!auth.recovery_sent && !forgotten
+    readonly property bool appOnly: step === "code" && auth.code_type === "app" && !auth.next_type
     readonly property bool busy: command.busy
     // Preview tool: what to answer the coming steps with.
     property var previewAnswers: ({})
@@ -83,7 +84,7 @@ Kirigami.ScrollablePage {
     // Preview tool: goes to a step of the demo's login (its phone numbers choose what is asked for).
     function previewStep(arg) {
         const number = { code: "0151 23456780", wrongcode: "0151 23456780", password: "0151 23456782", forgot: "0151 23456782", register: "0151 23456783",
-                         email: "0151 23456784", phone: "" }[arg];
+                         email: "0151 23456784", apponly: "0151 23456787", phone: "" }[arg];
         if (arg === "qr") {
             run(Teleling.authQr());
             return true;
@@ -235,8 +236,26 @@ Kirigami.ScrollablePage {
                 text: page.auth.email_reset === "pending" ? i18nc("@action:button", "Check again") : i18nc("@action:button", "I cannot read this address")
                 onClicked: page.auth.email_reset === "pending" ? page.run(Teleling.authEmailReset()) : emailResetDialog.open()
             }
+            // The code went to another Telegram app and there is no other way to get one.
+            QQC2.Label {
+                objectName: "loginAppOnly"
+                Layout.fillWidth: true
+                visible: page.appOnly
+                wrapMode: Text.Wrap
+                text: i18n("No other device with Telegram? Telegram does not send an SMS to Teleling. Log in to the official app first, and then here.")
+            }
             SideButton {
-                text: i18nc("@action:button", "Wrong number?")
+                objectName: "loginCodeQr"
+                visible: page.appOnly
+                enabled: !page.busy
+                icon.name: "view-barcode-qr"
+                text: i18nc("@action:button", "Log in with a QR code")
+                onClicked: page.run(Teleling.authQr())
+            }
+            SideButton {
+                objectName: "loginOtherNumber"
+                enabled: !page.busy
+                text: page.appOnly ? i18nc("@action:button", "Another number") : i18nc("@action:button", "Wrong number?")
                 onClicked: page.run(Teleling.authStart())
             }
         }

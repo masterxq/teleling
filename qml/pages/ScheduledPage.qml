@@ -45,8 +45,15 @@ Kirigami.Page {
         spacing: 0
         clip: true
         currentIndex: -1
+        // Few messages stand at the top: the space below them is part of the list, as it is upside down.
+        property real space: Kirigami.Units.largeSpacing
+        function fit() {
+            space = Math.max(Kirigami.Units.largeSpacing, height - (contentHeight - space));
+        }
+        onContentHeightChanged: Qt.callLater(fit)
+        onHeightChanged: Qt.callLater(fit)
         header: Item {
-            implicitHeight: Kirigami.Units.largeSpacing
+            implicitHeight: list.space
         }
         delegate: MessageDelegate {
             objectName: "scheduledRow"

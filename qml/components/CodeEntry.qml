@@ -54,7 +54,7 @@ ColumnLayout {
             if (root.byEmail)
                 return root.code.email ? i18n("Telegram sent a code to %1.", root.code.email) : i18n("Telegram sent a code to your e-mail address.");
             switch (root.code.code_type) {
-            case "app": return i18n("Telegram sent the code as a message to the devices where you are already logged in with %1.", number);
+            case "app": return i18n("Telegram sent the code to your Telegram app on another device.");
             case "sms": return i18n("Telegram sent the code by SMS to %1.", number);
             case "call": return i18n("Telegram is calling %1. A voice reads the code to you.", number);
             case "flash_call": return i18n("Telegram is calling %1. The code is the number of the caller.", number);
