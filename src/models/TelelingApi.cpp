@@ -18,6 +18,7 @@
 #include <QRegularExpression>
 #include <QTimer>
 #include <QUrl>
+#include <QUrlQuery>
 
 #include <utility>
 
@@ -243,6 +244,24 @@ QString TelelingApi::errorText(const QString &cmd, const QString &error) const
         reason = i18nc("@info command failed", "the password is wrong");
     else if (code == QLatin1String("invalid_email"))
         reason = i18nc("@info command failed", "the e-mail address is not valid");
+    else if (code == QLatin1String("invalid_name"))
+        reason = i18nc("@info command failed", "this name is not possible");
+    else if (code == QLatin1String("invalid_username"))
+        reason = i18nc("@info command failed", "this username is not possible");
+    else if (code == QLatin1String("username_taken"))
+        reason = i18nc("@info command failed", "somebody else has this username");
+    else if (code == QLatin1String("phone_occupied"))
+        reason = i18nc("@info command failed", "this number already has a Telegram account");
+    else if (code == QLatin1String("invalid_link"))
+        reason = i18nc("@info command failed", "this is not a valid login code");
+    else if (code == QLatin1String("link_expired"))
+        reason = i18nc("@info command failed", "the code is too old, the other device shows a new one");
+    else if (code == QLatin1String("link_used"))
+        reason = i18nc("@info command failed", "the code was already used");
+    else if (code == QLatin1String("password_required"))
+        reason = i18nc("@info command failed", "your password is needed");
+    else if (code == QLatin1String("fresh_session"))
+        reason = i18nc("@info command failed", "Telegram allows this only some time after logging in on this device, please try again later");
     else if (code == QLatin1String("not_supported"))
         reason = i18nc("@info command failed", "not supported yet");
     else if (code == QLatin1String("unknown_command"))
@@ -270,7 +289,7 @@ QString TelelingApi::errorText(const QString &cmd, const QString &error) const
         action = i18nc("@info failed action", "Voting failed");
     else if (cmd == QLatin1String("thread_join") || cmd == QLatin1String("link_join"))
         action = i18nc("@info failed action", "Joining failed");
-    else if (cmd.startsWith(QLatin1String("thread_")) || cmd == QLatin1String("block") || cmd == QLatin1String("chat_with"))
+    else if (cmd.startsWith(QLatin1String("thread_")) || cmd == QLatin1String("chat_with"))
         action = i18nc("@info failed action", "Changing the chat failed");
     else if (cmd == QLatin1String("profile_set"))
         action = i18nc("@info failed action", "Saving the profile failed");
@@ -282,6 +301,8 @@ QString TelelingApi::errorText(const QString &cmd, const QString &error) const
         action = i18nc("@info failed action", "Loading older messages failed");
     else if (cmd == QLatin1String("logout"))
         action = i18nc("@info failed action", "Logging out failed");
+    else if (cmd == QLatin1String("block"))
+        action = i18nc("@info failed action", "Blocking failed");
     else if (cmd.startsWith(QLatin1String("auth_")))
         action = i18nc("@info failed action", "Login failed");
     else
@@ -311,6 +332,7 @@ void TelelingApi::onEvent(const QString &type, const QJsonObject &p)
             m_unreadTotal = 0;
             Q_EMIT unreadTotalChanged();
             applyProfile({});
+            clearNotices();
             m_typing.clear();
             m_muteEnds.clear();
         }
@@ -328,6 +350,15 @@ void TelelingApi::onEvent(const QString &type, const QJsonObject &p)
         }
     } else if (type == QLatin1String("profile_updated")) {
         applyProfile(p.value(QStringLiteral("profile")).toObject());
+    } else if (type == QLatin1String("session_unconfirmed")) {
+        m_newSession = p.value(QStringLiteral("count")).toInt() > 0 ? p.toVariantMap() : QVariantMap();
+        Q_EMIT noticesChanged();
+    } else if (type == QLatin1String("terms")) {
+        m_terms = p.toVariantMap();
+        Q_EMIT noticesChanged();
+    } else if (type == QLatin1String("service_notice")) {
+        m_serviceNotices << p.toVariantMap();
+        Q_EMIT noticesChanged();
     } else if (type == QLatin1String("typing")) {
         const QString thread = p.value(QStringLiteral("thread")).toString();
         const QString author = p.value(QStringLiteral("author")).toString();
@@ -563,9 +594,86 @@ qint64 TelelingApi::authPassword(const QString &password)
     return command(QStringLiteral("auth_password"), {{QStringLiteral("password"), password}});
 }
 
-qint64 TelelingApi::authRegister(const QString &firstName, const QString &lastName)
+qint64 TelelingApi::authRegister(const QString &firstName, const QString &lastName, bool silent)
 {
-    return command(QStringLiteral("auth_register"), {{QStringLiteral("first_name"), firstName.trimmed()}, {QStringLiteral("last_name"), lastName.trimmed()}});
+    return command(QStringLiteral("auth_register"), {{QStringLiteral("first_name"), firstName.trimmed()}, {QStringLiteral("last_name"), lastName.trimmed()}, {QStringLiteral("silent"), silent}});
+}
+
+qint64 TelelingApi::authRecover()
+{
+    return command(QStringLiteral("auth_recover"));
+}
+
+qint64 TelelingApi::authRecoverCode(const QString &code, const QString &password, const QString &hint)
+{
+    return command(QStringLiteral("auth_recover_code"), {{QStringLiteral("code"), code}, {QStringLiteral("new"), password}, {QStringLiteral("hint"), hint}});
+}
+
+qint64 TelelingApi::authEmailReset()
+{
+    return command(QStringLiteral("auth_email_reset"));
+}
+
+qint64 TelelingApi::authDeleteAccount()
+{
+    return command(QStringLiteral("auth_delete_account"));
+}
+
+qint64 TelelingApi::account(const QString &cmd, const QVariantMap &fields)
+{
+    static const QSet<QString> known{
+        QStringLiteral("sessions_load"),         QStringLiteral("session_end"),         QStringLiteral("sessions_end_others"),
+        QStringLiteral("session_confirm"),       QStringLiteral("sessions_ttl_set"),    QStringLiteral("password_load"),
+        QStringLiteral("password_set"),          QStringLiteral("password_email_set"),  QStringLiteral("password_email_code"),
+        QStringLiteral("password_email_resend"), QStringLiteral("password_email_cancel"), QStringLiteral("password_recover"),
+        QStringLiteral("password_recover_code"), QStringLiteral("password_reset"),      QStringLiteral("password_reset_cancel"),
+        QStringLiteral("login_email_set"),       QStringLiteral("login_email_code"),    QStringLiteral("login_email_resend"),
+        QStringLiteral("privacy_load"),          QStringLiteral("privacy_set"),         QStringLiteral("blocked_load"),
+        QStringLiteral("username_check"),        QStringLiteral("username_set"),        QStringLiteral("phone_change"),
+        QStringLiteral("phone_change_code"),     QStringLiteral("phone_change_resend"), QStringLiteral("account_ttl_load"),
+        QStringLiteral("account_ttl_set"),       QStringLiteral("account_delete"),      QStringLiteral("terms_accept"),
+    };
+    if (!known.contains(cmd)) {
+        qCWarning(lcUi) << "not an account command:" << cmd;
+        return -1;
+    }
+    return command(cmd, QJsonObject::fromVariantMap(fields));
+}
+
+bool TelelingApi::isLoginLink(const QString &text) const
+{
+    const QUrl url(text.trimmed());
+    return url.scheme() == QLatin1String("tg") && url.host() == QLatin1String("login")
+        && !QUrlQuery(url).queryItemValue(QStringLiteral("token")).isEmpty();
+}
+
+qint64 TelelingApi::linkDevice(const QString &url)
+{
+    if (!isLoginLink(url))
+        return -1;
+    return command(QStringLiteral("device_link"), {{QStringLiteral("url"), url.trimmed()}});
+}
+
+void TelelingApi::dismissServiceNotice()
+{
+    if (m_serviceNotices.isEmpty())
+        return;
+    m_serviceNotices.removeFirst();
+    Q_EMIT noticesChanged();
+}
+
+void TelelingApi::dismissTerms()
+{
+    m_terms.clear();
+    Q_EMIT noticesChanged();
+}
+
+void TelelingApi::clearNotices()
+{
+    m_newSession.clear();
+    m_terms.clear();
+    m_serviceNotices.clear();
+    Q_EMIT noticesChanged();
 }
 
 qint64 TelelingApi::logout()

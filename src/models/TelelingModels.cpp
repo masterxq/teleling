@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "TelelingModels.h"
 
+#include "CodeCamera.h"
 #include "ContactModel.h"
 #include "GroupMemberModel.h"
 #include "MessageModel.h"
@@ -33,6 +34,7 @@ TelelingApi *initialize(CoreBackend *core, ContactDirectory *contacts)
         qmlRegisterType<ThreadListModel>(uri, 1, 0, "ThreadListModel");
         qmlRegisterType<MessageModel>(uri, 1, 0, "MessageModel");
         qmlRegisterType<MessageSearchModel>(uri, 1, 0, "MessageSearchModel");
+        qmlRegisterType<CodeCamera>(uri, 1, 0, "CodeCamera");
         qmlRegisterType<ContactModel>(uri, 1, 0, "ContactModel");
         qmlRegisterType<GroupMemberModel>(uri, 1, 0, "GroupMemberModel");
         qmlRegisterType<NavigationTiming>(uri, 1, 0, "NavigationTiming");

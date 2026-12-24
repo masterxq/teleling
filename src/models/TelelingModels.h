@@ -10,7 +10,7 @@ class TelelingApi;
 namespace TelelingModels
 {
 // Registers the QML types of module "org.teleling.models" 1.0 (singleton Teleling, ThreadListModel, MessageModel,
-// ContactModel, GroupMemberModel, NavigationTiming, VoiceRecorder) and binds them to the given core and contact
+// ContactModel, GroupMemberModel, NavigationTiming, VoiceRecorder, CodeCamera) and binds them to the given core and contact
 // directory (which also carries the phone book). Call once, before the QML engine loads anything; the settings object
 // for QML is set with TelelingApi::setSettings(). Ownership of the arguments stays with the caller. Also installs
 // TouchInput, which the QML relies on for touch (no hover left behind by a tap, no focus taken by a tap).

@@ -69,6 +69,12 @@ class TelelingApi : public QObject
     Q_PROPERTY(int unreadTotal READ unreadTotal NOTIFY unreadTotalChanged)
     // Own profile {user, first_name, last_name, username, number, bio, avatar} plus "name" (display name)
     Q_PROPERTY(QVariantMap profile READ profile NOTIFY profileChanged)
+    // What Telegram wants the user to know or answer, empty when there is nothing: a login on a new device that waits
+    // for "was it you?" {id, device, location, ts, count}, changed terms of service {id, body, styles, min_age}, a
+    // message {body, styles}.
+    Q_PROPERTY(QVariantMap newSession READ newSession NOTIFY noticesChanged)
+    Q_PROPERTY(QVariantMap terms READ terms NOTIFY noticesChanged)
+    Q_PROPERTY(QVariantMap serviceNotice READ serviceNotice NOTIFY noticesChanged)
     // Settings object (UiSettings); null when not provided.
     Q_PROPERTY(QObject *settings READ settings NOTIFY settingsChanged)
     // Thread currently shown in the window ("" if none). Written by the UI; its messages raise no notifications.
@@ -120,6 +126,12 @@ public:
     QStringList busyCommands() const;
     int unreadTotal() const { return m_unreadTotal; }
     QVariantMap profile() const { return m_profile; }
+    QVariantMap newSession() const { return m_newSession; }
+    QVariantMap terms() const { return m_terms; }
+    QVariantMap serviceNotice() const { return m_serviceNotices.isEmpty() ? QVariantMap() : m_serviceNotices.first(); }
+    // Read or put off; shows the next one.
+    Q_INVOKABLE void dismissServiceNotice();
+    Q_INVOKABLE void dismissTerms();
     QObject *settings() const { return m_settings; }
     void setSettings(QObject *settings);
     QString activeThread() const { return m_activeThread; }
@@ -154,8 +166,24 @@ public:
     Q_INVOKABLE qint64 authEmail(const QString &email);
     Q_INVOKABLE qint64 authResend();
     Q_INVOKABLE qint64 authPassword(const QString &password);
-    Q_INVOKABLE qint64 authRegister(const QString &firstName, const QString &lastName);
+    // silent: people who have the number in their contacts are not told.
+    Q_INVOKABLE qint64 authRegister(const QString &firstName, const QString &lastName, bool silent = false);
+    // Forgotten password: a code to the recovery address, then the code with a new password ("" for none).
+    Q_INVOKABLE qint64 authRecover();
+    Q_INVOKABLE qint64 authRecoverCode(const QString &code, const QString &password, const QString &hint);
+    // No access to the e-mail address that receives the codes.
+    Q_INVOKABLE qint64 authEmailReset();
+    // Deletes the account that asks for the password; the page has the user confirm it twice.
+    Q_INVOKABLE qint64 authDeleteAccount();
     Q_INVOKABLE qint64 logout();
+    // Own account: devices, password, privacy, name, number (docs/schnittstelle.md, "Eigenes Konto"), with the commands and
+    // results named there; other commands are refused (-1). Values are secrets: they are not logged.
+    Q_INVOKABLE qint64 account(const QString &cmd, const QVariantMap &fields = {});
+    // Whether text is the login code of another device (tg://login?token=...).
+    Q_INVOKABLE bool isLoginLink(const QString &text) const;
+    // Logs in the device that shows this code. Only for codes read by the camera in the app and confirmed by the user:
+    // whoever gets somebody to accept such a link takes over the account.
+    Q_INVOKABLE qint64 linkDevice(const QString &url);
     // Fetch messages now (scheduler).
     Q_INVOKABLE void fetchNow();
 
@@ -309,6 +337,7 @@ Q_SIGNALS:
     void busyChanged();
     void unreadTotalChanged();
     void profileChanged();
+    void noticesChanged();
     void settingsChanged();
     void activeThreadChanged();
     void windowActiveChanged();
@@ -345,10 +374,14 @@ private:
     void onMuteTimer();
 
     void askAvatars();
+    void clearNotices();
 
     QPointer<CoreBackend> m_core;
     QSet<QString> m_askedAvatars;
     QStringList m_wantedAvatars;
+    QVariantMap m_newSession;
+    QVariantMap m_terms;
+    QList<QVariantMap> m_serviceNotices;
     QPointer<ContactDirectory> m_contacts;
     QPointer<QObject> m_settings;
     // The app reports "starting" while it brings the core up; a backend given ready (demo session, tests) runs.
