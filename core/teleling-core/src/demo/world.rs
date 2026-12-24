@@ -111,6 +111,10 @@ pub struct World {
     pub files: BTreeMap<i64, File>,
     dir: PathBuf,
     pub collection: Collection,
+    /// `sponsoredMessage` by chat.
+    pub ads: BTreeMap<i64, Value>,
+    /// The search has one as well.
+    pub search_ad: bool,
     scheduled: i64,
     polls: i64,
 }
@@ -208,6 +212,8 @@ impl World {
             files: BTreeMap::new(),
             dir: files_dir.join("demo"),
             collection: Collection::default(),
+            ads: BTreeMap::new(),
+            search_ad: true,
             scheduled: 0,
             polls: 0,
         }

@@ -335,3 +335,10 @@ number ending in 8 is occupied. More `demo` actions: `new_session`, `terms`, `se
 Collection: three sets (`webp`, `tgs`, `webm`), one of them only through `https://t.me/addstickers/tuxling_demo`, plus
 favorites, recently used ones and GIFs. Mia has a scheduled message, "Nur Text" is a group without media. `demo` action
 `send_scheduled {thread}`: the time of the next one has come.
+
+Sponsored messages, all of them made up: "Tuxling Neuigkeiten" (picture, photo of the sponsor, `trusted` link,
+`sponsor_info` and `additional_info`, `can_report`), "Bilder ohne Weitergabe" (text only, link to another website, not
+`trusted`), the bot (`recommended`, `can_report`). "Stiller Kanal" has none. A search containing `demo` or `tux` has one
+`search_ad`. `ad_report` first answers `choose`: "Spam" gives `reported`, "Etwas anderes" a second `choose`, "Weniger
+Werbung" `premium_required`, "Keine Werbung mehr zeigen" `hidden`; after `reported` and `hidden` the ads are gone, an
+unknown one is `expired`.

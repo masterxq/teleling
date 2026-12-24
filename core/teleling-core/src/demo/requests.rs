@@ -28,7 +28,7 @@ pub fn needs_server(s: &Server, r: &Value) -> bool {
             // Only the server knows that there is nothing before the first message.
             c.messages.range(c.stored_from..from).next().is_none()
         }
-        name if account::REQUESTS.contains(&name) => true,
+        name if account::REQUESTS.contains(&name) || super::ads::REQUESTS.contains(&name) => true,
         "requestAuthenticationPasswordRecovery" | "recoverAuthenticationPassword" | "resetAuthenticationEmailAddress"
         | "setAuthenticationPhoneNumber" | "requestQrCodeAuthentication" | "setAuthenticationEmailAddress"
         | "checkAuthenticationEmailCode" | "checkAuthenticationCode" | "resendAuthenticationCode"
@@ -336,7 +336,13 @@ impl Server {
                 return Ok(self.w.message_value(chat, id).unwrap_or_default());
             }
             "deleteMessages" => self.remove_messages(chat, &ids(&r["message_ids"])),
-            "viewMessages" => self.view(chat, &ids(&r["message_ids"])),
+            "viewMessages" => {
+                // Advertisements have ids of their own and leave the read state alone.
+                let seen: Vec<i64> = ids(&r["message_ids"]).into_iter().filter(|id| *id < super::ads::FIRST_ID).collect();
+                if !seen.is_empty() {
+                    self.view(chat, &seen);
+                }
+            }
             "openMessageContent" => {
                 self.w.change(chat, id, |m| {
                     for field in ["is_listened", "is_viewed"] {
@@ -513,6 +519,7 @@ impl Server {
             "deleteProfilePhoto" => self.change_me(|me| {
                 me.as_object_mut().map(|o| o.remove("profile_photo"));
             }),
+            name if super::ads::REQUESTS.contains(&name) => return self.perform_ads(chat, r),
             name if super::stickers::REQUESTS.contains(&name) => return self.perform_stickers(r),
             other => return fail(400, &format!("Demo: no answer to {other}")),
         }

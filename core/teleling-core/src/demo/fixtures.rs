@@ -12,16 +12,18 @@ const ROBERT: i64 = 1003;
 pub const PAPA: i64 = 1004;
 const MAMA: i64 = 1005;
 const JONAS: i64 = 1006;
-const BOT: i64 = 1050;
+pub const BOT: i64 = 1050;
 const HIKERS: i64 = -1_000_000_002_001;
 pub const FAMILY: i64 = -3001;
-const NEWS: i64 = -1_000_000_002_002;
-const PHOTOS: i64 = -1_000_000_002_003;
+pub const NEWS: i64 = -1_000_000_002_002;
+pub const PHOTOS: i64 = -1_000_000_002_003;
 /// Public, not joined.
-const COMMUNITY: i64 = -1_000_000_002_004;
+pub const COMMUNITY: i64 = -1_000_000_002_004;
 /// Only reached by the link.
 pub const INVITED: i64 = -1_000_000_002_005;
 pub const TEXT_ONLY: i64 = -1_000_000_002_006;
+/// A channel without an advertisement.
+const QUIET: i64 = -1_000_000_002_007;
 /// Reached by "https://t.me/addstickers/<name>".
 const STICKER_SET: &str = "tuxling_demo";
 pub const INVITE: &str = "https://t.me/+DemoEinladung";
@@ -56,6 +58,7 @@ pub fn fill(w: &mut World, more_people: u64, more_chats: u64) {
     channels(w);
     small_chats(w);
     collection(w);
+    super::ads::fill(w);
     for i in 0..(more_people + more_chats) as i64 {
         let id = 100_000 + i;
         let name = FIRST[i as usize % FIRST.len()];
@@ -274,7 +277,11 @@ fn channels(w: &mut World) {
         c.raw["permissions"]["can_send_basic_messages"] = json!(true);
     }
 
-    for channel in [NEWS, PHOTOS] {
+    let about = "Hier gibt es keine Anzeige.";
+    w.supergroup(2007, true, "Stiller Kanal", "", about, 12, "member", Vec::new(), Value::Null);
+    w.say(QUIET, QUIET, 9400, t("Alle paar Wochen ein Beitrag."));
+
+    for channel in [NEWS, PHOTOS, QUIET] {
         if let Some(c) = w.chats.get_mut(&channel) {
             c.raw["permissions"] = permissions(false);
         }

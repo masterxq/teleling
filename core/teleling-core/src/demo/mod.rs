@@ -3,6 +3,7 @@
 //! the requests of the core like TDLib does, so everything above the transport is the real code.
 
 mod account;
+mod ads;
 mod fixtures;
 mod media;
 mod requests;
