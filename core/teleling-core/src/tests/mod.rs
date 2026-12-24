@@ -798,6 +798,33 @@ fn large_accounts() {
     assert_eq!(list(&rig.query(json!({"q": "contacts"}))).len(), 1034);
 }
 
+/// Stickers of every format come by themselves, the preview first; not when large or on a metered connection.
+#[test]
+fn stickers_load_by_themselves() {
+    use crate::mirror::{Effect, Mirror};
+    let file = |id: i64, size: i64| json!({"@type": "file", "id": id, "size": size, "local": {"can_be_downloaded": true}});
+    let wanted = |format: &str, size: i64, metered: bool| {
+        let mut mirror = Mirror::default();
+        mirror.policy.metered = metered;
+        mirror.apply(&json!({"@type": "updateNewChat", "chat": {"id": 5, "type": {"@type": "chatTypePrivate", "user_id": 5}}}));
+        mirror.chat_mut(5).unwrap().open = true;
+        let content = json!({"@type": "messageSticker", "sticker": {"format": {"@type": format},
+            "thumbnail": {"file": file(1, 100)}, "sticker": file(2, size)}});
+        let mut found: Vec<(i64, i64)> = mirror
+            .merge_newest(5, &[json!({"@type": "message", "chat_id": 5, "id": 9, "content": content})])
+            .iter()
+            .filter_map(|e| if let Effect::Download(id, priority) = e { Some((-priority, *id)) } else { None })
+            .collect();
+        found.sort_unstable();
+        found.into_iter().map(|(_, id)| id).collect::<Vec<_>>()
+    };
+    for format in ["stickerFormatWebp", "stickerFormatTgs", "stickerFormatWebm"] {
+        assert_eq!(wanted(format, 50_000, false), [1, 2], "{format}");
+        assert_eq!(wanted(format, 50_000, true), [1], "{format}");
+        assert_eq!(wanted(format, 50 << 20, false), [1], "{format}");
+    }
+}
+
 #[test]
 fn pictures_only_on_request() {
     let mut mirror = crate::mirror::Mirror::default();

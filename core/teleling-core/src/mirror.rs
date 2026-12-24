@@ -573,7 +573,7 @@ impl Mirror {
             self.want(p.thumb, 8, effects);
             let size = int(&p.file["size"]).max(int(&p.file["expected_size"]));
             let small = size <= self.policy.max_bytes && !self.policy.metered;
-            let shown = p.kind == "image" || (p.kind == "sticker" && text(&m["content"]["sticker"]["format"]["@type"]) == "stickerFormatWebp");
+            let shown = matches!(p.kind, "image" | "sticker");
             if (p.kind == "voice" && self.policy.max_bytes > 0) || (shown && small) {
                 self.want(p.file, 4, effects);
             }

@@ -99,6 +99,7 @@ nur aus dem Speicher, nie wartend), `shutdown() -> bool` (höchstens 2 s), `tele
 | `files_load` | `files:[file_id oder thumb_id]` | lädt Dateien der Sammlung, je Datei ein `file_ready` |
 
 - Je Antwort höchstens 100 Einträge, `files_load` höchstens 200 Dateien.
+- Sticker in Nachrichten (alle Formate) laden im offenen Chat von selbst wie Bilder: bis `auto_download_max_bytes`, nicht bei `metered`; Vorschau zuerst.
 - Nichts aus der Sammlung lädt von selbst: `files_load` für sichtbare Zellen, erst `thumb_id`, zum Abspielen `file_id`. `file`/`thumb` sind gesetzt, wenn die Datei
   schon da ist. `file_id` und `thumb_id` gelten nur bis zum Ende des Programms.
 - `format`: `webp` (Bild), `tgs` (Lottie, gzip), `webm` (Video). Vorschaubilder sind meist Standbilder, siehe `thumb_format`.
