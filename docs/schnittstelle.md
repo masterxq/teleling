@@ -29,15 +29,15 @@ nur aus dem Speicher, nie wartend), `shutdown() -> bool` (höchstens 2 s), `tele
 | `auth_email_reset` | | kein Zugriff auf die Login-E-Mail; nur wenn `email_reset` gesetzt ist |
 | `auth_delete_account` | | nur im Schritt `password`: Konto löschen und neu beginnen, letzter Ausweg; die Oberfläche fragt doppelt nach |
 | `logout` | | abmelden, lokale Daten löschen |
-| `message_properties` | `thread`, `id` | `data {can_edit, can_delete_me, can_delete_all, can_forward, can_reply, can_save, reactions:[emoji]}`; beim Öffnen des Nachrichtenmenüs |
+| `message_properties` | `thread`, `id` | `data {can_edit, can_delete_me, can_delete_all, can_forward, can_reply, can_save, can_stop_poll, can_reschedule, reactions:[emoji]}`; beim Öffnen des Nachrichtenmenüs |
 | `thread_join` | `thread` | Kanal/Gruppe beitreten |
 | `thread_mark_unread` | `thread`, `marked` | |
 | `block` | `user`, `blocked` | |
 | `poll_vote` | `thread`, `id`, `options` `[index]` | `[]` zieht die Stimme zurück |
-| `link_resolve` | `url` (t.me, tg://) | `data {type, thread, id, title, member_count, url}`; `type` `thread` (öffnen, `id` 0 = ganzer Chat), `join` (nachfragen, dann `link_join` bzw. `thread_join`), `login` (Anmeldelink: nur ein Hinweis, siehe Eigenes Konto), `unsupported` (im Browser öffnen) |
+| `link_resolve` | `url` (t.me, tg://) | `data {type, thread, id, title, member_count, url}`; `type` `thread` (öffnen, `id` 0 = ganzer Chat), `join` (nachfragen, dann `link_join` bzw. `thread_join`), `login` (Anmeldelink: nur ein Hinweis, siehe Eigenes Konto), `sticker_set` (`sticker_set_load` mit `name` = `title`), `unsupported` (im Browser öffnen) |
 | `link_join` | `url` | Einladung annehmen; `data {thread}`; nie ohne Zustimmung des Nutzers |
 | `profile_set` | `first_name`, `last_name`, `bio`, `avatar` | fehlt = unverändert, `avatar:""` entfernt das Bild |
-| `demo` | `action` `incoming {thread, text, from}`, `typing {thread, started}`, `read {thread}`, `react {thread, id, emoji}`, `edit`/`delete {thread, id, text}`, `drop_connection`, `session_ended` | nur Demo |
+| `demo` | `action` `incoming {thread, text, from, silent}`, `typing {thread, started}`, `read {thread}`, `react {thread, id, emoji}`, `edit`/`delete {thread, id, text}`, `drop_connection`, `session_ended` | nur Demo |
 | `connect` / `disconnect` | `mode` `persistent`/`drain` | Netz an/aus, siehe Verbindung |
 | `keepalive` | `ping` (Vorgabe true), `timeout_ms` (Vorgabe 5000) | true: Anfrage zum Server und zurück, alles davor Eingegangene verarbeitet; false: nur Ausstehendes fertig machen (unter 2 s); `rtt_ms`; Fehler `not_connected`, `timeout` |
 | `network` | `metered`, `type` `none`/`wifi`/`mobile`/`roaming`/`other`, `auto_download_max_bytes` (0 = nie), `reconnect` (bool) | Laufzeitzustand, von der Plattform beim Start und bei Änderung. Neu aufgebaut wird die Verbindung nur bei geändertem `type` oder `reconnect:true` (Routenwechsel). `metered`: nur Sprachnachrichten automatisch |
@@ -45,11 +45,11 @@ nur aus dem Speicher, nie wartend), `shutdown() -> bool` (höchstens 2 s), `tele
 | `threads_load` | `archived`, `limit` | weitere Chats laden; `data {end}` |
 | `thread_open` / `thread_close` | `thread` | Chat sichtbar / nicht mehr; Spiegel der Nachrichten darf danach geleert werden |
 | `history_load` | `thread`, `before_id` (0 = neueste), `limit`, `until_id` (optional) | lädt ältere in den Spiegel (höchstens 100), wiederholt intern, bis mindestens eine neue da ist oder `end:true`; keine `message_new`; `data {count, end}`. Mit `until_id` bis einschließlich dieser Nachricht (höchstens 2000), sonst Fehler `too_far`. Geht auch ohne `thread_open` |
-| `send` | `thread`, `body`, `styles`, `mentions`, `reply_to` (id), `attachments` `[{path, voice_note, as_file, duration_ms}]`, `silent` | `message_new` (`pending`), dann `message_id_changed`; `data {ids}`. Mehrere Bilder/Videos werden Alben zu höchstens 10, `body` steht am ersten Teil |
+| `send` | `thread`, `body`, `styles`, `mentions`, `reply_to` (id), `attachments` `[{path, voice_note, as_file, duration_ms}]` oder genau eins aus `sticker`, `gif`, `location`, `poll`; `silent`, `send_at` / `when_online` | `message_new` (`pending`), dann `message_id_changed`; `data {ids}`. Mehrere Bilder/Videos werden Alben zu höchstens 10, `body` steht am ersten Teil. `as_file`: unverändert als Datei, auch als Album. Siehe Senden, Geplantes |
 | `resend` | `thread`, `id` | fehlgeschlagene erneut |
 | `edit` | `thread`, `id`, `body`, `styles`, `mentions` | |
 | `delete` | `thread`, `ids`, `scope` `me`/`everyone` | |
-| `forward` | `thread`, `ids`, `to` | |
+| `forward` | `thread`, `ids`, `to`, `silent`, `send_at` / `when_online` | |
 | `react` | `thread`, `id`, `emoji`, `remove` | |
 | `mark_read` | `thread`, `up_to_id` | |
 | `typing` | `thread`, `started` | alle 5 s wiederholen, solange getippt wird |
@@ -65,6 +65,42 @@ nur aus dem Speicher, nie wartend), `shutdown() -> bool` (höchstens 2 s), `tele
 | `chat_with` | `user` | `data {thread}` |
 | `group_load` | `thread`, `offset` | Info und je 200 Mitglieder; `data {count, end}`, dann `group_updated` |
 | `user_load` | `user` | volle Angaben zur Person, dann `user_updated` |
+
+### Senden, Geplantes
+| cmd | Felder | Wirkung |
+|---|---|---|
+| `scheduled_load` | `thread` | `data {messages:[message]}`, die nächste zuerst; danach gelten `message`, `download`, `edit`, `delete`, `message_properties` auch für sie |
+| `scheduled_send` | `thread`, `ids` | jetzt senden |
+| `scheduled_move` | `thread`, `id`, `send_at` / `when_online` | anderer Zeitpunkt; bei Alben für alle Teile |
+| `poll_stop` | `thread`, `id` | eigene Umfrage beenden |
+
+- `send_at`: ms seit Epoche, höchstens `limits.schedule_days` voraus; weniger als 10 s voraus wird sofort gesendet. `when_online`: sobald die Person online
+  ist, nur bei `thread.can.when_online`.
+- Geplante Nachrichten stehen nie in `messages`, Vorschau, Ungelesen oder `notify`; statt `message_*` kommt `scheduled_changed`. `delete` mit
+  `scope` `me` genügt. Zur Sendezeit verschwindet die geplante, die gesendete kommt als `message_new` mit neuer ID.
+- `sticker {file_id, emoji, width, height}`, `gif {file_id, width, height, duration_ms}` (mit `body` als Unterschrift): aus der Sammlung oder aus `attachments`.
+- `location {lat, lon, accuracy}`: Genauigkeit in Metern, 0 = unbekannt.
+- `poll {question, options:[Text], anonymous, multiple, quiz, correct:[index], explanation}`: Vorgabe `anonymous:true`; `quiz` braucht `correct`. In Kanälen nur anonym.
+- Was der Chat nicht erlaubt (`thread.can`), endet mit `forbidden`.
+
+### Sticker und GIFs
+| cmd | Felder | Wirkung |
+|---|---|---|
+| `sticker_sets_load` | `offset`, `limit` | installierte Sets; `data {sets:[sticker_set], total}` |
+| `sticker_sets_search` | `text` | öffentliche Sets; `data {sets}` |
+| `sticker_set_load` | `set` (id) oder `name`, `offset`, `limit` | `data {set, stickers:[sticker], total}` |
+| `sticker_set_install` | `set`, `installed` | hinzufügen/entfernen |
+| `stickers_load` | `list` `recent`/`favorite`, `offset`, `limit` | `data {stickers, total}` |
+| `stickers_search` | `text` (Emoji oder Wort), `online`, `offset`, `limit` | `online` false: eigene, true: öffentliche Sets; `data {stickers}`, leer = Ende |
+| `sticker_favorite` | `file_id`, `favorite` | |
+| `sticker_recent_remove` | `file_id` (fehlt = alle) | |
+| `gifs_load` | `offset`, `limit` | gespeicherte GIFs; `data {gifs:[gif], total}` |
+| `gif_save` | `file_id`, `saved` | |
+| `files_load` | `files:[file_id oder thumb_id]` | lädt Dateien der Sammlung, je Datei ein `file_ready` |
+
+- Nichts aus der Sammlung lädt von selbst: `files_load` für sichtbare Zellen, erst `thumb_id`, zum Abspielen `file_id`. `file`/`thumb` sind gesetzt, wenn die Datei
+  schon da ist. `file_id` und `thumb_id` gelten nur bis zum Ende des Programms.
+- `format`: `webp` (Bild), `tgs` (Lottie, gzip), `webm` (Video). Vorschaubilder sind meist Standbilder, siehe `thumb_format`.
 
 ### Eigenes Konto
 Antworten kommen im `result`, der Kern spiegelt diese Einstellungen nicht: beim Öffnen der Seite neu laden. Ohne Verbindung `offline`.
@@ -123,7 +159,10 @@ Antworten kommen im `result`, der Kern spiegelt diese Einstellungen nicht: beim 
 | `unread_total` | `count` (ohne stumme) |
 | `contacts_changed`, `profile_updated {profile}`, `group_updated {thread}` (Thread-ID) | |
 | `user_updated` | `user` (Objekt); bei Name, Bild, Benutzername, Sperre |
-| `notify` | `thread`, `message_id`, `title`, `body`, `kind`, `author`, `sender_name`, `avatar` |
+| `notify` | `thread`, `message_id`, `title`, `body`, `kind`, `author`, `sender_name`, `avatar`, `silent` (lautlos gesendet: anzeigen ohne Ton); kommt bis zu 2 s nach `message_new` |
+| `scheduled_changed` | `thread`: geplante Nachrichten neu laden |
+| `stickers_changed` | `list` `installed`/`recent`/`favorite`/`gifs` |
+| `file_ready` | `id`, `path`; leer = fehlgeschlagen |
 | `session_unconfirmed` | `id`, `device`, `location`, `ts`, `count`: neue Anmeldung, "Warst du das?", dann `session_confirm` oder `session_end`; `count:0` = erledigt |
 | `sessions_changed` | Geräteliste neu laden |
 | `terms` | `id`, `body`, `styles`, `min_age`: geänderte Nutzungsbedingungen, dann `terms_accept` |
@@ -133,7 +172,7 @@ Antworten kommen im `result`, der Kern spiegelt diese Einstellungen nicht: beim 
 
 ## Abfragen
 `account`, `auth` (letztes `auth`-Ereignis oder null), `user {user}` (jede bekannte Person), `threads {archived}`, `thread {thread}`, `messages {thread, before_id, limit}` (nur Spiegel: der lückenlose
-Abschnitt ab der neuesten Nachricht, älteste zuerst; leer oder kurz heißt: `history_load`), `message {thread, id}`, `unread_total`, `contacts {filter}`, `profile`, `group {thread}`, `paths`, `storage`.
+Abschnitt ab der neuesten Nachricht, älteste zuerst; leer oder kurz heißt: `history_load`), `message {thread, id}`, `unread_total`, `contacts {filter}`, `profile`, `group {thread}`, `limits`, `paths`, `storage`.
 
 ## Objekte
 ```json
@@ -141,17 +180,21 @@ thread = {"id":"…","kind":"contact|group|channel|bot|self","user":"","joined":
   "last_author":"","last_author_user":"","last_kind":"","last_status":"","last_outgoing":false,"order":"…","pinned":false,"unread":0,"unread_mentions":0,"marked_unread":false,
   "last_read_inbox_id":0,"last_read_outbox_id":0,"muted_until":0,"archived":false,"draft":"","typing":[],"blocked":false,
   "member_count":0,"can_send":true,"username":"","verified":false,"scam":false,"forum":false,
-  "listed":true,"can_react":true,"unread_reactions":0,"online":false,"last_seen":0,"last_seen_kind":"|recently|week|month"}
+  "listed":true,"can_react":true,"unread_reactions":0,"online":false,"last_seen":0,"last_seen_kind":"|recently|week|month",
+  "scheduled":false,"can":{"text":true,"image":true,"video":true,"audio":true,"voice":true,"file":true,"sticker":true,"gif":true,"poll":true,"location":true,"when_online":false}}
 message = {"id":0,"thread":"","author":"","author_name":"","outgoing":false,"ts":0,"status":"pending|sent|read|failed|''",
   "kind":"text|system|sticker|poll|location|contact|unsupported","body":"","styles":[{"start":0,"length":0,"style":"bold|italic|strikethrough|monospace|spoiler|underline|quote|link|mention","url":""}],
   "mentions":[{"start":0,"length":0,"user":""}],"edited":false,"reply_to":{"id":0,"thread":"","author":"","author_name":"","kind":"","body":""},
   "forwarded_from":"","album":"","reactions":[{"emoji":"","custom":"","count":0,"mine":false,"authors":[]}],"views":0,
   "attachments":[{"index":0,"voice_note":false,"kind":"image|video|animation|audio|voice|file|sticker","name":"","mime":"","size":0,"width":0,"height":0,
      "duration_ms":0,"file":"","thumb":"","state":"remote|loading|ready|uploading|failed","progress":0,
-     "preview":"data:…","emoji":"","round":false,"title":"","performer":"","waveform":[],"spoiler":false}],
+     "preview":"data:…","emoji":"","round":false,"title":"","performer":"","waveform":[],"spoiler":false,
+     "file_id":0,"format":"webp|tgs|webm","sticker_set":""}],
+  "scheduled":null,
   "can_save":true,
   "signature":"","via_bot":"","error":"","mentions_me":false,"unopened":false,"self_destruct":null,"link_preview":null,"location":null,"contact":null,
-  "poll":{"question":"","multiple":false,"quiz":false,"anonymous":true,"ended":false,"voters":0,"options":[{"text":"","votes":0,"percent":0,"mine":false,"voters":[]}]}}
+  "poll":{"question":"","multiple":false,"quiz":false,"anonymous":true,"ended":false,"voters":0,"options":[{"text":"","votes":0,"percent":0,"mine":false,"voters":[]}],
+    "correct":[],"explanation":""}}
 contact = {"user":"","name":"","number":"","username":"","avatar":"","blocked":false,"is_contact":true,"bot":false,
   "bio":"","online":false,"last_seen":0,"last_seen_kind":"","verified":false,"common_groups":0}
 profile = {"user":"","first_name":"","last_name":"","username":"","number":"","bio":"","avatar":""}
@@ -160,6 +203,10 @@ group = {"thread":"","title":"","description":"","avatar":"","kind":"","username
   "my_role":"","members_complete":false}
 storage = {"db_bytes":0,"files_bytes":0}
 paths = {"data":"","files":"","outbox":""}
+sticker = {"file_id":0,"thumb_id":0,"set":"","emoji":"","width":0,"height":0,"format":"webp|tgs|webm","file":"","thumb":"","thumb_format":""}
+sticker_set = {"id":"","title":"","name":"","installed":false,"official":false,"count":0,"thumb_id":0,"thumb":"","thumb_format":"","covers":[sticker]}
+gif = {"file_id":0,"thumb_id":0,"width":0,"height":0,"duration_ms":0,"mime":"","file":"","thumb":"","thumb_format":"","preview":"data:…"}
+limits = {"message_length":4096,"caption_length":1024,"poll_question":255,"poll_option":100,"poll_options":12,"poll_explanation":200,"schedule_days":365}
 session = {"id":"…","current":false,"unconfirmed":false,"password_pending":false,"app":"","app_version":"","official":false,"device":"",
   "platform":"","system":"","type":"phone|tablet|desktop|web|other","login_ts":0,"active_ts":0,"ip":"","location":""}
 password = {"set":false,"hint":"","has_email":false,"email_pending":"","code_length":0,"login_email":"","reset_at":0}
@@ -168,7 +215,8 @@ privacy = {"key":"phone|phone_lookup|last_seen|avatar|bio|forwards|invites|calls
 code = {"phone":"","code_type":"","code_length":0,"resend_in":0,"next_type":"","hint":"","url":""}
 self_destruct = {"once":false,"seconds":0}
 link_preview = {"url":"","site":"","title":"","description":"","thumb":""}
-location = {"lat":0,"lon":0,"title":"","address":"","live":false}
+location = {"lat":0,"lon":0,"accuracy":0,"title":"","address":"","live":false}
+scheduled = {"ts":0,"when_online":false}
 message.contact = {"name":"","number":"","user":""}
 ```
 - `last_kind`, `reply_to.kind`, `notify.kind`: `text|image|video|animation|voice|audio|file|sticker|poll|album|location|contact|system|unsupported`
@@ -184,6 +232,7 @@ message.contact = {"name":"","number":"","user":""}
 - Erwähnungen: der Text steht im `body`. `mentions` nur mit Nutzer-ID, `@name` als Stil `mention`.
 - `password.email_pending`: Muster der noch unbestätigten Adresse. `code`: Felder wie `auth` bei `step:"code"`.
 - `privacy`: `phone_lookup` kennt nur `all` und `contacts`. `custom`: Regeln, die in kein Schema passen; sie bleiben, bis `value` gesetzt wird.
+- `thread.can`: was der Nutzer hier senden darf; `can_send` heißt Text. `poll.correct` ist erst nach der eigenen Stimme bekannt.
 - `message_new` nur für neue und eigene ausstehende Nachrichten, nie beim Nachladen.
 
 `kind:"system"`: `body` ist `code` oder `code:argument`, die Oberfläche übersetzt: `group_created`, `channel_created`, `group_title:<Name>`,
@@ -225,3 +274,5 @@ Spiegel), Familie, Lena, Robert (letzte `failed`), Archivchat, Kanal "Tuxling Ne
 Konto: Startoption `password` (bool) setzt das Passwort `demo` mit E-Mail. Codes überall `12345`. Kopplungslink `tg://login?token=demo`, abgelaufen
 `tg://login?token=expired`. Benutzername `belegt` ist vergeben, eine neue Nummer mit Endziffer 8 belegt. Weitere `demo`-Aktionen: `new_session`, `terms`,
 `service_notice`.
+Sammlung: drei Sets (`webp`, `tgs`, `webm`), davon eins nur über `https://t.me/addstickers/tuxling_demo`, dazu Favoriten, zuletzt benutzte und GIFs.
+Mia hat eine geplante Nachricht, "Nur Text" ist eine Gruppe ohne Medien. `demo`-Aktion `send_scheduled {thread}`: der Zeitpunkt der nächsten ist da.
