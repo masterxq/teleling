@@ -179,6 +179,9 @@ public:
     // Own account: devices, password, privacy, name, number (docs/schnittstelle.md, "Eigenes Konto"), with the commands and
     // results named there; other commands are refused (-1). Values are secrets: they are not logged.
     Q_INVOKABLE qint64 account(const QString &cmd, const QVariantMap &fields = {});
+    // Scheduled messages, ending a poll, stickers and GIFs (docs/schnittstelle.md), with the commands and results named
+    // there; other commands are refused (-1).
+    Q_INVOKABLE qint64 request(const QString &cmd, const QVariantMap &fields = {});
     // Whether text is the login code of another device (tg://login?token=...).
     Q_INVOKABLE bool isLoginLink(const QString &text) const;
     // Logs in the device that shows this code. Only for codes read by the camera in the app and confirmed by the user:
@@ -192,6 +195,9 @@ public:
     Q_INVOKABLE qint64 sendMessage(const QString &thread, const QString &body, qint64 replyTo = 0,
                                    const QStringList &attachments = {}, const QVariantList &mentions = {});
     // A recorded voice message (VoiceRecorder): the file as the message's only attachment, marked as voice message.
+    // The command "send" with its fields: thread, body, attachments [{path, as_file}], sticker, gif, location or poll,
+    // mentions, reply_to, and when and how (silent, send_at, when_online).
+    Q_INVOKABLE qint64 send(const QVariantMap &message);
     Q_INVOKABLE qint64 sendVoiceNote(const QString &thread, const QString &path, qint64 durationMs, qint64 replyTo = 0);
     Q_INVOKABLE qint64 resendMessage(const QString &thread, qint64 id);
     Q_INVOKABLE qint64 forwardMessages(const QString &thread, const QVariantList &ids, const QString &to);
@@ -223,6 +229,7 @@ public:
     Q_INVOKABLE qint64 archiveThread(const QString &thread, bool archived);
     // until: 0 = unmute, -1 = always, otherwise ms since epoch
     Q_INVOKABLE qint64 muteThread(const QString &thread, qint64 until);
+    // user: also the id of a group or channel that writes in its own name
     Q_INVOKABLE qint64 setBlocked(const QString &user, bool blocked);
     // Loads members and description of a group or channel for group().
     // Members come in steps of 200 from offset; result data {count, end}.
@@ -292,6 +299,13 @@ public:
     // The core loads pictures only on request: asks for that of a person, author or chat on screen. Asks once per key
     // and collects the keys of a page; the picture arrives with contactsChanged or the thread.
     Q_INVOKABLE void wantAvatar(const QString &key);
+    // Files of the sticker and GIF collection: asked for together after a moment (fileReady() tells the path, "" = not
+    // possible); drop what went off screen before that. fileOf: the path if it came already.
+    Q_INVOKABLE void wantFile(qint64 fileId);
+    Q_INVOKABLE void dropFile(qint64 fileId);
+    Q_INVOKABLE QString fileOf(qint64 fileId) const { return m_files.value(fileId); }
+    // How long texts may be, how many answers a poll has, how far ahead messages are scheduled.
+    Q_INVOKABLE QVariantMap limits() const;
     Q_INVOKABLE QString formatListTime(qint64 ms) const;
     Q_INVOKABLE QString formatTime(qint64 ms) const;
     Q_INVOKABLE QString formatDay(qint64 ms) const;
@@ -332,6 +346,7 @@ public Q_SLOTS:
     void refresh();
 
 Q_SIGNALS:
+    void fileReady(qint64 fileId, const QString &path);
     void coreStateChanged();
     void accountChanged();
     void accountErrorChanged();
@@ -384,6 +399,10 @@ private:
     QPointer<CoreBackend> m_core;
     QSet<QString> m_askedAvatars;
     QStringList m_wantedAvatars;
+    void askFiles();
+    QList<qint64> m_wantedFiles;
+    QSet<qint64> m_askedFiles;
+    QHash<qint64, QString> m_files;
     QVariantMap m_newSession;
     QVariantMap m_terms;
     QList<QVariantMap> m_serviceNotices;

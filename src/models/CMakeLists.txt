@@ -8,6 +8,7 @@ add_library(teleling_models STATIC
     MessageSearchModel.cpp MessageSearchModel.h
     CameraCapture.cpp CameraCapture.h
     CodeCamera.cpp CodeCamera.h
+    OwnLocation.cpp OwnLocation.h
     NavigationTiming.cpp NavigationTiming.h
     PerfDiagnostics.cpp PerfDiagnostics.h
     ContactModel.cpp ContactModel.h

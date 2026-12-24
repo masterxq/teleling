@@ -5,6 +5,7 @@
 #include "bridge/CoreBackend.h"
 #include "platform/MessageText.h"
 
+#include <KLocalizedString>
 #include <QDateTime>
 #include <QJsonArray>
 
@@ -232,6 +233,8 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
     case DayTextRole:
         return api ? api->formatDay(tsOf(m)) : QString();
     case TimeTextRole:
+        if (m.value(QStringLiteral("scheduled")).toMap().value(QStringLiteral("when_online")).toBool())
+            return i18nc("time of a scheduled message", "when online");
         return api ? api->formatTime(tsOf(m)) : QString();
     case AuthorColorRole:
         return api ? api->avatarColor(m.value(QStringLiteral("author")).toString()) : QColor();
@@ -320,6 +323,12 @@ void MessageModel::reload()
     m_rows.clear();
     m_hasOlder = false;
     endResetModel();
+    if (m_scheduled) {
+        Q_EMIT hasOlderChanged();
+        Q_EMIT countChanged();
+        requestScheduled();
+        return;
+    }
     const int read = m_thread.isEmpty() ? 0 : appendFromMemory();
     m_hasOlder = !m_thread.isEmpty();
     Q_EMIT hasOlderChanged();
@@ -390,6 +399,16 @@ void MessageModel::onCommandFinished(qint64 id, bool ok, const QString &error, c
     if (id != m_loadId || m_loadId <= 0)
         return;
     m_loadId = 0;
+    if (m_scheduled) {
+        if (ok)
+            takeScheduled(data.value(QStringLiteral("messages")).toList());
+        else if (auto *api = TelelingApi::instance())
+            m_loadError = api->errorText({}, error);
+        if (std::exchange(m_again, false) && ok)
+            requestScheduled();
+        Q_EMIT loadingChanged();
+        return;
+    }
     if (!ok) {
         // A jump that led nowhere is no reason to stop loading page by page.
         const bool jump = m_locate > 0;
@@ -421,6 +440,49 @@ void MessageModel::onCommandFinished(qint64 id, bool ok, const QString &error, c
     Q_EMIT loadingChanged();
 }
 
+void MessageModel::requestScheduled()
+{
+    auto *api = TelelingApi::instance();
+    if (!api || m_thread.isEmpty())
+        return;
+    if (m_loadId > 0) {
+        m_again = true;
+        return;
+    }
+    m_loadError.clear();
+    m_loadId = api->request(QStringLiteral("scheduled_load"), {{QStringLiteral("thread"), m_thread}});
+    api->claim(m_loadId);
+    Q_EMIT loadingChanged();
+}
+
+void MessageModel::takeScheduled(const QVariantList &messages)
+{
+    QList<Row> rows;
+    for (const QVariant &v : messages) {
+        const QVariantMap m = v.toMap();
+        if (!rows.isEmpty() && sameAlbum(rows.first(), m))
+            rows.first().parts.append(m);
+        else
+            rows.prepend(Row{{m}, {}});
+    }
+    bool same = rows.size() == m_rows.size();
+    for (qsizetype i = 0; i < rows.size(); ++i) {
+        compose(rows[i]);
+        same = same && rows.at(i).firstId() == m_rows.at(i).firstId();
+    }
+    if (same) {
+        // Only their content changed (a file arrived): the view stays where it is.
+        m_rows = rows;
+        if (!m_rows.isEmpty())
+            Q_EMIT dataChanged(index(0), index(int(m_rows.size()) - 1));
+        return;
+    }
+    beginResetModel();
+    m_rows = rows;
+    endResetModel();
+    Q_EMIT countChanged();
+}
+
 void MessageModel::loadOlder()
 {
     if (!m_hasOlder || m_loadId > 0 || !m_loadError.isEmpty() || m_thread.isEmpty())
@@ -439,6 +501,10 @@ void MessageModel::retry()
     if (m_loadError.isEmpty())
         return;
     m_loadError.clear();
+    if (m_scheduled) {
+        requestScheduled();
+        return;
+    }
     requestHistory(m_rows.isEmpty() || m_replace ? 0 : m_rows.last().firstId());
 }
 
@@ -627,6 +693,13 @@ void MessageModel::onEvent(const QString &type, const QJsonObject &p)
 {
     if (m_thread.isEmpty())
         return;
+    if (m_scheduled) {
+        if (type == QLatin1String("scheduled_changed") && p.value(QStringLiteral("thread")).toString() == m_thread)
+            requestScheduled();
+        else if (type == QLatin1String("connection") && p.value(QStringLiteral("state")).toString() == QLatin1String("online"))
+            retry();
+        return;
+    }
     if (type == QLatin1String("message_new") || type == QLatin1String("message_updated")) {
         const auto m = p.value(QStringLiteral("message")).toObject().toVariantMap();
         if (m.value(QStringLiteral("thread")).toString() != m_thread)

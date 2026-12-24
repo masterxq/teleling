@@ -200,6 +200,9 @@ void TelelingApi::onResult(const QJsonObject &p)
     const bool claimed = m_claimed.remove(id);
     const bool ok = p.value(QStringLiteral("ok")).toBool();
     const QString error = p.value(QStringLiteral("error")).toString();
+    // No file_ready follows; whoever still shows them may ask again.
+    if (!ok && cmd == QLatin1String("files_load"))
+        m_askedFiles.clear();
 
     Q_EMIT commandFinished(id, ok, error, p.value(QStringLiteral("data")).toObject().toVariantMap());
     if (!ok && !claimed && !showsOwnErrors(cmd)) {
@@ -333,6 +336,9 @@ void TelelingApi::onEvent(const QString &type, const QJsonObject &p)
             Q_EMIT unreadTotalChanged();
             applyProfile({});
             clearNotices();
+            m_wantedFiles.clear();
+            m_askedFiles.clear();
+            m_files.clear();
             m_devicesWanted = false;
             m_typing.clear();
             m_muteEnds.clear();
@@ -360,6 +366,14 @@ void TelelingApi::onEvent(const QString &type, const QJsonObject &p)
     } else if (type == QLatin1String("service_notice")) {
         m_serviceNotices << p.toVariantMap();
         Q_EMIT noticesChanged();
+    } else if (type == QLatin1String("file_ready")) {
+        const qint64 id = p.value(QStringLiteral("id")).toInteger();
+        const QString path = p.value(QStringLiteral("path")).toString();
+        // One that failed may be asked for again.
+        m_askedFiles.remove(id);
+        if (!path.isEmpty())
+            m_files.insert(id, path);
+        Q_EMIT fileReady(id, path);
     } else if (type == QLatin1String("typing")) {
         const QString thread = p.value(QStringLiteral("thread")).toString();
         const QString author = p.value(QStringLiteral("author")).toString();
@@ -641,6 +655,22 @@ qint64 TelelingApi::account(const QString &cmd, const QVariantMap &fields)
     return command(cmd, QJsonObject::fromVariantMap(fields));
 }
 
+qint64 TelelingApi::request(const QString &cmd, const QVariantMap &fields)
+{
+    static const QSet<QString> known{
+        QStringLiteral("scheduled_load"),      QStringLiteral("scheduled_send"),       QStringLiteral("scheduled_move"),
+        QStringLiteral("poll_stop"),           QStringLiteral("sticker_sets_load"),    QStringLiteral("sticker_sets_search"),
+        QStringLiteral("sticker_set_load"),    QStringLiteral("sticker_set_install"),  QStringLiteral("stickers_load"),
+        QStringLiteral("stickers_search"),     QStringLiteral("sticker_favorite"),     QStringLiteral("sticker_recent_remove"),
+        QStringLiteral("gifs_load"),           QStringLiteral("gif_save"),
+    };
+    if (!known.contains(cmd)) {
+        qCWarning(lcUi) << "not a command for the pages:" << cmd;
+        return -1;
+    }
+    return command(cmd, QJsonObject::fromVariantMap(fields));
+}
+
 bool TelelingApi::isLoginLink(const QString &text) const
 {
     const QUrl url(text.trimmed());
@@ -685,17 +715,33 @@ qint64 TelelingApi::logout()
 qint64 TelelingApi::sendMessage(const QString &thread, const QString &body, qint64 replyTo, const QStringList &attachments,
                                 const QVariantList &mentions)
 {
-    QJsonObject f{{QStringLiteral("thread"), thread}, {QStringLiteral("body"), body}};
-    if (replyTo > 0)
-        f.insert(QStringLiteral("reply_to"), replyTo);
-    if (!attachments.isEmpty()) {
-        QJsonArray list;
-        for (const QString &path : attachments)
-            list.append(QJsonObject{{QStringLiteral("path"), path}});
-        f.insert(QStringLiteral("attachments"), list);
+    QVariantList files;
+    for (const QString &path : attachments)
+        files << QVariantMap{{QStringLiteral("path"), path}};
+    return send({{QStringLiteral("thread"), thread}, {QStringLiteral("body"), body}, {QStringLiteral("reply_to"), replyTo},
+                 {QStringLiteral("attachments"), files}, {QStringLiteral("mentions"), mentions}});
+}
+
+qint64 TelelingApi::send(const QVariantMap &message)
+{
+    QJsonObject f = QJsonObject::fromVariantMap(message);
+    // Without a value a field stays away.
+    for (const QString &key : {QStringLiteral("attachments"), QStringLiteral("mentions")}) {
+        if (f.value(key).toArray().isEmpty())
+            f.remove(key);
     }
-    if (!mentions.isEmpty())
-        f.insert(QStringLiteral("mentions"), QJsonArray::fromVariantList(mentions));
+    for (const QString &key : {QStringLiteral("reply_to"), QStringLiteral("send_at")}) {
+        if (const qint64 value = message.value(key).toLongLong(); value > 0)
+            f.insert(key, value);
+        else
+            f.remove(key);
+    }
+    for (const QString &key : {QStringLiteral("silent"), QStringLiteral("when_online")}) {
+        if (!f.value(key).toBool())
+            f.remove(key);
+    }
+    if (!f.contains(QStringLiteral("body")))
+        f.insert(QStringLiteral("body"), QString());
     return command(QStringLiteral("send"), f);
 }
 
@@ -818,7 +864,8 @@ qint64 TelelingApi::muteThread(const QString &thread, qint64 until)
 
 qint64 TelelingApi::setBlocked(const QString &user, bool blocked)
 {
-    return command(QStringLiteral("block"), {{QStringLiteral("user"), user}, {QStringLiteral("blocked"), blocked}});
+    // Groups and channels have negative ids.
+    return command(QStringLiteral("block"), {{user.startsWith(u'-') ? QStringLiteral("thread") : QStringLiteral("user"), user}, {QStringLiteral("blocked"), blocked}});
 }
 
 qint64 TelelingApi::loadGroup(const QString &thread, int offset)
@@ -1034,6 +1081,41 @@ void TelelingApi::askAvatars()
         return;
     }
     command(QStringLiteral("avatar_load"), {{QStringLiteral("ids"), QJsonArray::fromStringList(ids)}});
+}
+
+void TelelingApi::wantFile(qint64 fileId)
+{
+    if (fileId <= 0 || m_files.contains(fileId) || m_askedFiles.contains(fileId) || m_wantedFiles.contains(fileId))
+        return;
+    if (m_wantedFiles.isEmpty())
+        QTimer::singleShot(120, this, &TelelingApi::askFiles);
+    m_wantedFiles << fileId;
+}
+
+void TelelingApi::dropFile(qint64 fileId)
+{
+    m_wantedFiles.removeOne(fileId);
+}
+
+void TelelingApi::askFiles()
+{
+    const QList<qint64> ids = std::exchange(m_wantedFiles, {});
+    if (ids.isEmpty() || !registered())
+        return;
+    // The cells show what stands in for a missing file; no message about it. The core takes 200 at a time.
+    for (qsizetype from = 0; from < ids.size(); from += 200) {
+        QJsonArray files;
+        for (const qint64 id : ids.mid(from, 200)) {
+            files.append(id);
+            m_askedFiles.insert(id);
+        }
+        claim(command(QStringLiteral("files_load"), {{QStringLiteral("files"), files}}));
+    }
+}
+
+QVariantMap TelelingApi::limits() const
+{
+    return ask(QStringLiteral("limits")).toObject().toVariantMap();
 }
 
 QColor TelelingApi::avatarColor(const QString &key) const

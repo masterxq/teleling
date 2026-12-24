@@ -27,6 +27,9 @@ class MessageModel : public QAbstractListModel
     Q_PROPERTY(QStringList typingNames READ typingNames NOTIFY typingChanged)
     // Id of the newest message from someone else, 0 if none.
     Q_PROPERTY(qint64 newestIncomingId READ newestIncomingId NOTIFY countChanged)
+    // The scheduled messages of the chat instead of the sent ones, the last to be sent first. They are read again as a
+    // whole when they change; set before thread.
+    Q_PROPERTY(bool scheduled MEMBER m_scheduled NOTIFY threadChanged)
     Q_PROPERTY(int pageSize MEMBER m_pageSize NOTIFY pageSizeChanged)
 
 public:
@@ -123,6 +126,8 @@ private:
     void reload();
     // Appends a page from the core's memory (messages older than the loaded ones); the number of messages.
     int appendFromMemory();
+    void requestScheduled();
+    void takeScheduled(const QVariantList &messages);
     void requestHistory(qint64 beforeId, qint64 untilId = 0);
     void onCommandFinished(qint64 id, bool ok, const QString &error, const QVariantMap &data);
     void finishLocate(int row);
@@ -140,6 +145,9 @@ private:
 
     QString m_thread;
     bool m_group = false;
+    bool m_scheduled = false;
+    // The scheduled messages changed while they were being read.
+    bool m_again = false;
     QList<Row> m_rows;
     bool m_hasOlder = false;
     // The core has reached the beginning of the chat.
