@@ -31,6 +31,8 @@ public:
         int linkDelayMs = 8000;
         // Incoming messages and typing every few seconds.
         bool simulate = false;
+        // The account has a password for the two-step verification ("demo").
+        bool password = false;
     };
 
     explicit DemoSession(const Options &options, QObject *parent = nullptr);
@@ -53,10 +55,13 @@ public:
     // First thread whose title starts with the given text (case-insensitive), else an empty string.
     QString threadByTitle(const QString &title) const;
 
-    // Scripted events: someone types in the thread or writes, the session is ended from another device.
+    // Scripted events: someone types in the thread or writes, the session is ended from another device,
+    // Telegram has something to say about the account.
     void typing(const QString &thread);
     void incoming(const QString &thread, const QString &text);
     void endSession();
+    // "new_session", "terms" or "service_notice": the matching event of the core.
+    void notice(const QString &action);
 
 private:
     void demoCommand(const QString &action, const QString &thread = {}, QJsonObject fields = {});

@@ -31,7 +31,8 @@ DemoSession::DemoSession(const Options &options, QObject *parent)
     const QString error = m_core->startDemo(coreDir,
                                             {{u"state"_s, options.registered ? u"registered"_s : u"unregistered"_s},
                                              {u"link_delay_ms"_s, options.linkDelayMs},
-                                             {u"simulate"_s, options.simulate}});
+                                             {u"simulate"_s, options.simulate},
+                                             {u"password"_s, options.password}});
     if (!error.isEmpty()) {
         qCCritical(lcBoot) << "demo core did not start:" << error;
     }
@@ -105,6 +106,11 @@ void DemoSession::incoming(const QString &thread, const QString &text)
 void DemoSession::endSession()
 {
     demoCommand(u"session_ended"_s);
+}
+
+void DemoSession::notice(const QString &action)
+{
+    demoCommand(action);
 }
 
 void DemoSession::demoCommand(const QString &action, const QString &thread, QJsonObject fields)

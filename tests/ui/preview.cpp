@@ -176,6 +176,7 @@ int main(int argc, char **argv)
     p.addOption({QStringLiteral("delay"), QStringLiteral("Settle time per shot in ms."), QStringLiteral("ms"), QStringLiteral("900")});
     p.addOption({QStringLiteral("check"), QStringLiteral("Load all states once and fail on QML warnings.")});
     p.addOption({QStringLiteral("phonebook"), QStringLiteral("Start with the sample phone book turned on.")});
+    p.addOption({QStringLiteral("password"), QStringLiteral("The account has a password (two-step verification).")});
     p.addOption({QStringLiteral("touch"), QStringLiteral("Report buttons smaller than this many logical pixels."), QStringLiteral("px")});
     p.addOption({QStringLiteral("count"), QStringLiteral("Print the number of objects in the window after each state.")});
     p.process(PerfDiagnostics::allowQmlProfiler(app.arguments()));
@@ -198,6 +199,7 @@ int main(int argc, char **argv)
     // Screenshots and checks show the QR code of the login, not a completed one.
     options.linkDelayMs = interactive ? 8000 : 60000;
     options.simulate = interactive;
+    options.password = p.isSet(QStringLiteral("password"));
     DemoSession session(options);
     session.setUpModels();
     if (p.isSet(QStringLiteral("phonebook")) || check)
@@ -229,7 +231,7 @@ int main(int argc, char **argv)
     if (check) {
         states = p.isSet(QStringLiteral("unregistered"))
             ? QStringList{QStringLiteral("welcome"), QStringLiteral("login:phone"), QStringLiteral("login:code"), QStringLiteral("login:wrongcode"),
-                          QStringLiteral("login:password"), QStringLiteral("login:register"), QStringLiteral("login:email"), QStringLiteral("login:qr")}
+                          QStringLiteral("login:password"), QStringLiteral("login:forgot"), QStringLiteral("login:register"), QStringLiteral("login:email"), QStringLiteral("login:qr")}
             : QStringList{QStringLiteral("chatlist"), QStringLiteral("chat:Mia"), QStringLiteral("menu:Wander"), QStringLiteral("reactions:Mia"),
                           QStringLiteral("whoreacted:Wander"), QStringLiteral("select:Wander"), QStringLiteral("forward:Mia"),
                           QStringLiteral("chat:Robert"), QStringLiteral("chat:Lena"), QStringLiteral("chat:Tuxling"), QStringLiteral("details:Tuxling"),
@@ -237,6 +239,11 @@ int main(int argc, char **argv)
                           QStringLiteral("profile"), QStringLiteral("settings"), QStringLiteral("newchat"), QStringLiteral("newchat:end"),
                           QStringLiteral("newchat:@unbekannt"), QStringLiteral("archive"), QStringLiteral("dberror"), QStringLiteral("keyerror"),
                           QStringLiteral("search:Wander"), QStringLiteral("listsearch:a"), QStringLiteral("mention:Wander"), QStringLiteral("join"),
+                          QStringLiteral("page:Devices"), QStringLiteral("page:LinkDevice"), QStringLiteral("page:Password"),
+                          QStringLiteral("page:PasswordForm-set"), QStringLiteral("page:Privacy"), QStringLiteral("privacy:last_seen"),
+                          QStringLiteral("page:PeoplePicker"), QStringLiteral("page:Blocked"), QStringLiteral("page:Username"),
+                          QStringLiteral("page:PhoneChange"), QStringLiteral("page:DeleteAccount"), QStringLiteral("loginlink"),
+                          QStringLiteral("notice:new_session"), QStringLiteral("notice:service_notice"), QStringLiteral("notice:terms"),
                           // last: another device logs this one out
                           QStringLiteral("sessionended")};
         sizes = {QStringLiteral("415x920"), QStringLiteral("1280x800")};
@@ -279,7 +286,8 @@ int main(int argc, char **argv)
             if (check && name == QLatin1String("sessionended") && size != sizes.constLast())
                 continue;
             QString arg = state.section(QLatin1Char(':'), 1);
-            if (!arg.isEmpty() && name != QLatin1String("login")
+            if (!arg.isEmpty() && name != QLatin1String("login") && name != QLatin1String("page") && name != QLatin1String("privacy")
+                && name != QLatin1String("notice")
                 && name != QLatin1String("newchat") && name != QLatin1String("listsearch"))
                 arg = threadByTitle(arg);
             if (name == QLatin1String("sessionended")) {
@@ -322,6 +330,8 @@ int main(int argc, char **argv)
                     ++failures;
                 }
             }
+            if (name == QLatin1String("notice"))
+                session.notice(arg);
             wait(delay);
             // The overlay with popups and dialogs is a child of the content item as well.
             if (p.isSet(QStringLiteral("count"))) {
