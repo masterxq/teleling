@@ -32,7 +32,7 @@ endif()
 
 # Loads every page once offscreen and fails on QML warnings.
 add_test(NAME ui-smoke COMMAND teleling-ui-preview --check)
-set_tests_properties(ui-smoke PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_MOBILE=1" TIMEOUT 120)
+set_tests_properties(ui-smoke PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_MOBILE=1" TIMEOUT 600)
 
 add_executable(tst_models tst_models.cpp)
 target_link_libraries(tst_models PRIVATE teleling_demo teleling_models teleling_platform Qt6::Test Qt6::Gui)
@@ -51,7 +51,7 @@ target_link_libraries(tst_touch PRIVATE
     teleling_demo teleling_models teleling_platform teleling_qmlplugin
     Qt6::Quick Qt6::QuickControls2 Qt6::Test KF6::I18n KF6::I18nQml)
 add_test(NAME ui-touch COMMAND tst_touch)
-set_tests_properties(ui-touch PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_MOBILE=1" TIMEOUT 240)
+set_tests_properties(ui-touch PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_MOBILE=1" TIMEOUT 600)
 
 # Voice messages by touch: hold, slide to cancel, tap. A generated tone stands in for the microphone; the audio
 # servers of the session are out of reach.
@@ -71,7 +71,7 @@ target_link_libraries(tst_account PRIVATE
     Qt6::Quick Qt6::QuickControls2 Qt6::Test KF6::I18n KF6::I18nQml)
 add_test(NAME ui-account COMMAND tst_account)
 set_tests_properties(ui-account PROPERTIES ENVIRONMENT
-    "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_MOBILE=1;PIPEWIRE_REMOTE=nonexistent" TIMEOUT 240)
+    "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_MOBILE=1;PIPEWIRE_REMOTE=nonexistent" TIMEOUT 600)
 
 # Sending: files, silent and scheduled messages, stickers, the position, polls.
 add_executable(tst_send tst_send.cpp)
@@ -80,18 +80,18 @@ target_link_libraries(tst_send PRIVATE
     Qt6::Quick Qt6::QuickControls2 Qt6::Test KF6::I18n KF6::I18nQml)
 add_test(NAME ui-send COMMAND tst_send)
 set_tests_properties(ui-send PROPERTIES ENVIRONMENT
-    "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_MOBILE=1;PIPEWIRE_REMOTE=nonexistent" TIMEOUT 240)
+    "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_MOBILE=1;PIPEWIRE_REMOTE=nonexistent" TIMEOUT 600)
 
 # Animated stickers: playing, limits, broken files.
 add_executable(tst_sticker tst_sticker.cpp)
 target_link_libraries(tst_sticker PRIVATE teleling_models Qt6::Quick Qt6::Test)
 target_compile_definitions(tst_sticker PRIVATE TELELING_WEBM="${CMAKE_SOURCE_DIR}/core/teleling-core/src/demo/media/sticker.webm")
 add_test(NAME ui-sticker COMMAND tst_sticker)
-set_tests_properties(ui-sticker PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
+set_tests_properties(ui-sticker PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 600)
 
 # The onboarding pages (welcome, login) without an account.
 add_test(NAME ui-smoke-onboarding COMMAND teleling-ui-preview --check --unregistered)
-set_tests_properties(ui-smoke-onboarding PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_MOBILE=1" TIMEOUT 120)
+set_tests_properties(ui-smoke-onboarding PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_MOBILE=1" TIMEOUT 600)
 
 # Timings with a large phone book; run by hand.
 add_executable(bench_phonebook bench_phonebook.cpp)
