@@ -119,6 +119,14 @@ void Notifier::setActiveThread(const QString &thread)
     }
 }
 
+void Notifier::setWindowActive(bool active)
+{
+    m_windowActive = active;
+    if (active) {
+        clearNotices();
+    }
+}
+
 void Notifier::setInlineReply(bool enabled)
 {
     // Applies to notifications created from now on.
@@ -206,6 +214,24 @@ void Notifier::handleCoreEvent(const QString &type, const QJsonObject &payload)
         clearThread(payload.value("thread"_L1).toString());
     } else if (type == "account_state"_L1 && payload.value("state"_L1).toString() == "unregistered"_L1) {
         signedOut();
+    } else if (type == "session_unconfirmed"_L1) {
+        showNewSession(payload);
+    } else if (type == "terms"_L1) {
+        showTerms();
+    } else if (type == "service_notice"_L1) {
+        showServiceNotice(payload.value("body"_L1).toString());
+    } else if (type == "result"_L1 && m_sessionAnswers.remove(payload.value(u"id").toInteger())) {
+        if (!payload.value(u"ok").toBool()) {
+            qCWarning(lcNotify) << "answer to a new login failed:" << payload.value(u"error").toString();
+            KNotification *n = createAccountNote(i18nc("@title notification", "Your answer to the new login did not arrive"),
+                                                 i18n("Tap to check your devices."),
+                                                 i18nc("on the lock screen: Teleling has a problem", "Needs attention"));
+            connect(n->addDefaultAction(i18nc("@action open the app", "Open")), &KNotificationAction::activated, this, [this, n] {
+                Q_EMIT devicesRequested(n->xdgActivationToken());
+                n->close();
+            });
+            n->sendEvent();
+        }
     } else if (type == "result"_L1 && !m_replies.isEmpty()) {
         const QString thread = m_replies.take(payload.value(u"id").toInteger());
         if (!thread.isEmpty() && !payload.value(u"ok").toBool()) {
@@ -408,6 +434,105 @@ void Notifier::showFailure(const QString &title, const QString &text, const QStr
     n->sendEvent();
 }
 
+KNotification *Notifier::createAccountNote(const QString &title, const QString &text, const QString &publicSummary)
+{
+    auto *n = createResident(u"account"_s, this);
+    n->setIconName(u"org.teleling.Teleling"_s);
+    n->setHint(PublicSummaryHint, publicSummary);
+    n->setTitle(title);
+    n->setText(text);
+    return n;
+}
+
+void Notifier::showNewSession(const QJsonObject &session)
+{
+    const QString id = session.value("count"_L1).toInt() > 0 ? session.value("id"_L1).toString() : QString();
+    if (m_newSession && id == m_newSessionId) {
+        return;
+    }
+    if (m_newSession) {
+        closeReliably(std::exchange(m_newSession, nullptr));
+    }
+    m_newSessionId = id;
+    if (id.isEmpty()) {
+        return;
+    }
+    QStringList where{session.value("device"_L1).toString(), session.value("location"_L1).toString()};
+    where.removeAll(QString());
+    KNotification *n = createAccountNote(where.isEmpty() ? i18nc("@title notification", "New login to your account")
+                                                         : i18nc("@title notification, device and place", "New login: %1", where.join(u", "_s)),
+                                         i18n("Was this you?"),
+                                         i18nc("on the lock screen", "New login to your account"));
+    m_newSession = n;
+    connect(n->addDefaultAction(i18nc("@action open the app", "Open")), &KNotificationAction::activated, this, [this, n] {
+        Q_EMIT devicesRequested(n->xdgActivationToken());
+        n->close();
+    });
+    // The lock screen of Plasma Mobile runs an action only after unlocking.
+    connect(n->addAction(i18nc("@action the new login was me", "Yes, it was me")), &KNotificationAction::activated, this, [this] {
+        answerNewSession(u"session_confirm"_s);
+    });
+    connect(n->addAction(i18nc("@action end the new login", "Log out")), &KNotificationAction::activated, this, [this] {
+        answerNewSession(u"session_end"_s);
+    });
+    n->sendEvent();
+    qCInfo(lcNotify) << "new login reported";
+}
+
+void Notifier::answerNewSession(const QString &cmd)
+{
+    const QString id = std::exchange(m_newSessionId, {});
+    if (m_newSession) {
+        closeReliably(std::exchange(m_newSession, nullptr));
+    }
+    if (m_core && !id.isEmpty()) {
+        m_sessionAnswers.insert(m_core->command(QJsonObject{{u"cmd"_s, cmd}, {u"id"_s, id}}));
+    }
+}
+
+void Notifier::showTerms()
+{
+    if (m_windowActive || m_terms) {
+        return;
+    }
+    const QString title = i18nc("@title notification", "New terms of service of Telegram");
+    KNotification *n = createAccountNote(title, i18n("Tap to read them. They have to be accepted to go on using the account."), title);
+    m_terms = n;
+    connect(n->addDefaultAction(i18nc("@action open the app", "Open")), &KNotificationAction::activated, this, [this, n] {
+        Q_EMIT problemActivated(n->xdgActivationToken());
+        n->close();
+    });
+    n->sendEvent();
+}
+
+void Notifier::showServiceNotice(const QString &body)
+{
+    if (m_windowActive || !m_enabled) {
+        return;
+    }
+    const Content c = compose(u"Telegram"_s, false, {{QString(), body}}, 1, m_preview);
+    KNotification *n = createAccountNote(c.title, c.text, c.publicSummary);
+    m_notices.removeAll(nullptr);
+    m_notices.append(n);
+    connect(n->addDefaultAction(i18nc("@action open the app", "Open")), &KNotificationAction::activated, this, [this, n] {
+        Q_EMIT problemActivated(n->xdgActivationToken());
+        n->close();
+    });
+    n->sendEvent();
+}
+
+void Notifier::clearNotices()
+{
+    if (m_terms) {
+        closeReliably(std::exchange(m_terms, nullptr));
+    }
+    for (const auto &n : std::exchange(m_notices, {})) {
+        if (n) {
+            closeReliably(n);
+        }
+    }
+}
+
 void Notifier::markRead(const QString &key)
 {
     auto it = m_notes.find(key);
@@ -458,11 +583,13 @@ void Notifier::clearThread(const QString &thread)
 void Notifier::signedOut()
 {
     m_replies.clear();
+    m_sessionAnswers.clear();
+    m_newSessionId.clear();
     clearAll();
-    // Failures of messages that are gone with their chats.
+    // Failures of messages that are gone with their chats, and what was about the account.
     const auto open = findChildren<KNotification *>(Qt::FindDirectChildrenOnly);
     for (KNotification *n : open) {
-        if (n->eventId() == u"error"_s && n != m_problem) {
+        if (n->eventId() != u"message"_s && n != m_problem) {
             closeReliably(n);
         }
     }

@@ -143,6 +143,7 @@ void Services::attachApi(TelelingApi *api)
     const auto updateActiveThread = [this] {
         const QString thread = m_api->windowActive() ? m_api->activeThread() : QString();
         m_notifier->setActiveThread(thread);
+        m_notifier->setWindowActive(m_api->windowActive());
     };
     connect(api, &TelelingApi::activeThreadChanged, this, updateActiveThread);
     connect(api, &TelelingApi::windowActiveChanged, this, updateActiveThread);
@@ -154,6 +155,11 @@ void Services::attachApi(TelelingApi *api)
         useToken(token);
         m_app->openThread(thread);
         QMetaObject::invokeMethod(m_api, [this, thread] { m_api->focusComposer(thread); }, Qt::QueuedConnection);
+    });
+    connect(m_notifier, &Notifier::devicesRequested, this, [this](const QString &token) {
+        useToken(token);
+        m_api->openDevices();
+        m_app->showWindow();
     });
 
     publishSyncStatus();

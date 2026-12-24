@@ -21,3 +21,11 @@ Comment=Teleling needs attention, e.g. the session was ended from another device
 Comment[de]=Teleling braucht Aufmerksamkeit, z. B. weil die Sitzung von einem anderen Gerät beendet wurde
 Action=Popup
 Urgency=High
+
+[Event/account]
+Name=Your account
+Name[de]=Dein Konto
+Comment=A new login to your account, new terms of service or a notice from Telegram
+Comment[de]=Eine neue Anmeldung in deinem Konto, neue Nutzungsbedingungen oder eine Mitteilung von Telegram
+Action=Popup
+Urgency=High

@@ -24,6 +24,9 @@ class KNotification;
 // (KNotificationReplyAction) are opt-in: Plasma Mobile 6.7 shows the field but drops the text, and its popups hide
 // all other buttons when a reply action is present. An inline reply that the core does not accept is reported with
 // a notification of its own.
+//
+// What Telegram tells about the account itself (new logins, terms, notices of the service) gets notifications of its
+// own, each opening the place in the window where it is shown too.
 class Notifier : public QObject
 {
     Q_OBJECT
@@ -53,6 +56,8 @@ public:
     Settings::Preview preview() const;
     // Chat currently shown in a visible window; its messages are not notified. Empty for none.
     void setActiveThread(const QString &thread);
+    // Whether the window is in use. It shows terms and notices of the service itself; their notifications go away then.
+    void setWindowActive(bool active);
     // Use KNotificationReplyAction instead of the plain "Reply" action. Default off.
     void setInlineReply(bool enabled);
     bool inlineReply() const;
@@ -69,8 +74,8 @@ public:
     static Content compose(const QString &threadTitle, bool group, const QList<Entry> &entries, int total, Settings::Preview preview);
 
 public Q_SLOTS:
-    // Connected to CoreBackend::event by the constructor: handles "notify", "notify_clear", signing out
-    // and results of replies.
+    // Connected to CoreBackend::event by the constructor: handles "notify", "notify_clear", signing out,
+    // "session_unconfirmed", "terms", "service_notice" and results of replies and answers.
     void handleCoreEvent(const QString &type, const QJsonObject &payload);
     void show(const QJsonObject &notify);
     void clearThread(const QString &thread);
@@ -88,8 +93,10 @@ Q_SIGNALS:
     void openThread(const QString &thread, const QString &activationToken);
     // Plain "Reply" action: open the chat with the message input focused.
     void replyRequested(const QString &thread, const QString &activationToken);
-    // The problem notification was clicked.
+    // A notification was clicked that needs no more than the window: a problem, a failure without chat, terms, a notice.
     void problemActivated(const QString &activationToken);
+    // The notification about a new login was clicked: show the devices of the account.
+    void devicesRequested(const QString &activationToken);
 
 private:
     struct Chat {
@@ -113,6 +120,16 @@ private:
     void present(const QString &key, Note &note, bool alert);
     void reply(const QString &key, const QString &text);
     void markRead(const QString &key);
+    // A new login nobody has confirmed yet, with "yes" and "log out"; count 0 withdraws it. Shown even when
+    // notifications are disabled and while the window is in use: it is about the safety of the account.
+    void showNewSession(const QJsonObject &session);
+    void answerNewSession(const QString &cmd);
+    // Changed terms have to be accepted; shown even when notifications are disabled.
+    void showTerms();
+    // A notice may contain a login code: its text follows the preview setting like a message and is never logged.
+    void showServiceNotice(const QString &body);
+    void clearNotices();
+    KNotification *createAccountNote(const QString &title, const QString &text, const QString &publicSummary);
     // The account and its chats are gone from this device: nothing is left that a notification could open.
     void signedOut();
     QString keyFor(const QString &thread) const;
@@ -130,5 +147,12 @@ private:
     // Inline replies in flight: command id -> thread.
     QHash<qint64, QString> m_replies;
     QPointer<KNotification> m_problem;
+    QPointer<KNotification> m_newSession;
+    QString m_newSessionId;
+    // Answers to new logins in flight.
+    QSet<qint64> m_sessionAnswers;
+    QPointer<KNotification> m_terms;
+    QList<QPointer<KNotification>> m_notices;
+    bool m_windowActive = false;
     bool m_enabled = true;
 };

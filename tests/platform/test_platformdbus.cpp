@@ -16,6 +16,7 @@
 #include <QDBusObjectPath>
 #include <QDBusUnixFileDescriptor>
 #include <QJsonArray>
+#include <QScopeGuard>
 #include <QSet>
 #include <QSignalSpy>
 #include <QTest>
@@ -667,15 +668,160 @@ private Q_SLOTS:
         core.emitEvent(u"notify"_s, QJsonObject{{u"thread"_s, u"201"_s}, {u"message_id"_s, 1}, {u"title"_s, u"Mia"_s}, {u"body"_s, u"Hi"_s}});
         notifier.showFailure(u"Message not sent"_s, u"Open Teleling"_s, u"201"_s);
         notifier.showProblem(u"Teleling cannot receive messages"_s, u"Signed out"_s);
-        QTRY_COMPARE(server.shown.size(), 3);
+        core.emitEvent(u"session_unconfirmed"_s, QJsonObject{{u"id"_s, u"5"_s}, {u"device"_s, u"Pixel 9"_s}, {u"count"_s, 1}});
+        core.emitEvent(u"terms"_s, QJsonObject{{u"id"_s, u"t"_s}});
+        QTRY_COMPARE(server.shown.size(), 5);
         const auto problem = std::ranges::find(server.shown, u"Teleling cannot receive messages"_s, &FakeNotifications::Shown::summary)->id;
         QTest::qWait(100);
 
         core.emitEvent(u"account_state"_s, QJsonObject{{u"state"_s, u"unregistered"_s}});
-        QTRY_COMPARE(QSet<uint>(server.closed.cbegin(), server.closed.cend()).size(), 2);
+        QTRY_COMPARE(QSet<uint>(server.closed.cbegin(), server.closed.cend()).size(), 4);
         QTest::qWait(100);
         QVERIFY(!server.closed.contains(problem));
         QVERIFY(notifier.activeThreads().isEmpty());
+
+        bus.unregisterService(u"org.freedesktop.Notifications"_s);
+        bus.unregisterObject(u"/org/freedesktop/Notifications"_s);
+    }
+
+    // A login somebody has to confirm: asked without a window and with notifications disabled, answered from the
+    // notification, withdrawn once it was dealt with elsewhere.
+    void notifierNewSession()
+    {
+        FakeNotifications server;
+        QDBusConnection bus = fakeBus();
+        QVERIFY(bus.registerObject(u"/org/freedesktop/Notifications"_s, &server, QDBusConnection::ExportScriptableContents));
+        QVERIFY(bus.registerService(u"org.freedesktop.Notifications"_s));
+
+        QStringList log;
+        FakeCore core(&log);
+        Notifier notifier(&core);
+        notifier.setEnabled(false);
+        QSignalSpy devices(&notifier, &Notifier::devicesRequested);
+        const auto login = [&core](const QString &id, int count) {
+            core.emitEvent(u"session_unconfirmed"_s, QJsonObject{{u"id"_s, id}, {u"device"_s, u"Pixel 9"_s}, {u"location"_s, u"Oslo"_s}, {u"count"_s, count}});
+        };
+
+        login(u"9007199254740993"_s, 1);
+        QTRY_COMPARE(server.shown.size(), 1);
+        const FakeNotifications::Shown first = server.shown[0];
+        QVERIFY2(first.summary.contains(u"Pixel 9, Oslo"_s), qPrintable(first.summary));
+        QVERIFY(first.hints.value(u"resident"_s).toBool());
+        const QString onLockScreen = first.hints.value(u"x-kde-public-summary"_s).toString();
+        QVERIFY(!onLockScreen.isEmpty() && !onLockScreen.contains(u"Pixel"_s) && !onLockScreen.contains(u"Oslo"_s));
+        // Told again (every start of the core): still one.
+        login(u"9007199254740993"_s, 1);
+        QTest::qWait(100);
+        QCOMPARE(server.shown.size(), 1);
+
+        server.invoke(first.id, server.actionId(first.id, u"Yes, it was me"_s));
+        QTRY_COMPARE(core.commands.size(), 1);
+        QCOMPARE(core.commands[0], (QJsonObject{{u"cmd"_s, u"session_confirm"_s}, {u"id"_s, u"9007199254740993"_s}}));
+        QTRY_VERIFY(server.closed.contains(first.id));
+        core.result(true);
+
+        // The next one is not ours. The answer does not arrive: said, and a tap leads to the devices.
+        login(u"5"_s, 1);
+        QTRY_COMPARE(server.shown.size(), 2);
+        server.invoke(server.shown[1].id, server.actionId(server.shown[1].id, u"Log out"_s));
+        QTRY_COMPARE(core.commands.size(), 2);
+        QCOMPARE(core.commands[1], (QJsonObject{{u"cmd"_s, u"session_end"_s}, {u"id"_s, u"5"_s}}));
+        core.result(false);
+        QTRY_COMPARE(server.shown.size(), 3);
+        QTest::qWait(100);
+        server.invoke(server.shown[2].id, u"default"_s);
+        QTRY_COMPARE(devices.size(), 1);
+
+        // A tap answers nothing.
+        login(u"6"_s, 1);
+        QTRY_COMPARE(server.shown.size(), 4);
+        QTest::qWait(100);
+        server.invoke(server.shown[3].id, u"default"_s);
+        QTRY_COMPARE(devices.size(), 2);
+        QCOMPARE(devices[1][0].toString(), u"token-%1"_s.arg(server.shown[3].id));
+        QCOMPARE(core.commands.size(), 2);
+
+        // Dealt with on another device.
+        login(u"7"_s, 1);
+        QTRY_COMPARE(server.shown.size(), 5);
+        QTest::qWait(100);
+        login(QString(), 0);
+        QTRY_VERIFY(server.closed.contains(server.shown[4].id));
+        QCOMPARE(core.commands.size(), 2);
+
+        bus.unregisterService(u"org.freedesktop.Notifications"_s);
+        bus.unregisterObject(u"/org/freedesktop/Notifications"_s);
+    }
+
+    // Terms and notices of the service: only while the window is not in use. The text of a notice (it may be a login
+    // code) follows the preview setting and never reaches the lock screen or the log.
+    void notifierServiceNotices()
+    {
+        FakeNotifications server;
+        QDBusConnection bus = fakeBus();
+        QVERIFY(bus.registerObject(u"/org/freedesktop/Notifications"_s, &server, QDBusConnection::ExportScriptableContents));
+        QVERIFY(bus.registerService(u"org.freedesktop.Notifications"_s));
+        static QStringList logged;
+        logged.clear();
+        const QtMessageHandler previous = qInstallMessageHandler([](QtMsgType, const QMessageLogContext &, const QString &line) {
+            logged << line;
+        });
+        const auto restore = qScopeGuard([previous] {
+            qInstallMessageHandler(previous);
+        });
+
+        QStringList log;
+        FakeCore core(&log);
+        Notifier notifier(&core);
+        QSignalSpy window(&notifier, &Notifier::problemActivated);
+        const auto notice = [&core] {
+            core.emitEvent(u"service_notice"_s, QJsonObject{{u"body"_s, u"Login code: 73912"_s}});
+        };
+
+        notifier.setWindowActive(true);
+        notice();
+        core.emitEvent(u"terms"_s, QJsonObject{{u"id"_s, u"t"_s}, {u"body"_s, u"Be nice"_s}});
+        QTest::qWait(100);
+        QVERIFY(server.shown.isEmpty());
+        notifier.setWindowActive(false);
+
+        notifier.setPreview(Settings::Preview::Hidden);
+        notice();
+        notifier.setPreview(Settings::Preview::NameOnly);
+        notice();
+        QTRY_COMPARE(server.shown.size(), 2);
+        QCOMPARE(server.shown[0].summary, u"Teleling"_s);
+        QCOMPARE(server.shown[1].summary, u"Telegram"_s);
+        notifier.setPreview(Settings::Preview::Full);
+        notice();
+        QTRY_COMPARE(server.shown.size(), 3);
+        QVERIFY(server.shown[2].body.contains(u"73912"_s));
+        for (int i = 0; i < 3; ++i) {
+            const auto &shown = server.shown[i];
+            QVERIFY(!shown.summary.contains(u"73912"_s));
+            QCOMPARE(shown.body.contains(u"73912"_s), i == 2);
+            QVERIFY(!shown.hints.value(u"x-kde-public-summary"_s).toString().isEmpty());
+            for (const QVariant &hint : shown.hints) {
+                QVERIFY(!hint.toString().contains(u"73912"_s));
+            }
+        }
+
+        core.emitEvent(u"terms"_s, QJsonObject{{u"id"_s, u"t"_s}, {u"body"_s, u"Be nice"_s}});
+        core.emitEvent(u"terms"_s, QJsonObject{{u"id"_s, u"t"_s}, {u"body"_s, u"Be nice"_s}});
+        QTRY_COMPARE(server.shown.size(), 4);
+        QTest::qWait(100);
+        QCOMPARE(server.shown.size(), 4);
+        server.invoke(server.shown[2].id, u"default"_s);
+        QTRY_COMPARE(window.size(), 1);
+
+        // The window shows the rest itself.
+        notifier.setWindowActive(true);
+        for (const auto &shown : std::as_const(server.shown)) {
+            QTRY_VERIFY(server.closed.contains(shown.id));
+        }
+        QVERIFY(std::ranges::none_of(logged, [](const QString &line) {
+            return line.contains(u"73912"_s);
+        }));
 
         bus.unregisterService(u"org.freedesktop.Notifications"_s);
         bus.unregisterObject(u"/org/freedesktop/Notifications"_s);

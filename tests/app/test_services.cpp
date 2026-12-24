@@ -6,10 +6,12 @@
 #include "Fakes.h"
 #include "TelelingApi.h"
 #include "TelelingModels.h"
+#include "demo/DemoSession.h"
 #include "platform/Settings.h"
 
 #include <KSharedConfig>
 #include <QDBusConnection>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -22,6 +24,7 @@ class NotificationServer : public QObject
     Q_CLASSINFO("D-Bus Interface", "org.freedesktop.Notifications")
 public:
     QStringList bodies;
+    QList<QStringList> actions;
     QList<uint> closed;
 
 public Q_SLOTS:
@@ -32,10 +35,11 @@ public Q_SLOTS:
         spec = u"1.2"_s;
         return u"test"_s;
     }
-    Q_SCRIPTABLE uint Notify(const QString &, uint, const QString &, const QString &, const QString &body, const QStringList &,
+    Q_SCRIPTABLE uint Notify(const QString &, uint, const QString &, const QString &, const QString &body, const QStringList &labels,
                              const QVariantMap &, int)
     {
         bodies << body;
+        actions << labels;
         return uint(bodies.size());
     }
     Q_SCRIPTABLE void CloseNotification(uint id)
@@ -46,6 +50,7 @@ public Q_SLOTS:
 
 Q_SIGNALS:
     Q_SCRIPTABLE void NotificationClosed(uint id, uint reason);
+    Q_SCRIPTABLE void ActionInvoked(uint id, const QString &action);
 };
 
 class TestServices : public QObject
@@ -142,6 +147,79 @@ private Q_SLOTS:
         QVERIFY(server.closed.isEmpty());
         core.emitEvent(u"account_state"_s, QJsonObject{{u"state"_s, u"registered"_s}});
         QTRY_COMPARE(server.closed.size(), 1);
+        bus.unregisterService(u"org.freedesktop.Notifications"_s);
+        bus.unregisterObject(u"/org/freedesktop/Notifications"_s);
+    }
+
+    // A new login is reported without a window; a tap asks for the devices. A notice comes only while the window is
+    // not in use.
+    void accountNotices()
+    {
+        NotificationServer server;
+        QDBusConnection bus = QDBusConnection::connectToBus(QDBusConnection::SessionBus, u"notifications"_s);
+        QVERIFY(bus.registerObject(u"/org/freedesktop/Notifications"_s, &server, QDBusConnection::ExportScriptableContents));
+        QVERIFY(bus.registerService(u"org.freedesktop.Notifications"_s));
+        QTemporaryDir tmp;
+        QStringList log;
+        FakeCore core(&log);
+        Settings settings(KSharedConfig::openConfig(tmp.filePath(u"rc"_s), KConfig::SimpleConfig));
+        Application app({});
+        Services services(&core, &app, &settings);
+        TelelingApi *api = TelelingModels::initialize(&core, services.contacts());
+        services.attachApi(api);
+        QSignalSpy devices(api, &TelelingApi::devicesRequested);
+
+        core.emitEvent(u"session_unconfirmed"_s, QJsonObject{{u"id"_s, u"5"_s}, {u"device"_s, u"Pixel 9"_s}, {u"count"_s, 1}});
+        QTRY_COMPARE(server.bodies.size(), 1);
+        QTest::qWait(100);
+        Q_EMIT server.ActionInvoked(1, u"default"_s);
+        QTRY_COMPARE(devices.size(), 1);
+
+        api->setWindowActive(true);
+        core.emitEvent(u"service_notice"_s, QJsonObject{{u"body"_s, u"Maintenance"_s}});
+        QTest::qWait(200);
+        QCOMPARE(server.bodies.size(), 1);
+        api->setWindowActive(false);
+        core.emitEvent(u"service_notice"_s, QJsonObject{{u"body"_s, u"Maintenance"_s}});
+        QTRY_COMPARE(server.bodies.size(), 2);
+        bus.unregisterService(u"org.freedesktop.Notifications"_s);
+        bus.unregisterObject(u"/org/freedesktop/Notifications"_s);
+    }
+
+    // The same with the core in demo mode: "yes" confirms the login there, which ends the matter.
+    void newLoginInTheCore()
+    {
+        NotificationServer server;
+        QDBusConnection bus = QDBusConnection::connectToBus(QDBusConnection::SessionBus, u"notifications"_s);
+        QVERIFY(bus.registerObject(u"/org/freedesktop/Notifications"_s, &server, QDBusConnection::ExportScriptableContents));
+        QVERIFY(bus.registerService(u"org.freedesktop.Notifications"_s));
+        DemoSession demo({});
+        Application app({});
+        Services services(demo.core(), &app, demo.settings());
+        services.start();
+        int pending = -1;
+        connect(demo.core(), &CoreBackend::event, this, [&pending](const QString &type, const QJsonObject &payload) {
+            if (type == "session_unconfirmed"_L1) {
+                pending = payload.value(u"count").toInt();
+            }
+        });
+
+        demo.notice(u"new_session"_s);
+        QTRY_COMPARE(server.actions.size(), 1);
+        QCOMPARE(pending, 1);
+        QTest::qWait(100);
+        const QStringList actions = server.actions.first();
+        const qsizetype yes = actions.indexOf(u"Yes, it was me"_s);
+        QVERIFY(yes > 0);
+        Q_EMIT server.ActionInvoked(1, actions[yes - 1]);
+        QTRY_COMPARE(pending, 0);
+        QTRY_VERIFY(server.closed.contains(1u));
+
+        demo.notice(u"service_notice"_s);
+        demo.notice(u"terms"_s);
+        QTRY_COMPARE(server.bodies.size(), 3);
+        bus.unregisterService(u"org.freedesktop.Notifications"_s);
+        bus.unregisterObject(u"/org/freedesktop/Notifications"_s);
     }
 };
 
