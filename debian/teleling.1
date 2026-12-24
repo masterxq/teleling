@@ -1,0 +1,34 @@
+.\" SPDX-License-Identifier: AGPL-3.0-or-later
+.TH TELELING 1 "December 2026" "Teleling" "User Commands"
+.SH NAME
+teleling \- unofficial messenger for Linux phones, uses the Telegram API
+.SH SYNOPSIS
+.B teleling
+.RI [ options ]
+.RI [ link ...]
+.SH DESCRIPTION
+Shows the window of Teleling. The program runs once per session: a second start only reaches the running one. After the
+window was closed it goes on receiving messages, unless the settings say otherwise.
+.PP
+A
+.I link
+is a tg:// or https://t.me link to open.
+.SH OPTIONS
+.TP
+.B \-\-background
+Start without a window.
+.TP
+.B \-\-demo
+Show sample data instead of a Telegram account; nothing is stored.
+.TP
+.B \-\-no\-wallet
+Keep the database key in a file instead of the wallet.
+.TP
+.BI \-\-data\-dir " dir"
+Directory for account data and databases.
+.TP
+.B \-\-help
+Show all options.
+.TP
+.B \-\-version
+Show the version.

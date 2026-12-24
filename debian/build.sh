@@ -21,6 +21,12 @@
 # cxxbridge is installed) into vendor/, with .cargo/config.toml pointing cargo
 # there; the package build itself runs cargo offline (debian/rules).
 #
+# With TUXLING=OFF it builds for any Debian system instead: against Debian
+# testing alone, without the extensions for tuxling (build profile
+# pkg.teleling.notuxling), as version ...~generic, below the other one.
+#
+# The tests run during the package build (NOCHECK=1 leaves them out).
+#
 # Environment:
 #   IMAGE             container image (default debian:$SUITE); give a digest
 #                     to build for another architecture than the local tag
@@ -28,6 +34,12 @@
 #   TELELING_API_ID, TELELING_API_HASH
 #                     Teleling's own credentials for the Telegram API, built
 #                     into the program; without them only the demo mode runs
+#                     (never written to a log: the build fails if they are)
+#   TUXLING           ON (default) or OFF, see above
+#   NOCHECK           1: do not build and run the tests
+#   TELELING_EXTRA_DEBS  host directory with packages to install before the
+#                     build dependencies: lull-dev where the registry tuxling
+#                     has none for the architecture (amd64); default: none
 #   TELELING_CARGO_HOME  host directory kept as cargo home for vendoring (cache
 #                     of downloaded crates); default: none
 #   TELELING_SCCACHE_DIR host directory kept as sccache cache (Rust, C and C++
@@ -51,6 +63,12 @@ up=$(git show HEAD:CMakeLists.txt | sed -n 's/^project(teleling VERSION \([0-9.]
 stamp=$(TZ=UTC git log -1 --date=format-local:%Y%m%d.%H%M%S --format=%cd HEAD)
 rev=$(git rev-parse --short=7 HEAD)
 V=$up+git$stamp.g$rev
+TUXLING=${TUXLING:-ON}
+case $TUXLING in
+ON) ;;
+OFF) V=$V~generic ;;
+*) fail "TUXLING is ON or OFF" ;;
+esac
 echo "teleling $V for $ARCH"
 [ -n "${TELELING_API_ID:-}" ] && [ -n "${TELELING_API_HASH:-}" ] \
 	|| echo "build.sh: no TELELING_API_ID/TELELING_API_HASH, the package runs only its demo mode" >&2
@@ -86,42 +104,49 @@ export DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8
 log() { echo "== $*"; }
 apt() { apt-get "$@" >> /b/apt.log 2>&1 || { tail -40 /b/apt.log; exit 1; }; }
 
-log "package sources: Debian $SUITE, Mobian, tuxling (pin 1001 for what it builds here)"
+tuxling_sources() {
+	log "package sources: Debian $SUITE, Mobian, tuxling (pin 1001 for what it builds here)"
+	apt install -y --no-install-recommends ca-certificates mobian-archive-keyring
+	[ -f /etc/apt/sources.list.d/mobian.sources ] || { echo "mobian-archive-keyring brought no mobian.sources"; exit 1; }
+	install -m 644 /b/tuxling-registry.asc /usr/share/keyrings/tuxling-registry.asc
+	printf '%s\n' 'Types: deb' 'URIs: https://codeberg.org/api/packages/tuxling/debian' 'Suites: testing' \
+		'Components: main' 'Signed-By: /usr/share/keyrings/tuxling-registry.asc' > /etc/apt/sources.list.d/tuxling.sources
+	apt update
+	ls /var/lib/apt/lists/codeberg.org_api_packages_tuxling_*_Packages* > /dev/null 2>&1 || { echo "tuxling not reachable"; exit 1; }
+	ls /var/lib/apt/lists/repo.mobian.org_*_Packages* > /dev/null 2>&1 || { echo "Mobian not reachable"; exit 1; }
+	# tuxling builds for the phone (arm64), but its packages of architecture all are offered everywhere: on another
+	# architecture they could need libraries tuxling does not build there (libkirigami-data without its libkirigami6).
+	# Its versions win for what it builds for this architecture and for architecture-independent packages of sources
+	# that have no binaries for it in Debian or Mobian; the rest of tuxling only where nothing else has the package.
+	A=$(dpkg --print-architecture)
+	lists() { for f in /var/lib/apt/lists/*_binary-"$1"_Packages*; do
+		case $f in *codeberg.org_api_packages_tuxling_*) [ "$2" = tuxling ] && echo "$f" ;; *) [ "$2" = other ] && echo "$f" ;; esac
+	done; }
+	sources() { for f in "$@"; do /usr/lib/apt/apt-helper cat-file "$f"; done \
+		| awk '/^Package:/ {p = $2; s = $2} /^Source:/ {s = $2} /^$/ {if (p) print p, s; p = ""} END {if (p) print p, s}'; }
+	sources $(lists "$A" tuxling) > /tmp/tuxling-arch
+	sources $(lists all tuxling) > /tmp/tuxling-all
+	sources $(lists "$A" other) | cut -d' ' -f2 | sort -u > /tmp/other-sources
+	pin=$({ cut -d' ' -f1 /tmp/tuxling-arch
+		cut -d' ' -f2 /tmp/tuxling-arch | sort -u > /tmp/tuxling-sources
+		while read -r p s; do
+			grep -qxF "$s" /tmp/tuxling-sources || ! grep -qxF "$s" /tmp/other-sources || continue
+			echo "$p"
+		done < /tmp/tuxling-all; } | sort -u | tr '\n' ' ')
+	{
+		[ -z "$pin" ] || printf '%s\n' "Package: $pin" 'Pin: origin codeberg.org' 'Pin-Priority: 1001' ''
+		printf '%s\n' 'Package: *' 'Pin: origin codeberg.org' 'Pin-Priority: 100'
+	} > /etc/apt/preferences.d/tuxling
+	echo "tuxling first for $(echo $pin | wc -w) packages"
+}
 apt update
-apt install -y --no-install-recommends ca-certificates mobian-archive-keyring
-[ -f /etc/apt/sources.list.d/mobian.sources ] || { echo "mobian-archive-keyring brought no mobian.sources"; exit 1; }
-install -m 644 /b/tuxling-registry.asc /usr/share/keyrings/tuxling-registry.asc
-printf '%s\n' 'Types: deb' 'URIs: https://codeberg.org/api/packages/tuxling/debian' 'Suites: testing' \
-	'Components: main' 'Signed-By: /usr/share/keyrings/tuxling-registry.asc' > /etc/apt/sources.list.d/tuxling.sources
-apt update
-ls /var/lib/apt/lists/codeberg.org_api_packages_tuxling_*_Packages* > /dev/null 2>&1 || { echo "tuxling not reachable"; exit 1; }
-ls /var/lib/apt/lists/repo.mobian.org_*_Packages* > /dev/null 2>&1 || { echo "Mobian not reachable"; exit 1; }
-# tuxling builds for the phone (arm64), but its packages of architecture all are offered everywhere: on another
-# architecture they could need libraries tuxling does not build there (libkirigami-data without its libkirigami6).
-# Its versions win for what it builds for this architecture and for architecture-independent packages of sources
-# that have no binaries for it in Debian or Mobian; the rest of tuxling only where nothing else has the package.
-A=$(dpkg --print-architecture)
-lists() { for f in /var/lib/apt/lists/*_binary-"$1"_Packages*; do
-	case $f in *codeberg.org_api_packages_tuxling_*) [ "$2" = tuxling ] && echo "$f" ;; *) [ "$2" = other ] && echo "$f" ;; esac
-done; }
-sources() { for f in "$@"; do /usr/lib/apt/apt-helper cat-file "$f"; done \
-	| awk '/^Package:/ {p = $2; s = $2} /^Source:/ {s = $2} /^$/ {if (p) print p, s; p = ""} END {if (p) print p, s}'; }
-sources $(lists "$A" tuxling) > /tmp/tuxling-arch
-sources $(lists all tuxling) > /tmp/tuxling-all
-sources $(lists "$A" other) | cut -d' ' -f2 | sort -u > /tmp/other-sources
-pin=$({ cut -d' ' -f1 /tmp/tuxling-arch
-	cut -d' ' -f2 /tmp/tuxling-arch | sort -u > /tmp/tuxling-sources
-	while read -r p s; do
-		grep -qxF "$s" /tmp/tuxling-sources || ! grep -qxF "$s" /tmp/other-sources || continue
-		echo "$p"
-	done < /tmp/tuxling-all; } | sort -u | tr '\n' ' ')
-{
-	[ -z "$pin" ] || printf '%s\n' "Package: $pin" 'Pin: origin codeberg.org' 'Pin-Priority: 1001' ''
-	printf '%s\n' 'Package: *' 'Pin: origin codeberg.org' 'Pin-Priority: 100'
-} > /etc/apt/preferences.d/tuxling
-echo "tuxling first for $(echo $pin | wc -w) packages"
+if [ "$TUXLING" = ON ]; then
+	tuxling_sources
+else
+	log "package sources: Debian $SUITE"
+fi
 apt dist-upgrade -y --allow-downgrades --no-install-recommends
-apt install -y --no-install-recommends build-essential dpkg-dev fakeroot cargo git curl xz-utils
+apt install -y --no-install-recommends build-essential ca-certificates dpkg-dev fakeroot cargo git curl xz-utils
 if [ -n "${SCCACHE_DIR:-}" ]; then
 	# CMakeLists.txt turns the cache on when SCCACHE_DIR is set (C++, Rust and the C of crates)
 	apt install -y --no-install-recommends sccache
@@ -166,18 +191,31 @@ rm -rf /cargo/registry/src
 unset CARGO_HOME
 
 log "build dependencies"
+OPTIONS="noautodbgsym parallel=${PARALLEL:-$(nproc)}"
+PROFILES=
+[ -z "${NOCHECK:-}" ] || { OPTIONS="$OPTIONS nocheck"; PROFILES=nocheck; }
+[ "$TUXLING" = ON ] || PROFILES="$PROFILES pkg.teleling.notuxling"
+export DEB_BUILD_OPTIONS="$OPTIONS" DEB_BUILD_PROFILES="$PROFILES"
+if ls /debs/*.deb > /dev/null 2>&1; then apt install -y --no-install-recommends /debs/*.deb; fi
 apt build-dep -y --arch-only --no-install-recommends ./
-for b in $(/usr/lib/apt/apt-helper cat-file /var/lib/apt/lists/codeberg.org_api_packages_tuxling_*_Packages* \
+[ "$TUXLING" = OFF ] || for b in $(/usr/lib/apt/apt-helper cat-file /var/lib/apt/lists/codeberg.org_api_packages_tuxling_*_Packages* \
 		| sed -n 's/^Package: //p' | sort -u); do
 	dpkg-query -W -f '${db:Status-Abbrev} ${Package} ${Version}\n' "$b" 2> /dev/null | awk '$1 == "ii" {print "  from tuxling:", $2, $3}'
 done
 
 log "dpkg-buildpackage"
-export DEB_BUILD_OPTIONS="nocheck noautodbgsym parallel=${PARALLEL:-$(nproc)}"
 t0=$(date +%s)
-dpkg-buildpackage --build=source,any -us -uc > /b/build.log 2>&1 || {
+built=0
+dpkg-buildpackage --build=source,any -us -uc > /b/build.log 2>&1 || built=$?
+# The log becomes public: neither value of the Telegram API may be in it.
+for v in "${TELELING_API_ID:-}" "${TELELING_API_HASH:-}"; do
+	[ -z "$v" ] || ! printf '%s\n' "$v" | grep -qwFf - /b/build.log || {
+		rm /b/build.log; echo "the credentials for the Telegram API are in the build log, log removed"; exit 1; }
+done
+[ $built = 0 ] || {
 	tail -100 /b/build.log; gzip -9n < /b/build.log > /out/build-failed.log.gz; echo "whole log: build-failed.log.gz"; exit 1; }
 echo "built in $(( ($(date +%s) - t0) / 60 )) min"
+grep -E '^[0-9]+% tests passed|\*\*\*(Skipped|Failed)' /b/build.log || [ -n "${NOCHECK:-}" ] || { echo "no tests ran"; exit 1; }
 if [ -n "${SCCACHE_DIR:-}" ]; then
 	sccache --show-stats | grep -E '^(Compile requests|Cache hits|Cache misses|Non-cacheable calls|Cache size)' || true
 	sccache --stop-server > /dev/null 2>&1 || true
@@ -209,8 +247,10 @@ if [ -n "${TELELING_SCCACHE_DIR:-}" ]; then
 	CACHE_OPTS=(-e SCCACHE_DIR=/sccache -e SCCACHE_CACHE_SIZE="${SCCACHE_CACHE_SIZE:-}")
 fi
 mkdir -p "$SC"
+DEBS_OPTS=()
+[ -z "${TELELING_EXTRA_DEBS:-}" ] || DEBS_OPTS=(-v "$(cd "$TELELING_EXTRA_DEBS" && pwd):/debs:ro")
 # shellcheck disable=SC2086
-docker run --rm ${DOCKER_RUN_OPTS:-} -e TELELING_API_ID -e TELELING_API_HASH --platform "linux/$ARCH" -e V="$V" -e SUITE="$SUITE" -e PARALLEL="${PARALLEL:-}" -e HUID="$(id -u)" -e HGID="$(id -g)" \
+docker run --rm ${DOCKER_RUN_OPTS:-} "${DEBS_OPTS[@]}" -e TUXLING="$TUXLING" -e NOCHECK="${NOCHECK:-}" -e TELELING_API_ID -e TELELING_API_HASH --platform "linux/$ARCH" -e V="$V" -e SUITE="$SUITE" -e PARALLEL="${PARALLEL:-}" -e HUID="$(id -u)" -e HGID="$(id -g)" \
 	"${CACHE_OPTS[@]}" -v "$W:/b" -v "$OUT:/out" -v "$CH:/cargo" -v "$SC:/sccache" "$IMAGE" sh /b/inner.sh
 
 cd "$OUT"
@@ -218,8 +258,9 @@ deb=teleling_${V}_$ARCH.deb
 [ -f "$deb" ] || fail "no $deb"
 dpkg-deb -x "$deb" "$W/deb"
 for f in usr/bin/teleling usr/share/applications/org.teleling.Teleling.desktop usr/share/dbus-1/services/org.teleling.Teleling.service \
-	etc/xdg/autostart/org.teleling.Teleling.desktop usr/share/knotifications6/teleling.notifyrc \
-	usr/share/icons/hicolor/scalable/apps/org.teleling.Teleling.svg usr/share/locale/de/LC_MESSAGES/teleling.mo \
+	etc/xdg/autostart/org.teleling.Teleling.desktop usr/share/metainfo/org.teleling.Teleling.metainfo.xml usr/share/knotifications6/teleling.notifyrc \
+	usr/share/icons/hicolor/scalable/apps/org.teleling.Teleling.svg \
+	usr/share/icons/hicolor/scalable/status/teleling-unread-symbolic.svg usr/share/locale/de/LC_MESSAGES/teleling.mo \
 	usr/share/doc/teleling/vendor-licenses.gz; do
 	[ -f "$W/deb/$f" ] || fail "$deb: /$f is missing"
 done

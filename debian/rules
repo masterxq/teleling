@@ -1,6 +1,8 @@
 #!/usr/bin/make -f
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
+include /usr/share/dpkg/architecture.mk
+
 export DEB_BUILD_MAINT_OPTIONS = hardening=+all
 # All crates come from vendor/, added by debian/build.sh; .cargo/config.toml replaces crates.io.
 # This also covers "cargo install cxxbridge-cmd" that corrosion_add_cxxbridge runs when no matching cxxbridge is
@@ -12,6 +14,8 @@ export CARGO_HOME = $(CURDIR)/debian/cargo-home
 # time. Symbols are removed by dh_strip.
 export CARGO_PROFILE_RELEASE_LTO = fat
 export CARGO_PROFILE_RELEASE_CODEGEN_UNITS = 1
+# No path of the build in the messages of the Rust code, as dpkg's flags do for C++
+export RUSTFLAGS = --remap-path-prefix=$(CURDIR)=.
 # cargo starts one job per CPU by default, besides the jobs of ninja: follow parallel=N of DEB_BUILD_OPTIONS
 JOBS := $(patsubst parallel=%,%,$(filter parallel=%,$(DEB_BUILD_OPTIONS)))
 ifneq (,$(JOBS))
@@ -19,7 +23,22 @@ export CARGO_BUILD_JOBS = $(JOBS)
 endif
 
 # TELELING_API_ID and TELELING_API_HASH of the environment go into the program (core/teleling-core). Without them the
-# package builds, but only its demo mode runs.
+# package builds, but only its demo mode runs. CMake would write them into the build files and so into the command lines
+# of the build log: the configuration does not see them, cargo inherits them from the environment of the build.
+CONFIGURE_ENV = env -u TELELING_API_ID -u TELELING_API_HASH
+
+# Build profile pkg.teleling.notuxling: a package for any Debian system, without the extensions for tuxling
+ifneq (,$(filter pkg.teleling.notuxling,$(DEB_BUILD_PROFILES)))
+TUXLING = OFF
+else
+TUXLING = ON
+endif
+
+ifneq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+TESTING = OFF
+else
+TESTING = ON
+endif
 
 %:
 	dh $@ --buildsystem=cmake+ninja
@@ -29,10 +48,15 @@ override_dh_clean:
 	dh_clean -XCargo.toml.orig
 
 override_dh_auto_configure:
-	dh_auto_configure -- \
+	$(CONFIGURE_ENV) dh_auto_configure -- \
 		-DCMAKE_BUILD_TYPE=Release \
-		-DBUILD_TESTING=OFF \
-		-DTUXLING=ON
+		-DBUILD_TESTING=$(TESTING) \
+		-DTUXLING=$(TUXLING)
+
+# One after another: the tests of the interface measure times and drive windows. Not through dh_auto_test, which sets
+# the locale C.UTF-8: in that one gettext translates nothing.
+override_dh_auto_test:
+	cd obj-$(DEB_HOST_GNU_TYPE) && LC_ALL=en_US.UTF-8 ctest --output-on-failure
 
 execute_after_dh_auto_install:
 	sh debian/vendor-licenses vendor > debian/vendor-licenses.txt

@@ -4,13 +4,20 @@ Priority: optional
 Maintainer: masterxq <masterxq@users.noreply.github.com>
 Build-Depends:
  debhelper-compat (= 13),
+ appstream <!nocheck>,
  cargo (>= 1.94),
  cmake (>= 3.28),
  corrosion (>= 0.5),
+ dbus <!nocheck>,
+ desktop-file-utils <!nocheck>,
  extra-cmake-modules (>= 6.0),
  gettext,
+ gstreamer1.0-plugins-bad <!nocheck>,
+ gstreamer1.0-plugins-base <!nocheck>,
+ gstreamer1.0-plugins-good <!nocheck>,
  kirigami-addons-dev (>= 1.4),
- lull-dev (>= 0.2),
+ libglib2.0-bin <!nocheck>,
+ libglib2.0-dev,
  libgstreamer-plugins-base1.0-dev,
  libgstreamer1.0-dev,
  libkf6config-dev (>= 6.10),
@@ -21,16 +28,34 @@ Build-Depends:
  libkf6people-dev (>= 6.10),
  libkf6statusnotifieritem-dev (>= 6.10),
  libkf6windowsystem-dev (>= 6.10),
- libglib2.0-dev,
  libkirigami-dev (>= 6.10),
  librlottie-dev,
  libsecret-1-dev,
+ libtdjson1 (>= 1.8.66) <!nocheck>,
+ locales-all <!nocheck>,
+ lull-dev (>= 0.2) <!pkg.teleling.notuxling>,
  ninja-build,
  pkgconf,
+ qml6-module-org-kde-breeze <!nocheck>,
+ qml6-module-org-kde-kirigami <!nocheck>,
+ qml6-module-org-kde-kirigamiaddons-formcard <!nocheck>,
+ qml6-module-org-kde-prison <!nocheck>,
+ qml6-module-qtcore <!nocheck>,
+ qml6-module-qtmultimedia <!nocheck>,
+ qml6-module-qtqml-workerscript <!nocheck>,
+ qml6-module-qtquick <!nocheck>,
+ qml6-module-qtquick-controls <!nocheck>,
+ qml6-module-qtquick-dialogs <!nocheck>,
+ qml6-module-qtquick-layouts <!nocheck>,
+ qml6-module-qtquick-shapes <!nocheck>,
+ qml6-module-qtquick-templates <!nocheck>,
+ qml6-module-qtquick-window <!nocheck>,
  qt6-base-dev (>= 6.8),
  qt6-declarative-dev (>= 6.8),
+ qt6-image-formats-plugins <!nocheck>,
  qt6-multimedia-dev (>= 6.8),
  qt6-svg-dev (>= 6.8),
+ qt6-svg-plugins <!nocheck>,
  rustc (>= 1.94),
 Standards-Version: 4.7.2
 Homepage: https://github.com/masterxq/teleling
@@ -44,6 +69,7 @@ Depends:
  gstreamer1.0-pipewire,
  gstreamer1.0-plugins-base,
  libtdjson1 (>= 1.8.66),
+ libtdjson1 (<< 1.8.67~),
  qml6-module-org-kde-kirigami,
  qml6-module-org-kde-kirigamiaddons-formcard,
  qml6-module-org-kde-prison,
@@ -69,11 +95,11 @@ Recommends:
  xdg-desktop-portal,
 Description: unofficial messenger for Linux phones, uses the Telegram API
  Teleling is an unofficial client for the Telegram messenger, made for phones
- with Plasma Mobile. The interface is written with Qt 6 and Kirigami, the core in
- Rust on top of TDLib, the Telegram client library.
+ with Plasma Mobile. The interface is written with Qt 6 and Kirigami, the
+ core in Rust on top of TDLib, the Telegram client library.
  .
- Teleling starts in the background at login and receives messages without an open
- window. The database key is kept in the Secret Service (org.freedesktop.secrets:
- ksecretd, gnome-keyring or another provider).
+ Teleling starts in the background at login and receives messages without an
+ open window. The database key is kept in the Secret Service
+ (org.freedesktop.secrets: ksecretd, gnome-keyring or another provider).
  .
  Teleling is not made, supported or endorsed by Telegram.

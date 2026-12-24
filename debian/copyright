@@ -10,6 +10,10 @@ Files: *
 Copyright: 2026 masterxq and the Teleling contributors
 License: AGPL-3.0-or-later
 
+Files: data/org.teleling.Teleling.metainfo.xml
+Copyright: 2026 masterxq and the Teleling contributors
+License: CC0-1.0
+
 Files: vendor/*
 Copyright: The authors of each crate, named in vendor/<crate>/Cargo.toml and in
  the license files of the crate.
@@ -54,3 +58,7 @@ License: AGPL-3.0-only
  .
  The full text of the GNU Affero General Public License version 3 is in
  /usr/share/doc/teleling/LICENSE.gz (the file LICENSE of the source).
+
+License: CC0-1.0
+ On Debian systems the full text of the CC0 1.0 Universal license is in
+ /usr/share/common-licenses/CC0-1.0.

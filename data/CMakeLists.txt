@@ -24,9 +24,8 @@ if(BUILD_TESTING)
         add_test(NAME data-autostart
                  COMMAND ${DESKTOP_FILE_VALIDATE} ${CMAKE_CURRENT_SOURCE_DIR}/org.teleling.Teleling-autostart.desktop)
     endif()
-    # No homepage yet; add <url type="homepage"> once there is one and drop the override.
     if(APPSTREAMCLI)
         add_test(NAME data-metainfo
-                 COMMAND ${APPSTREAMCLI} validate --no-net --override=url-homepage-missing=info ${CMAKE_CURRENT_SOURCE_DIR}/org.teleling.Teleling.metainfo.xml)
+                 COMMAND ${APPSTREAMCLI} validate --no-net ${CMAKE_CURRENT_SOURCE_DIR}/org.teleling.Teleling.metainfo.xml)
     endif()
 endif()

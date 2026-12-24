@@ -28,6 +28,7 @@
       steht hier nur zur Beschreibung der Kompatibilität.
     </p>
   </description>
+  <url type="homepage">https://github.com/masterxq/teleling</url>
   <launchable type="desktop-id">org.teleling.Teleling.desktop</launchable>
   <provides>
     <binary>teleling</binary>
