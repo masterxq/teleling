@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
-<!-- Teleling app icon: plum speech bubble with a white t. -->
+<!-- Teleling app icon: plum speech bubble with the face of a penguin. -->
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
   <defs>
     <linearGradient id="bubble" gradientUnits="userSpaceOnUse" x1="40" y1="6" x2="88" y2="120">
@@ -9,8 +9,9 @@
     </linearGradient>
   </defs>
   <path d="M46 8 H82 A38 38 0 0 1 120 46 V62 A38 38 0 0 1 82 100 H60 L36 122 Q32 125 32 119 V97.5 A38 38 0 0 1 8 62 V46 A38 38 0 0 1 46 8 Z" fill="url(#bubble)"/>
-  <g fill="none" stroke="#ffffff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M60 25 V66 Q60 81 75 81 H82"/>
-    <path d="M42 43 H82"/>
-  </g>
+  <rect x="53" y="14" width="22" height="5" rx="2.5" fill="#5c1249"/>
+  <path d="M26 56 C26 26 52 20 64 40 C76 20 102 26 102 56 V66 Q102 90 80 90 H48 Q26 90 26 66 Z" fill="#ffffff"/>
+  <circle cx="48" cy="50" r="6.5" fill="#2b313a"/>
+  <circle cx="80" cy="50" r="6.5" fill="#2b313a"/>
+  <path d="M50 62 H78 L64 79 Z" fill="#e8833a" stroke="#e8833a" stroke-width="3" stroke-linejoin="round"/>
 </svg>

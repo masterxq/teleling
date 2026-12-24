@@ -5,8 +5,11 @@
   <style type="text/css" id="current-color-scheme">.ColorScheme-Text { color:#232629; }</style>
   <g class="ColorScheme-Text" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
     <path stroke-width="1.4" d="M8.6 3.4 H5 A3.8 3.8 0 0 0 1.2 7.2 V8.6 A3.8 3.8 0 0 0 4.3 12.3 V15 L7.4 12.4 H9.2 A3.8 3.8 0 0 0 13 8.6 V7.6"/>
-    <path stroke-width="1.5" d="M6.7 5.6 V8.8 Q6.7 10.1 8 10.1 H8.5"/>
-    <path stroke-width="1.5" d="M5.1 7.1 H8.7"/>
+  </g>
+  <g class="ColorScheme-Text" fill="currentColor">
+    <circle cx="4.8" cy="6.9" r="1.05"/>
+    <circle cx="9.4" cy="6.9" r="1.05"/>
+    <path d="M5.1 8.4 H9.1 L7.1 10.8 Z"/>
   </g>
   <circle class="ColorScheme-Text" fill="currentColor" cx="13.1" cy="2.9" r="2.6"/>
 </svg>
