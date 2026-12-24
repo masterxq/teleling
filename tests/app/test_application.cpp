@@ -12,8 +12,11 @@
 #include <QQmlApplicationEngine>
 #include <QQmlExtensionPlugin>
 #include <QQuickWindow>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTest>
+
+#include <algorithm>
 
 Q_IMPORT_QML_PLUGIN(org_teleling_uiPlugin)
 
@@ -23,10 +26,12 @@ using namespace Qt::StringLiterals;
 namespace
 {
 QStringList g_problems;
+QStringList g_log;
 QtMessageHandler g_previous = nullptr;
 
 void messageHandler(QtMsgType type, const QMessageLogContext &ctx, const QString &msg)
 {
+    g_log << msg;
     if (type != QtDebugMsg && type != QtInfoMsg
         && (msg.contains("org/teleling/ui"_L1) || msg.contains("Singleton"_L1) || msg.contains("is not available"_L1))
         && !msg.contains("not placed in the graphics scene"_L1)) {
@@ -157,6 +162,57 @@ private Q_SLOTS:
         QTRY_COMPARE(m_api->activeThread(), thread);
         QTRY_COMPARE(focus.count(), 1);
         QVERIFY(app.windowVisible());
+    }
+
+    // Whoever sends a login link would get into the account: from outside it never links a device, neither with the
+    // window open nor when it waits for one, and its token stays out of the log.
+    void loginLinkFromOutside_data()
+    {
+        QTest::addColumn<QString>("link");
+        QTest::newRow("plain") << u"tg://login?token=SeCrEt"_s;
+        QTest::newRow("slash") << u"tg://login/?token=SeCrEt"_s;
+        QTest::newRow("no slashes") << u"tg:login?token=SeCrEt"_s;
+        QTest::newRow("capitals") << u"TG://LOGIN?token=SeCrEt"_s;
+        QTest::newRow("spaces") << u"  tg://login?token=SeCrEt "_s;
+        QTest::newRow("encoded") << u"tg://log%69n?token=SeCrEt"_s;
+    }
+    void loginLinkFromOutside()
+    {
+        QFETCH(const QString, link);
+        QStringList commands;
+        int sessions = 0;
+        const auto listening = connect(m_demo->core(), &CoreBackend::event, this, [&](const QString &type, const QJsonObject &payload) {
+            if (type == "result"_L1) {
+                commands << payload.value(u"cmd").toString();
+                sessions = payload.value(u"data").toObject().value(u"sessions").toArray().size();
+            }
+        });
+        const auto stop = qScopeGuard([&] {
+            disconnect(listening);
+        });
+        const auto count = [&] {
+            const qsizetype before = commands.count(u"sessions_load"_s);
+            m_demo->core()->command({{u"cmd"_s, u"sessions_load"_s}});
+            return QTest::qWaitFor([&] { return commands.count(u"sessions_load"_s) > before; }) ? sessions : -1;
+        };
+        const int devices = count();
+        QVERIFY(devices > 0);
+        g_log.clear();
+
+        Application app(ui());
+        m_api->handleLink(link);
+        app.showWindow();
+        QVERIFY(app.window());
+        QTest::qWait(300);
+        m_api->handleLink(link);
+        QTest::qWait(300);
+        // Taken by the window, and answered with a hint at most.
+        QCOMPARE(m_api->takeLink(), QString());
+        QCOMPARE(count(), devices);
+        QVERIFY2(!commands.contains(u"device_link"_s), qPrintable(commands.join(u' ')));
+        QVERIFY(std::ranges::none_of(g_log, [](const QString &line) {
+            return line.contains(u"SeCrEt"_s);
+        }));
     }
 };
 
