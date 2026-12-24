@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Touch input on the real QML in the demo mode: a tap opens a chat without any menu, a long press or a right
 // click opens the menu; a tap on a person in a group shows that person.
 #include "TelelingApi.h"

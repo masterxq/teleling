@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 [workspace]
 members = ["teleling-core", "teleling-ffi", "teleling-cli"]
 resolver = "2"
@@ -6,7 +6,7 @@ resolver = "2"
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
-license = "AGPL-3.0-or-later"
+license = "GPL-3.0-or-later"
 rust-version = "1.94"
 
 [workspace.dependencies]

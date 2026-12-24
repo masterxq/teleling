@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 #include "DatabaseKey.h"
 
 // GLib names a struct member "signals"; keep Qt's macro away from it.

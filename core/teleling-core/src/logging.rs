@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Logging: `tracing` with a filter that can be changed at run time.
 //!
 //! Output goes either to stderr (tests, command line tool) or to a `LogWriter` of the embedding application,

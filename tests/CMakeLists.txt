@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Each track adds its tests in a subdirectory here.
 
 # Tests that build pages or talk to a bus: add_test(NAME ... COMMAND ${TELELING_ON_TEST_BUS} $<TARGET_FILE:...>).

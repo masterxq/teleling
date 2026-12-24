@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Each part builds a static library; the executable is assembled in app/.
 add_subdirectory(log)       # logging: categories, handler, anonymisation
 add_subdirectory(bridge)    # CoreBackend, RustCore, database key

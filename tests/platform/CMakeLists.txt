@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Tests for src/sync and src/platform. Nothing here talks to the user's session: D-Bus tests run on
 # the test bus (on-test-bus.sh) with fake services, everything else uses fakes.
 include(ECMAddTests)

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! The collection of stickers and GIFs. TDLib keeps the lists; the application reads them page by page and asks for
 //! the files it shows.
 

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 # teleling-ui-preview: the real QML in the demo mode (DemoSession), for screenshots (QT_QPA_PLATFORM=offscreen) and manual UI work.
 add_executable(teleling-ui-preview preview.cpp)
 target_link_libraries(teleling-ui-preview PRIVATE

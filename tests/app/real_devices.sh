@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 # The program allows itself the real camera, microphone and position; with --demo or --mock it does not. None of them is
 # used here: the window stays closed and the core never starts, as the directory for its key cannot be created.
 #

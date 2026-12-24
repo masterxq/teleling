@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // The account pages, the notices of Telegram and the login on the real QML in the demo mode. A code is linked through
 // the whole chain: pictures of a QR code from a file instead of the camera, the reader, the question, the command.
 #include "TelelingApi.h"

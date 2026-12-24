@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Tests and the preview never reach the user's session. The test bus plays that session here: stand-ins for the portals
 // and the notification server count every call, and every other connection to the bus is noticed. Turns red when a
 // program started by hand gets to it, or when a page asks for the real camera, position or microphone.

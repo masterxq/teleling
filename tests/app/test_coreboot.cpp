@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // CoreBoot with the key file (no wallet) and a fake core: key errors stay apart from database errors, retrying
 // the key and starting over.
 #include "CoreBoot.h"

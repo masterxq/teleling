@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! The core on the real TDLib: without an account and without network. Skipped when the library is missing, unless
 //! TELELING_TEST_TDLIB is set.
 

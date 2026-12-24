@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Logging: categories, the one message handler (format, anonymisation, file) and the bridge for Rust log lines.
 add_library(teleling_log STATIC
     Log.cpp Log.h

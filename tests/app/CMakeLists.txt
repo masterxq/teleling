@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Tests for src/app: process life cycle of the teleling executable on a private session bus.
 find_program(DBUS_RUN_SESSION dbus-run-session)
 find_program(GDBUS gdbus)

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Platform services: network, sleep/wakeup, power, notifications, tray, address book, settings.
 add_library(teleling_platform STATIC
     AddressBook.cpp AddressBook.h

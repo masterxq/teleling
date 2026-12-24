@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Manual check against the PowerDevil of the running session: schedules a wakeup about 15 s ahead, waits for the
 // callback and leaves nothing scheduled. Does not suspend the system.
 #include "platform/WakeupScheduler.h"

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Services: what the core learns about the device (network, use of the window), and a session ended elsewhere.
 // Runs on a private session bus without a system bus.
 #include "Application.h"

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Runs on a private session bus (dbus-run-session) with fake PowerDevil, logind and notification services.
 #include "Fakes.h"
 #include "platform/LauncherBadge.h"

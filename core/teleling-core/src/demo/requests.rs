@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! The requests the core sends, answered from the sample account.
 
 use std::sync::atomic::Ordering;

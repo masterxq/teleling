@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
 
 // Keeps a list at its beginning while rows appear or move there. A ListView otherwise stays with the row it shows

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // A compact emoji set for the reaction picker, grouped like the Unicode emoji categories.
 .pragma library
 

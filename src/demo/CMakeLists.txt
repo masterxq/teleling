@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Demo mode: Teleling without a Telegram account, isolated from the user's data (teleling --demo, UI preview, UI tests).
 add_library(teleling_demo STATIC
     DemoSession.cpp DemoSession.h

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Installed to the XDG autostart directory as org.teleling.Teleling.desktop. Users opt out from the settings, which write a
 # Hidden=true entry of the same name to ~/.config/autostart.
 [Desktop Entry]

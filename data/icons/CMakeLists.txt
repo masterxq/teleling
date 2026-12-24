@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 # App icon (scalable plus a bolder variant for small sizes) and monochrome tray icons.
 install(FILES org.teleling.Teleling.svg DESTINATION ${KDE_INSTALL_ICONDIR}/hicolor/scalable/apps)
 foreach(_size 16 22 32)

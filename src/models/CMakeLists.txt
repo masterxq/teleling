@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Models and the "Teleling" QML singleton. Everything talks to the core only through CoreBackend.
 add_library(teleling_models STATIC
     TelelingModels.cpp TelelingModels.h

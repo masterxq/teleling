@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Errors of commands: "code" or "code: text" as listed in docs/schnittstelle.md.
 
 use serde_json::Value;

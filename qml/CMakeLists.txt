@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 # QML module org.teleling.ui (static library). Consumers link teleling_qmlplugin, add
 # Q_IMPORT_QML_PLUGIN(org_teleling_uiPlugin) and load engine.loadFromModule("org.teleling.ui", "Main").
 # The C++ side (module org.teleling.models) must be registered first via TelelingModels::initialize().

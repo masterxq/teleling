@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // The texts of the C++ parts come from the catalogue "teleling", also in a program that names another one as its own.
 #include "MessageText.h"
 #include "TelelingApi.h"

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Files as they are, silent and scheduled messages, the collection of stickers and GIFs, places and polls.
 
 use super::*;

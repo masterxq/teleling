@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // MessageModel, ThreadListModel and MessageSearchModel against a stand-in core with a server behind a small memory.
 #include "MessageModel.h"
 #include "MessageSearchModel.h"

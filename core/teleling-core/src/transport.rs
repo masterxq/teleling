@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! The narrow layer below the core: JSON requests go out, answers and updates come in, in the order TDLib gives
 //! them. Behind it is either TDLib (`tdjson`) or the stand-in of the demo mode (`demo`).
 

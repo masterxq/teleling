@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! TDLib through its JSON interface (`td_json_client.h`), loaded at run time.
 //!
 //! TDLib has one receive function for all instances of a process, which only one thread may call. That thread runs

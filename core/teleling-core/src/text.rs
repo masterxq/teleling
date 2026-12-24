@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Text with formatting: TDLib's `formattedText` <-> body, styles and mentions. Positions are UTF-16 units on both
 //! sides.
 

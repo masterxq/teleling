@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Fails when a text of the sources has no German translation, when one is marked as uncertain (fuzzy), or when texts
 # are written where Messages.sh does not look or without the translation domain.
 #   check-catalog.sh <source directory>

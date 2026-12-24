@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! The TDLib instance and the account: opening the database, signing in, signing out.
 
 use std::cell::{Cell, RefCell};

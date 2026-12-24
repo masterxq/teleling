@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 #
 # debian/build.sh [OUT]: build the Debian package of the committed HEAD in a
 # throwaway debian:forky container for this machine's architecture, into OUT

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! TDLib objects -> objects of docs/schnittstelle.md. Reads the mirror only, never fails: content that is unknown or
 //! damaged becomes `unsupported` or an empty field.
 

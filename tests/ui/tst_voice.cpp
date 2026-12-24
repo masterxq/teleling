@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Voice messages in the composer, by touch on the real QML in the demo mode: hold to record and release to send,
 // slide left to cancel, tap to record without holding. The recorder takes a generated tone instead of the microphone
 // (TELELING_VOICE_SOURCE=tone) and encodes it as a real recording would be.

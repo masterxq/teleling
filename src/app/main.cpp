@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 #include "Application.h"
 #include "CoreBoot.h"
 #include "Services.h"
@@ -123,10 +123,9 @@ int main(int argc, char *argv[])
                      i18n("Teleling"),
                      QStringLiteral(TELELING_VERSION),
                      i18n("Messenger for Telegram"),
-                     KAboutLicense::Custom,
+                     KAboutLicense::GPL_V3,
                      i18n("Unofficial, uses the Telegram API."));
-    // KAboutLicense has no AGPL key.
-    about.setLicenseText(i18n("GNU Affero General Public License, version 3 or later\nhttps://www.gnu.org/licenses/agpl-3.0.html"));
+    about.setLicense(KAboutLicense::GPL_V3, KAboutLicense::OrLaterVersions);
     about.setOrganizationDomain("teleling.org");
     about.setDesktopFileName(u"org.teleling.Teleling"_s);
     KAboutData::setApplicationData(about);

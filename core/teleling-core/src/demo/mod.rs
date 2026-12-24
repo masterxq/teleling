@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Demo mode: a stand-in for TDLib and Telegram together, with a sample account and without network. It answers
 //! the requests of the core like TDLib does, so everything above the transport is the real code.
 

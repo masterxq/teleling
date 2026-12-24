@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // How "New chat" and the search of the chat list behave with a large phone book. Not a test; prints milliseconds.
 //   TELELING_DEMO_PHONEBOOK=5000 QT_QPA_PLATFORM=offscreen bench_phonebook
 #include "TelelingApi.h"

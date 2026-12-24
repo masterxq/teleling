@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Cameras that take long or never answer: the Qt thread goes on, the page hears of it, and the camera is free afterwards.
 // No real camera: a generated one that blocks, and a stand-in for the camera portal on the test bus whose PipeWire
 // connection stays silent.

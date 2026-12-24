@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! The own account: devices, password, privacy, name and number (docs/schnittstelle.md, "Eigenes Konto").
 //! Nothing of it is kept; passwords, codes and links must not get into the log or into errors.
 

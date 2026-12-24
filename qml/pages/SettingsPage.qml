@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Dialogs
@@ -318,7 +318,7 @@ FormCard.FormCardPage {
     FormCard.FormCard {
         FormCard.FormTextDelegate {
             text: i18nc("@title", "Teleling") + " " + Qt.application.version
-            description: i18n("Messenger for Telegram on Linux phones. Free software under the GNU AGPL 3.0 or later.")
+            description: i18n("Messenger for Telegram on Linux phones. Free software under the GNU GPL 3.0 or later.")
         }
         FormCard.FormDelegateSeparator {}
         FormCard.FormTextDelegate {

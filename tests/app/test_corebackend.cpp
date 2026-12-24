@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // CoreBackend: every command ends with exactly one result (core, time limit or stop), the busy list follows.
 #include "bridge/CoreBackend.h"
 

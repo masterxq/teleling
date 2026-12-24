@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! The account of the demo mode as TDLib objects: people, groups, chats, messages and files.
 
 use std::collections::BTreeMap;

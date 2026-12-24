@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Connection policy (SyncScheduler). Depends on Qt Core and the core interface only, tested with fakes.
 add_library(teleling_sync STATIC
     Backoff.cpp Backoff.h

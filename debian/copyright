@@ -8,7 +8,7 @@ Comment: The source package is a commit of the Teleling repository (git archive)
 
 Files: *
 Copyright: 2026 masterxq and the Teleling contributors
-License: AGPL-3.0-or-later
+License: GPL-3.0-or-later
 
 Files: data/org.teleling.Teleling.metainfo.xml
 Copyright: 2026 masterxq and the Teleling contributors
@@ -25,39 +25,20 @@ License: other
 
 Files: debian/*
 Copyright: 2026 masterxq <masterxq@users.noreply.github.com>
-License: AGPL-3.0-or-later
+License: GPL-3.0-or-later
 
-Files: debian/vendor-licenses
-Copyright: 2026 pocket-debs <masterxq@users.noreply.github.com>
-License: AGPL-3.0-only
-Comment: Taken unchanged from the packaging of flare-signal in pocket-debs.
-
-License: AGPL-3.0-or-later
+License: GPL-3.0-or-later
  This program is free software: you can redistribute it and/or modify it under
- the terms of the GNU Affero General Public License as published by the Free
- Software Foundation, either version 3 of the License, or (at your option) any
- later version.
+ the terms of the GNU General Public License as published by the Free Software
+ Foundation, either version 3 of the License, or (at your option) any later
+ version.
  .
  This program is distributed in the hope that it will be useful, but WITHOUT
  ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
- FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for more
- details.
+ FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
  .
- The full text of the GNU Affero General Public License version 3 is in
- /usr/share/doc/teleling/LICENSE.gz (the file LICENSE of the source).
-
-License: AGPL-3.0-only
- This program is free software: you can redistribute it and/or modify it under
- the terms of the GNU Affero General Public License as published by the Free
- Software Foundation, version 3 of the License.
- .
- This program is distributed in the hope that it will be useful, but WITHOUT
- ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
- FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for more
- details.
- .
- The full text of the GNU Affero General Public License version 3 is in
- /usr/share/doc/teleling/LICENSE.gz (the file LICENSE of the source).
+ On Debian systems the full text of the GNU General Public License version 3 is
+ in /usr/share/common-licenses/GPL-3.
 
 License: CC0-1.0
  On Debian systems the full text of the CC0 1.0 Universal license is in

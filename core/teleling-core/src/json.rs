@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Tolerant access to TDLib objects: anything missing or of another type reads as empty. TDLib writes 64-bit
 //! integers as strings and leaves out fields that are null.
 

@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Runs a test program on a session bus of its own, without service activation (testbus.conf), and without a system bus.
 # 77 (skipped, for ctest) when there can be no such bus; never the bus of the session instead.
 #

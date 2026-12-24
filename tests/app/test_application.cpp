@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Window life cycle of Application with the real QML (sample data, offscreen): visibility of the first window,
 // engine release after the grace period, and a rebuilt engine that still sees the Teleling singleton.
 #include "Application.h"

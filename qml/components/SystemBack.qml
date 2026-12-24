@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
 
 // Takes part in the system-wide back of the shell (the back button of the Plasma Mobile navigation bar) for a state

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
 
 // A popup (menu, sheet, dialog) that is built when it opens for the first time and then kept: a page builds faster

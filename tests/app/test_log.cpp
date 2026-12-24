@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // One log stream: identifiers, numbers and paths never reach the log in clear; levels switch the categories; the
 // file stays within its size limit.
 #include "log/Log.h"

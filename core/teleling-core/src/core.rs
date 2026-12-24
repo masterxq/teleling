@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Core thread: takes commands and everything from TDLib in turn, keeps the mirror current and sends events.
 //! Commands run concurrently on it; queries are answered on the calling thread from the mirror.
 

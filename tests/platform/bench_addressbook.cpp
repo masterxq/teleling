@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Measures the phone book with thousands of entries: time until it is read, longest time the event loop stands still,
 // searching. Not part of ctest. Usage:
 //   bench_addressbook [people]               a plain model stands in for KPeople

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Desktop integration: launcher entry, autostart, D-Bus activation, notification events, AppStream metadata.
 option(TELELING_INSTALL_AUTOSTART "Start Teleling in the background at login for all users (XDG autostart)" ON)
 

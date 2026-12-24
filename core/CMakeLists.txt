@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Rust core. Provides the C++ target `teleling_core`:
 #   #include "teleling_core/lib.h"      (generated cxx bridge, namespace teleling::ffi)
 #   #include "teleling/event_sink.h"    (abstract EventSink to implement in C++)

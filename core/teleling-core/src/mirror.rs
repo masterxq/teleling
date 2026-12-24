@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! What the core knows, in memory: chats, people, files and the loaded messages, as TDLib objects kept current by
 //! TDLib's updates. Queries are answered from here. Nothing in this module waits or talks to TDLib: applying an
 //! update returns what has to be told or requested (`Effect`).

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Takes over api_id and api_hash of the program: from TELELING_API_ID and TELELING_API_HASH of the environment, else
 //! from the file named by TELELING_API_FILE (lines NAME=value, written by core/CMakeLists.txt). They go into a
 //! generated source file and never into output or command lines, which would end up in build logs.

@@ -1,5 +1,5 @@
 # German translation of Teleling.
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 #
 msgid ""
 msgstr ""
@@ -3746,8 +3746,8 @@ msgstr "Teleling"
 
 #: pages/SettingsPage.qml:321
 #, kde-format
-msgid "Messenger for Telegram on Linux phones. Free software under the GNU AGPL 3.0 or later."
-msgstr "Messenger für Telegram auf Linux-Telefonen. Freie Software unter der GNU AGPL 3.0 oder neuer."
+msgid "Messenger for Telegram on Linux phones. Free software under the GNU GPL 3.0 or later."
+msgstr "Messenger für Telegram auf Linux-Telefonen. Freie Software unter der GNU GPL 3.0 oder neuer."
 
 #: pages/SettingsPage.qml:326
 #, kde-format
@@ -4023,15 +4023,6 @@ msgstr "Messenger für Telegram"
 #, kde-format
 msgid "Unofficial, uses the Telegram API."
 msgstr "Inoffiziell, nutzt die Telegram-API."
-
-#: ../src/app/main.cpp:129
-#, kde-format
-msgid ""
-"GNU Affero General Public License, version 3 or later\n"
-"https://www.gnu.org/licenses/agpl-3.0.html"
-msgstr ""
-"GNU Affero General Public License, Version 3 oder neuer\n"
-"https://www.gnu.org/licenses/agpl-3.0.html"
 
 #: ../src/app/main.cpp:141
 #, kde-format

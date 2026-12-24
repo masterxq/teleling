@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 # D-Bus activation of the teleling executable on a private session bus (sample data, offscreen, own XDG directories):
 #   1. the launcher path: Activate on org.teleling.Teleling starts "teleling --background" through the service file, then shows
 #      the window;

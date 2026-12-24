@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 #include "LogCategories.h"
 
 // Defaults are "info and up"; Log::setLevel() replaces them through filter rules.

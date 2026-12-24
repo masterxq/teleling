@@ -3,7 +3,7 @@
 <component type="desktop-application">
   <id>org.teleling.Teleling</id>
   <metadata_license>CC0-1.0</metadata_license>
-  <project_license>AGPL-3.0-or-later</project_license>
+  <project_license>GPL-3.0-or-later</project_license>
   <name>Teleling</name>
   <summary>Unofficial messenger for Linux phones, uses the Telegram API</summary>
   <summary xml:lang="de">Inoffizieller Messenger für Linux-Telefone, nutzt die Telegram-API</summary>

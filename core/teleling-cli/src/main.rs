@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Test tool for the core without a user interface.
 //!
 //! Reads one JSON object per line from stdin: objects with "cmd" are queued as commands, objects with "q"

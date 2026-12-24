@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Part of every test and preview program (tests/CMakeLists.txt), never of teleling: before main() it cuts the program
 // off from the user's session, however it was started. Only the bus of on-test-bus.sh is left to it; portals,
 // notifications, the wallet and the audio and camera servers of the session are out of reach.

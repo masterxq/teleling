@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Compares requests of the core and objects of the demo with the interface description of TDLib (`td_api.tl`).
 //! TDLib ignores fields it does not know, so a misspelt one would never be noticed. Runs when TELELING_TD_API
 //! names that file.

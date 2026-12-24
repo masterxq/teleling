@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Animated stickers: what is played, what is refused (files come from strangers), and when nothing is drawn.
 #include "StickerAnimation.h"
 #include "StickerFile.h"
