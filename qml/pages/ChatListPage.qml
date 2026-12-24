@@ -76,6 +76,32 @@ Kirigami.Page {
         return searchText.length > 0 ? messageHits.threads.filter(t => threads.indexOf(t.id) < 0) : [];
     }
 
+    // User name and size of a public chat
+    function describe(thread) {
+        return [thread.username ? "@" + thread.username : "",
+                thread.kind === "channel" && thread.member_count > 0 ? i18np("%1 subscriber", "%1 subscribers", thread.member_count)
+                : thread.kind === "group" && thread.member_count > 0 ? i18np("%1 member", "%1 members", thread.member_count)
+                : thread.kind === "bot" ? i18nc("kind of chat", "Bot") : ""].filter(t => t).join(" · ");
+    }
+
+    // Sponsored chats. They come later than the rest: only while the list is at its beginning, so that nothing moves away
+    // under the finger.
+    property var ads: []
+    function takeAds() {
+        if (messageHits.ads.length === 0 || list.contentY <= list.originY + 1)
+            ads = messageHits.ads;
+    }
+    Connections {
+        target: messageHits
+        function onAdsChanged() {
+            page.takeAds();
+        }
+    }
+    AdActions {
+        id: adActions
+        onGone: id => page.ads = id ? page.ads.filter(a => a.id !== id) : []
+    }
+
     // Preview tool: search for text, or close the search (empty text).
     function previewSearch(text) {
         searching = text.length > 0;
@@ -350,6 +376,7 @@ Kirigami.Page {
                     }
                 }
                 onContentYChanged: Qt.callLater(fillUp)
+                onAtYBeginningChanged: if (atYBeginning && page.ads !== messageHits.ads && messageHits.ads.length > 0) page.takeAds()
                 onContentHeightChanged: Qt.callLater(fillUp)
                 Connections {
                     target: threads
@@ -365,7 +392,7 @@ Kirigami.Page {
 
                 header: Kirigami.ListSectionHeader {
                     width: ListView.view.width
-                    visible: list.count > 0 && (page.contactCount > 0 || page.messageCount > 0 || page.publicHits.length > 0)
+                    visible: list.count > 0 && (page.contactCount > 0 || page.messageCount > 0 || page.publicHits.length > 0 || page.ads.length > 0)
                     height: visible ? implicitHeight : 0
                     text: i18nc("@title:group search results", "Chats")
                 }
@@ -405,6 +432,42 @@ Kirigami.Page {
                         }
                     }
 
+                    Repeater {
+                        model: page.ads
+                        delegate: RowLayout {
+                            id: adRow
+                            required property var modelData
+                            objectName: "adHit"
+                            Layout.fillWidth: true
+                            spacing: 0
+                            ContactDelegate {
+                                objectName: "adHitRow"
+                                Layout.fillWidth: true
+                                avatarKey: adRow.modelData.thread.id
+                                avatarKind: adRow.modelData.thread.kind
+                                avatarPath: adRow.modelData.thread.avatar || ""
+                                name: adRow.modelData.thread.title
+                                subtitle: page.describe(adRow.modelData.thread)
+                                trailingText: i18nc("kind of advertisement", "Sponsored")
+                                onClicked: {
+                                    adActions.tell("ad_clicked", adActions.fields(adRow.modelData, { media: false }));
+                                    applicationWindow().openThread(adRow.modelData.thread.id);
+                                }
+                                onPressAndHold: adActions.openMenu(adRow.modelData)
+                                AdSeen {
+                                    ad: adRow.modelData.id
+                                    view: list
+                                    shown: page.visible && !page.rail && (page.win.twoColumns || page.isCurrentPage)
+                                    onSeen: adActions.viewed(adRow.modelData)
+                                }
+                            }
+                            AdMenuButton {
+                                ad: adRow.modelData
+                                actions: adActions
+                            }
+                        }
+                    }
+
                     // Public groups, channels and people of the server's search; joining is up to the chat page.
                     Kirigami.ListSectionHeader {
                         Layout.fillWidth: true
@@ -421,10 +484,7 @@ Kirigami.Page {
                             avatarKind: modelData.kind
                             avatarPath: modelData.avatar || ""
                             name: modelData.title
-                            subtitle: [modelData.username ? "@" + modelData.username : "",
-                                       modelData.kind === "channel" && modelData.member_count > 0 ? i18np("%1 subscriber", "%1 subscribers", modelData.member_count)
-                                       : modelData.kind === "group" && modelData.member_count > 0 ? i18np("%1 member", "%1 members", modelData.member_count)
-                                       : modelData.kind === "bot" ? i18nc("kind of chat", "Bot") : ""].filter(t => t).join(" · ")
+                            subtitle: page.describe(modelData)
                             onClicked: applicationWindow().openThread(modelData.id)
                         }
                     }
@@ -455,7 +515,7 @@ Kirigami.Page {
                 Kirigami.PlaceholderMessage {
                     anchors.centerIn: parent
                     width: parent.width - Kirigami.Units.gridUnit * 4
-                    visible: list.count === 0 && page.contactCount === 0 && page.messageCount === 0 && page.publicHits.length === 0
+                    visible: list.count === 0 && page.contactCount === 0 && page.messageCount === 0 && page.publicHits.length === 0 && page.ads.length === 0
                              && !messageHits.searching && !threads.loading
                     icon.name: page.searching ? "search" : "dialog-messages"
                     text: page.searching ? i18n("No matches") : page.showArchive ? i18n("No archived chats") : i18n("No chats yet")

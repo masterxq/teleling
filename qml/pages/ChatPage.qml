@@ -277,19 +277,62 @@ Kirigami.Page {
     function reloadThread() {
         thread = Teleling.thread(threadId);
     }
+
+    // ---- sponsored message: below the posts of a channel, above the messages of a bot. Its answer may come at any time and
+    // must not move what is being read.
+    property var ad: null
+    // It could not be asked for, usually without a connection.
+    property bool adMissed: false
+    readonly property bool inFront: visible && (win.twoColumns || isCurrentPage)
+    readonly property bool hasAds: isChannel || thread.kind === "bot"
+    onHasAdsChanged: Qt.callLater(loadAd)
+    function loadAd() {
+        dropAd();
+        if (hasAds && threadId.length > 0 && Teleling.registered)
+            adCommand.run(Teleling.request("ads_load", { thread: threadId }));
+    }
+    function dropAd() {
+        adCommand.commandId = -1;
+        adMissed = false;
+        ad = null;
+    }
+    PendingCommand {
+        id: adCommand
+        // Without an ad the chat is as always.
+        handlesErrors: true
+        onSucceeded: data => page.ad = data.ad && data.ad.thread === page.threadId ? data.ad : null
+        onFailed: page.adMissed = true
+    }
+    Connections {
+        target: Teleling
+        enabled: page.adMissed
+        function onConnectionChanged() {
+            if (Teleling.connectionState === "online")
+                page.loadAd();
+        }
+    }
+    AdActions {
+        id: adActions
+        threadId: page.threadId
+        onGone: page.dropAd()
+    }
     onThreadIdChanged: {
         if (composer.threadId === threadId)
             return;
         closeSearch();
         clearSelection();
         composer.storeDraft();
+        adActions.closePopups();
+        dropAd();
         reloadThread();
+        Qt.callLater(loadAd);
         composer.load(threadId, thread.draft || "");
         markReadTimer.restart();
     }
     Component.onCompleted: {
         settleTimer.restart();
         reloadThread();
+        Qt.callLater(loadAd);
         composer.load(threadId, thread.draft || "");
     }
     Component.onDestruction: {
@@ -301,6 +344,7 @@ Kirigami.Page {
         closeSearch();
         clearSelection();
         closePopups();
+        dropAd();
         composer.storeDraft();
         // Ends typing, a reply or edit and a running voice recording; the draft stays.
         composer.load(threadId, composer.editing ? "" : composer.text);
@@ -311,7 +355,8 @@ Kirigami.Page {
             return;
         }
         reloadThread();
-        list.positionViewAtBeginning();
+        Qt.callLater(loadAd);
+        list.toNewest();
         settleTimer.restart();
         markReadTimer.restart();
     }
@@ -340,7 +385,7 @@ Kirigami.Page {
         id: markReadTimer
         interval: 600
         onTriggered: {
-            if (Teleling.windowActive && page.visible && list.atNewest)
+            if (Teleling.windowActive && page.visible && list.atNewest && list.newestInView())
                 messages.markRead();
         }
     }
@@ -509,14 +554,17 @@ Kirigami.Page {
         id: messages
         thread: page.threadId
         onModelReset: {
-            Qt.callLater(() => list.positionViewAtBeginning());
+            Qt.callLater(() => list.toNewest());
             settleTimer.restart();
         }
         // The one place that follows new messages: our own (whatever was sent: text, voice note, a reply) always brings the list to it, also when scrolled up or opened at an
         // old message; others' only while the newest is on screen. It stays there while the new row settles.
         onMessageAdded: outgoing => {
             if (outgoing || list.atNewest) {
-                list.positionViewAtBeginning();
+                if (outgoing)
+                    list.toNewest();
+                else
+                    list.stay();
                 settleTimer.restart();
             }
             markReadTimer.restart();
@@ -540,7 +588,7 @@ Kirigami.Page {
         property int runs: 0
         onRunningChanged: if (running) runs = 0
         onTriggered: {
-            list.positionViewAtBeginning();
+            list.stay();
             if (++runs >= 4)
                 stop();
         }
@@ -549,10 +597,21 @@ Kirigami.Page {
     // ---- messages
     Watermark {}
 
+    AdBar {
+        id: adBar
+        width: parent.width
+        ad: page.isChannel ? null : page.ad
+        actions: adActions
+        seen.view: page
+        seen.shown: visible && page.inFront
+    }
+
     ListView {
         id: list
         objectName: "messageList"
         anchors.fill: parent
+        // The list keeps its lower end when it shrinks: no message moves when the bar appears.
+        anchors.topMargin: adBar.height
         // The rows come once the list has its size. Laid out at a height of zero or less, while the page is being
         // built, the view would lose track of them and stay empty until it is moved.
         property bool sized: false
@@ -561,7 +620,40 @@ Kirigami.Page {
         clip: true
         cacheBuffer: Kirigami.Units.gridUnit * 30
         boundsBehavior: Flickable.StopAtBounds
-        topMargin: Kirigami.Units.largeSpacing
+        // With few messages the view reaches above them; the list does not count that in once there is a lower margin.
+        topMargin: Math.max(Kirigami.Units.largeSpacing, adCard.shown ? height - contentHeight : 0)
+        // The ad lies below the newest message in the margin, which positionViewAtBeginning() leaves out: only scrolling on
+        // shows it.
+        bottomMargin: adCard.shown ? adCard.height + Kirigami.Units.largeSpacing : 0
+        // The lower end of the messages, and how far the view was scrolled past it.
+        readonly property real end: headerItem ? headerItem.y + headerItem.height : 0
+        property real knownEnd: 0
+        property real past: 0
+        function toNewest() {
+            past = 0;
+            positionViewAtBeginning();
+            knownEnd = end;
+        }
+        // At the newest message, or as far past it as before.
+        function stay() {
+            const kept = adCard.shown ? past : 0;
+            toNewest();
+            if (kept > 0) {
+                contentY = end + kept - height;
+                past = kept;
+            }
+        }
+        function stayUnlessMoved() {
+            if (adCard.shown && atNewest && !moving && !dragging)
+                stay();
+            else
+                knownEnd = end;
+        }
+        onEndChanged: Qt.callLater(stayUnlessMoved)
+        // Not when only an ad is on screen.
+        function newestInView() {
+            return end > contentY;
+        }
         QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
         // True while the newest message is (nearly) on screen.
         property bool atNewest: true
@@ -570,6 +662,8 @@ Kirigami.Page {
             atNewest = count === 0 || (it !== null && it.y + it.height <= contentY + height + Kirigami.Units.gridUnit * 2);
         }
         onContentYChanged: {
+            if (end === knownEnd)
+                past = Math.max(0, contentY + height - end);
             updateAtNewest();
             if (nearTop())
                 Qt.callLater(fillUp);
@@ -585,7 +679,7 @@ Kirigami.Page {
                 return;
             sized = true;
             if (followNewest)
-                positionViewAtBeginning();
+                stay();
             Qt.callLater(updateAtNewest);
         }
         onAtNewestChanged: {
@@ -627,6 +721,23 @@ Kirigami.Page {
             onContactClicked: user => page.win.openPerson(user)
             onPollVote: options => Teleling.votePoll(page.threadId, messageId, options)
             onResend: page.resend(index)
+        }
+
+        AdCard {
+            id: adCard
+            objectName: "adCard"
+            parent: list.contentItem
+            // Not "visible", which is false as well while another page covers this one.
+            readonly property bool shown: !!ad && list.count > 0
+            visible: shown
+            y: list.end
+            width: list.width
+            maxWidth: list.bubbleMax
+            ad: page.isChannel ? page.ad : null
+            actions: adActions
+            seen.view: list
+            seen.shown: visible && page.inFront
+            onShownChanged: if (!shown && list.past > 0) list.toNewest()
         }
 
         // Typing bubble sits below the newest message.
@@ -712,7 +823,7 @@ Kirigami.Page {
         implicitHeight: Style.touchTarget
         text: i18nc("@action:button", "Jump to newest")
         display: QQC2.AbstractButton.IconOnly
-        onClicked: list.positionViewAtBeginning()
+        onClicked: list.toNewest()
         UnreadBadge {
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.top
@@ -908,6 +1019,7 @@ Kirigami.Page {
         previewTimer.stop();
         menuWait.stop();
         menuRow = -1;
+        adActions.closePopups();
         messageMenu.close();
         reactionPicker.close();
         infoDialog.close();
@@ -993,6 +1105,21 @@ Kirigami.Page {
                 toggleSelected(i);
         }
         return selection.length > 0;
+    }
+
+    // Preview tool: scrolled past the newest message, to the ad; menu: with its menu.
+    function previewAd(menu, tries) {
+        return previewLater(() => {
+            if (!ad && (tries || 0) < 10) {
+                previewAd(menu, (tries || 0) + 1);
+                return;
+            }
+            settleTimer.stop();
+            if (adCard.shown)
+                list.contentY = list.end + list.bottomMargin - list.height;
+            if (menu)
+                adActions.openMenu(page.ad);
+        });
     }
 
     // Preview tool: choosing a chat for the newest message.

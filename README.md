@@ -7,7 +7,7 @@ Teleling uses the Telegram API and is part of the Telegram ecosystem. It is not 
 
 **Status: early stage of development.** So far tested only against its built-in demo mode, not yet with a real account
 or in daily use. Expect bugs and missing features, and do not rely on it as your only Telegram client.
-Not supported yet, among others: sponsored messages in channels, forum topics and bot buttons.
+Not supported yet, among others: advertisements in videos, forum topics and bot buttons.
 
 Teleling was built with the help of AI. User interface and platform code are based on
 [Sigmo](https://github.com/masterxq/sigmo).

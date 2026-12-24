@@ -247,6 +247,7 @@ int main(int argc, char **argv)
                           QStringLiteral("attach:Mia"), QStringLiteral("attachfile:Mia"), QStringLiteral("stickers:Mia"), QStringLiteral("gifs:Mia"),
                           QStringLiteral("sendmenu:Mia"), QStringLiteral("attachmenu:Wander"), QStringLiteral("location:Mia"), QStringLiteral("schedule:Mia"),
                           QStringLiteral("scheduled:Mia"), QStringLiteral("newpoll:Wander"), QStringLiteral("stickerset:tuxling_demo"),
+                          QStringLiteral("ad:Tuxling"), QStringLiteral("admenu:Tuxling"), QStringLiteral("ad:Merkzettel"), QStringLiteral("listsearch:demo"),
                           // last: another device logs this one out
                           QStringLiteral("sessionended")};
         sizes = {QStringLiteral("415x920"), QStringLiteral("1280x800")};

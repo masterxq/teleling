@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: teleling\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-24 07:09+0100\n"
+"POT-Creation-Date: 2026-12-24 07:12+0100\n"
 "PO-Revision-Date: 2026-11-26 12:00+0100\n"
 "Last-Translator: Teleling contributors\n"
 "Language-Team: German\n"
@@ -16,13 +16,93 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
 #: components/AccountPage.qml:99 components/LocationDialog.qml:32
-#: pages/BlockedPage.qml:91 pages/ChatPage.qml:690 pages/LinkDevicePage.qml:116
+#: pages/BlockedPage.qml:91 pages/ChatPage.qml:801 pages/LinkDevicePage.qml:116
 #: pages/ScheduledPage.qml:78 pages/StartPage.qml:38
 #: pages/StickerSetPage.qml:99
 #, kde-format
 msgctxt "@action:button"
 msgid "Try Again"
 msgstr "Erneut versuchen"
+
+#: components/AdActions.qml:90
+#, kde-format
+msgctxt "@action who pays for an advertisement"
+msgid "Sponsor info"
+msgstr "Sponsor-Info"
+
+#: components/AdActions.qml:96
+#, kde-format
+msgctxt "@action"
+msgid "Report ad"
+msgstr "Anzeige melden"
+
+#: components/AdActions.qml:116
+#, kde-format
+msgctxt "@title:dialog who pays for an advertisement"
+msgid "Sponsor info"
+msgstr "Sponsor-Info"
+
+#: components/AdActions.qml:138
+#, kde-format
+msgctxt "@title:dialog"
+msgid "Open this address?"
+msgstr "Diese Adresse öffnen?"
+
+#: components/AdActions.qml:152
+#, kde-format
+msgctxt "@action:button an address"
+msgid "Open"
+msgstr "Öffnen"
+
+#: components/AdActions.qml:185
+#, kde-format
+msgid "Thank you, the ad was reported."
+msgstr "Danke, die Anzeige wurde gemeldet."
+
+#: components/AdActions.qml:188
+#, kde-format
+msgid "Ads are hidden from now on."
+msgstr "Anzeigen werden ab jetzt ausgeblendet."
+
+#: components/AdActions.qml:192
+#, kde-format
+msgid "Only subscribers of Telegram Premium can hide ads."
+msgstr "Nur mit Telegram Premium lassen sich Anzeigen ausblenden."
+
+#: components/AdActions.qml:195
+#, kde-format
+msgid "This ad is no longer shown."
+msgstr "Diese Anzeige wird nicht mehr gezeigt."
+
+#: components/AdActions.qml:208
+#, kde-format
+msgctxt "@title:dialog"
+msgid "Report ad"
+msgstr "Anzeige melden"
+
+#: components/AdBar.qml:61 components/AdCard.qml:59
+#, kde-format
+msgctxt "kind of advertisement"
+msgid "Recommended"
+msgstr "Empfohlen"
+
+#: components/AdBar.qml:61
+#, kde-format
+msgctxt "kind of advertisement"
+msgid "Ad"
+msgstr "Werbung"
+
+#: components/AdCard.qml:59 pages/ChatListPage.qml:451
+#, kde-format
+msgctxt "kind of advertisement"
+msgid "Sponsored"
+msgstr "Gesponsert"
+
+#: components/AdMenuButton.qml:20
+#, kde-format
+msgctxt "@action:button"
+msgid "Menu of the ad"
+msgstr "Menü der Anzeige"
 
 #: components/AudioAttachment.qml:59
 #, kde-format
@@ -504,34 +584,34 @@ msgctxt "distance"
 msgid "%1 m"
 msgstr "%1 m"
 
-#: components/MediaAttachment.qml:40
+#: components/MediaAttachment.qml:42
 #, kde-format
 msgid "Video"
 msgstr "Video"
 
-#: components/MediaAttachment.qml:40 components/StickerPicker.qml:236
+#: components/MediaAttachment.qml:42 components/StickerPicker.qml:236
 #, kde-format
 msgid "Animation"
 msgstr "Animation"
 
-#: components/MediaAttachment.qml:40
+#: components/MediaAttachment.qml:42
 #, kde-format
 msgid "Picture"
 msgstr "Bild"
 
-#: components/MediaAttachment.qml:105
+#: components/MediaAttachment.qml:107
 #, kde-format
 msgctxt "covered picture"
 msgid "Tap to show"
 msgstr "Tippen zum Anzeigen"
 
-#: components/MediaAttachment.qml:106
+#: components/MediaAttachment.qml:108
 #, kde-format
 msgctxt "image download"
 msgid "Failed, tap to retry"
 msgstr "Fehlgeschlagen, zum Wiederholen tippen"
 
-#: components/MediaAttachment.qml:107 components/MessageDelegate.qml:579
+#: components/MediaAttachment.qml:109 components/MessageDelegate.qml:579
 #, kde-format
 msgctxt "progress in percent"
 msgid "%1%"
@@ -595,8 +675,8 @@ msgctxt "shared contact without name"
 msgid "Contact"
 msgstr "Kontakt"
 
-#: components/MessageDelegate.qml:652 Main.qml:791
-#: pages/ChatDetailsPage.qml:174 pages/ChatPage.qml:155 pages/ChatPage.qml:1042
+#: components/MessageDelegate.qml:652 Main.qml:798
+#: pages/ChatDetailsPage.qml:174 pages/ChatPage.qml:155 pages/ChatPage.qml:1169
 #: pages/ScheduledPage.qml:149
 #, kde-format
 msgid "Copied"
@@ -645,7 +725,7 @@ msgctxt "names, then how many more"
 msgid "%1 +%2"
 msgstr "%1 +%2"
 
-#: components/MessageFocus.qml:373 pages/ChatListPage.qml:107
+#: components/MessageFocus.qml:373 pages/ChatListPage.qml:133
 #, kde-format
 msgctxt "@action:button"
 msgid "Back"
@@ -680,7 +760,7 @@ msgctxt "@title"
 msgid "Mute notifications"
 msgstr "Benachrichtigungen stummschalten"
 
-#: components/MuteSheet.qml:19 pages/ChatListPage.qml:232
+#: components/MuteSheet.qml:19 pages/ChatListPage.qml:258
 #, kde-format
 msgctxt "@action"
 msgid "Unmute"
@@ -1036,7 +1116,7 @@ msgctxt "@action"
 msgid "Send silently or later…"
 msgstr "Lautlos oder später senden…"
 
-#: components/StickerPicker.qml:392 pages/ChatPage.qml:1065
+#: components/StickerPicker.qml:392 pages/ChatPage.qml:1192
 #, kde-format
 msgctxt "@action"
 msgid "Add to favorites"
@@ -1121,7 +1201,7 @@ msgid "Tap to fetch now."
 msgstr "Tippen, um jetzt abzurufen."
 
 #: components/ThreadDelegate.qml:83 ../src/models/GroupMemberModel.cpp:83
-#: ../src/models/TelelingApi.cpp:1212
+#: ../src/models/TelelingApi.cpp:1219
 #, kde-format
 msgctxt "person"
 msgid "online"
@@ -1133,13 +1213,13 @@ msgctxt "chat list, the last message"
 msgid "Not sent"
 msgstr "Nicht gesendet"
 
-#: components/ThreadDelegate.qml:152 pages/ChatPage.qml:476
+#: components/ThreadDelegate.qml:152 pages/ChatPage.qml:521
 #, kde-format
 msgctxt "%1 is a name"
 msgid "%1 is typing…"
 msgstr "%1 schreibt…"
 
-#: components/ThreadDelegate.qml:152 pages/ChatPage.qml:476
+#: components/ThreadDelegate.qml:152 pages/ChatPage.qml:521
 #, kde-format
 msgid "typing…"
 msgstr "schreibt…"
@@ -1272,7 +1352,7 @@ msgctxt "@action:button"
 msgid "Delete for me"
 msgstr "Für mich löschen"
 
-#: Main.qml:414 pages/ChatPage.qml:403 pages/ScheduledPage.qml:170
+#: Main.qml:414 pages/ChatPage.qml:448 pages/ScheduledPage.qml:170
 #, kde-format
 msgctxt "@action:button"
 msgid "Delete"
@@ -1369,7 +1449,7 @@ msgctxt "@title:dialog"
 msgid "Message from Telegram"
 msgstr "Mitteilung von Telegram"
 
-#: Main.qml:750 pages/PrivacyPage.qml:21
+#: Main.qml:757 pages/PrivacyPage.qml:21
 #, kde-format
 msgctxt "privacy: who sees it"
 msgid "Last seen and online"
@@ -1407,7 +1487,7 @@ msgstr "Diese Person kann dir wieder schreiben."
 msgid "Messages in the name of this group or channel reach you again."
 msgstr "Nachrichten im Namen dieser Gruppe oder dieses Kanals erreichen dich wieder."
 
-#: pages/BlockedPage.qml:103 pages/ChatPage.qml:778
+#: pages/BlockedPage.qml:103 pages/ChatPage.qml:889
 #, kde-format
 msgctxt "@action:button"
 msgid "Unblock"
@@ -1457,8 +1537,8 @@ msgid_plural "Channel with %1 subscribers"
 msgstr[0] "Kanal mit %1 Abonnent"
 msgstr[1] "Kanal mit %1 Abonnenten"
 
-#: pages/ChatDetailsPage.qml:111 pages/ChatListPage.qml:427
-#: pages/ChatPage.qml:485
+#: pages/ChatDetailsPage.qml:111 pages/ChatListPage.qml:84
+#: pages/ChatPage.qml:530
 #, kde-format
 msgctxt "kind of chat"
 msgid "Bot"
@@ -1642,193 +1722,193 @@ msgctxt "@title"
 msgid "Chats"
 msgstr "Chats"
 
-#: pages/ChatListPage.qml:118
-#, kde-format
-msgctxt "@action:button"
-msgid "Profile"
-msgstr "Profil"
-
-#: pages/ChatListPage.qml:156
-#, kde-format
-msgctxt "@action:button"
-msgid "Search"
-msgstr "Suchen"
-
-#: pages/ChatListPage.qml:168
-#, kde-format
-msgctxt "@action:button"
-msgid "Collapse list"
-msgstr "Liste einklappen"
-
-#: pages/ChatListPage.qml:179
-#, kde-format
-msgctxt "@action:button"
-msgid "More"
-msgstr "Mehr"
-
-#: pages/ChatListPage.qml:190
-#, kde-format
-msgctxt "@action"
-msgid "Back to chats"
-msgstr "Zurück zu den Chats"
-
-#: pages/ChatListPage.qml:190 pages/ChatListPage.qml:383
-#, kde-format
-msgctxt "@action"
-msgid "Archived chats (%1)"
-msgstr "Archivierte Chats (%1)"
-
-#: pages/ChatListPage.qml:196
-#, kde-format
-msgctxt "@action"
-msgid "Settings"
-msgstr "Einstellungen"
-
-#: pages/ChatListPage.qml:210
-#, kde-format
-msgctxt "@action"
-msgid "Mark as read"
-msgstr "Als gelesen markieren"
-
-#: pages/ChatListPage.qml:221
-#, kde-format
-msgctxt "@action"
-msgid "Mark as unread"
-msgstr "Als ungelesen markieren"
-
-#: pages/ChatListPage.qml:227
-#, kde-format
-msgctxt "@action"
-msgid "Unpin"
-msgstr "Lösen"
-
-#: pages/ChatListPage.qml:227
-#, kde-format
-msgctxt "@action"
-msgid "Pin"
-msgstr "Anheften"
-
-#: pages/ChatListPage.qml:232
-#, kde-format
-msgctxt "@action"
-msgid "Mute…"
-msgstr "Stummschalten…"
-
-#: pages/ChatListPage.qml:244
-#, kde-format
-msgctxt "@action"
-msgid "Unarchive"
-msgstr "Aus dem Archiv holen"
-
-#: pages/ChatListPage.qml:244
-#, kde-format
-msgctxt "@action"
-msgid "Archive"
-msgstr "Archivieren"
-
-#: pages/ChatListPage.qml:251
-#, kde-format
-msgctxt "@action leave a group or channel"
-msgid "Leave…"
-msgstr "Verlassen…"
-
-#: pages/ChatListPage.qml:251
-#, kde-format
-msgctxt "@action"
-msgid "Delete chat…"
-msgstr "Chat löschen…"
-
-#: pages/ChatListPage.qml:307
-#, kde-format
-msgid "Connecting…"
-msgstr "Verbinde…"
-
-#: pages/ChatListPage.qml:308
-#, kde-format
-msgid "Fetching messages…"
-msgstr "Nachrichten werden abgerufen…"
-
-#: pages/ChatListPage.qml:309
-#, kde-format
-msgid "Offline: %1"
-msgstr "Offline: %1"
-
-#: pages/ChatListPage.qml:310
-#, kde-format
-msgid "Offline. Messages will be sent when the connection is back."
-msgstr "Offline. Nachrichten werden gesendet, sobald die Verbindung wieder steht."
-
-#: pages/ChatListPage.qml:318
-#, kde-format
-msgctxt "@action:button"
-msgid "Fetch now"
-msgstr "Jetzt abrufen"
-
-#: pages/ChatListPage.qml:370
-#, kde-format
-msgctxt "@title:group search results"
-msgid "Chats"
-msgstr "Chats"
-
-#: pages/ChatListPage.qml:392
-#, kde-format
-msgctxt "@title:group search results"
-msgid "Contacts"
-msgstr "Kontakte"
-
-#: pages/ChatListPage.qml:412
-#, kde-format
-msgctxt "@title:group search results: chats found on the server"
-msgid "Public"
-msgstr "Öffentlich"
-
-#: pages/ChatListPage.qml:425 pages/ChatPage.qml:483
+#: pages/ChatListPage.qml:82 pages/ChatPage.qml:528
 #, kde-format
 msgid "%1 subscriber"
 msgid_plural "%1 subscribers"
 msgstr[0] "%1 Abonnent"
 msgstr[1] "%1 Abonnenten"
 
-#: pages/ChatListPage.qml:426 pages/ChatPage.qml:481
+#: pages/ChatListPage.qml:83 pages/ChatPage.qml:526
 #, kde-format
 msgid "%1 member"
 msgid_plural "%1 members"
 msgstr[0] "%1 Mitglied"
 msgstr[1] "%1 Mitglieder"
 
-#: pages/ChatListPage.qml:436
+#: pages/ChatListPage.qml:144
+#, kde-format
+msgctxt "@action:button"
+msgid "Profile"
+msgstr "Profil"
+
+#: pages/ChatListPage.qml:182
+#, kde-format
+msgctxt "@action:button"
+msgid "Search"
+msgstr "Suchen"
+
+#: pages/ChatListPage.qml:194
+#, kde-format
+msgctxt "@action:button"
+msgid "Collapse list"
+msgstr "Liste einklappen"
+
+#: pages/ChatListPage.qml:205
+#, kde-format
+msgctxt "@action:button"
+msgid "More"
+msgstr "Mehr"
+
+#: pages/ChatListPage.qml:216
+#, kde-format
+msgctxt "@action"
+msgid "Back to chats"
+msgstr "Zurück zu den Chats"
+
+#: pages/ChatListPage.qml:216 pages/ChatListPage.qml:410
+#, kde-format
+msgctxt "@action"
+msgid "Archived chats (%1)"
+msgstr "Archivierte Chats (%1)"
+
+#: pages/ChatListPage.qml:222
+#, kde-format
+msgctxt "@action"
+msgid "Settings"
+msgstr "Einstellungen"
+
+#: pages/ChatListPage.qml:236
+#, kde-format
+msgctxt "@action"
+msgid "Mark as read"
+msgstr "Als gelesen markieren"
+
+#: pages/ChatListPage.qml:247
+#, kde-format
+msgctxt "@action"
+msgid "Mark as unread"
+msgstr "Als ungelesen markieren"
+
+#: pages/ChatListPage.qml:253
+#, kde-format
+msgctxt "@action"
+msgid "Unpin"
+msgstr "Lösen"
+
+#: pages/ChatListPage.qml:253
+#, kde-format
+msgctxt "@action"
+msgid "Pin"
+msgstr "Anheften"
+
+#: pages/ChatListPage.qml:258
+#, kde-format
+msgctxt "@action"
+msgid "Mute…"
+msgstr "Stummschalten…"
+
+#: pages/ChatListPage.qml:270
+#, kde-format
+msgctxt "@action"
+msgid "Unarchive"
+msgstr "Aus dem Archiv holen"
+
+#: pages/ChatListPage.qml:270
+#, kde-format
+msgctxt "@action"
+msgid "Archive"
+msgstr "Archivieren"
+
+#: pages/ChatListPage.qml:277
+#, kde-format
+msgctxt "@action leave a group or channel"
+msgid "Leave…"
+msgstr "Verlassen…"
+
+#: pages/ChatListPage.qml:277
+#, kde-format
+msgctxt "@action"
+msgid "Delete chat…"
+msgstr "Chat löschen…"
+
+#: pages/ChatListPage.qml:333
+#, kde-format
+msgid "Connecting…"
+msgstr "Verbinde…"
+
+#: pages/ChatListPage.qml:334
+#, kde-format
+msgid "Fetching messages…"
+msgstr "Nachrichten werden abgerufen…"
+
+#: pages/ChatListPage.qml:335
+#, kde-format
+msgid "Offline: %1"
+msgstr "Offline: %1"
+
+#: pages/ChatListPage.qml:336
+#, kde-format
+msgid "Offline. Messages will be sent when the connection is back."
+msgstr "Offline. Nachrichten werden gesendet, sobald die Verbindung wieder steht."
+
+#: pages/ChatListPage.qml:344
+#, kde-format
+msgctxt "@action:button"
+msgid "Fetch now"
+msgstr "Jetzt abrufen"
+
+#: pages/ChatListPage.qml:397
+#, kde-format
+msgctxt "@title:group search results"
+msgid "Chats"
+msgstr "Chats"
+
+#: pages/ChatListPage.qml:419
+#, kde-format
+msgctxt "@title:group search results"
+msgid "Contacts"
+msgstr "Kontakte"
+
+#: pages/ChatListPage.qml:475
+#, kde-format
+msgctxt "@title:group search results: chats found on the server"
+msgid "Public"
+msgstr "Öffentlich"
+
+#: pages/ChatListPage.qml:496
 #, kde-format
 msgctxt "@title:group search results"
 msgid "Messages"
 msgstr "Nachrichten"
 
-#: pages/ChatListPage.qml:461 pages/ForwardPage.qml:80
+#: pages/ChatListPage.qml:521 pages/ForwardPage.qml:80
 #, kde-format
 msgid "No matches"
 msgstr "Keine Treffer"
 
-#: pages/ChatListPage.qml:461
+#: pages/ChatListPage.qml:521
 #, kde-format
 msgid "No archived chats"
 msgstr "Keine archivierten Chats"
 
-#: pages/ChatListPage.qml:461
+#: pages/ChatListPage.qml:521
 #, kde-format
 msgid "No chats yet"
 msgstr "Noch keine Chats"
 
-#: pages/ChatListPage.qml:463
+#: pages/ChatListPage.qml:523
 #, kde-format
 msgid "Start a conversation with the pencil button."
 msgstr "Starte eine Unterhaltung mit dem Stift-Knopf."
 
-#: pages/ChatListPage.qml:486 pages/ChatPage.qml:416
+#: pages/ChatListPage.qml:546 pages/ChatPage.qml:461
 #, kde-format
 msgctxt "@action:button"
 msgid "Show chat list"
 msgstr "Chatliste zeigen"
 
-#: pages/ChatListPage.qml:563
+#: pages/ChatListPage.qml:623
 #, kde-format
 msgctxt "@action:button"
 msgid "New chat"
@@ -1870,13 +1950,13 @@ msgctxt "@action:button"
 msgid "Close search"
 msgstr "Suche schließen"
 
-#: pages/ChatPage.qml:360
+#: pages/ChatPage.qml:405
 #, kde-format
 msgctxt "@action:button"
 msgid "End selection"
 msgstr "Auswahl beenden"
 
-#: pages/ChatPage.qml:369
+#: pages/ChatPage.qml:414
 #, kde-format
 msgctxt "messages selected"
 msgid "%1 selected"
@@ -1884,221 +1964,221 @@ msgid_plural "%1 selected"
 msgstr[0] "%1 ausgewählt"
 msgstr[1] "%1 ausgewählt"
 
-#: pages/ChatPage.qml:379
+#: pages/ChatPage.qml:424
 #, kde-format
 msgctxt "@action:button"
 msgid "Copy text"
 msgstr "Text kopieren"
 
-#: pages/ChatPage.qml:391
+#: pages/ChatPage.qml:436
 #, kde-format
 msgctxt "@action:button"
 msgid "Forward"
 msgstr "Weiterleiten"
 
-#: pages/ChatPage.qml:416
+#: pages/ChatPage.qml:461
 #, kde-format
 msgctxt "@action:button"
 msgid "Hide chat list"
 msgstr "Chatliste ausblenden"
 
-#: pages/ChatPage.qml:427
+#: pages/ChatPage.qml:472
 #, kde-format
 msgctxt "@action:button"
 msgid "Chat details"
 msgstr "Chatdetails"
 
-#: pages/ChatPage.qml:478
+#: pages/ChatPage.qml:523
 #, kde-format
 msgid "%1 people are typing…"
 msgstr "%1 Personen schreiben…"
 
-#: pages/ChatPage.qml:483
+#: pages/ChatPage.qml:528
 #, kde-format
 msgctxt "kind of chat"
 msgid "Channel"
 msgstr "Kanal"
 
-#: pages/ChatPage.qml:501
+#: pages/ChatPage.qml:546
 #, kde-format
 msgctxt "@action:button"
 msgid "Search in chat"
 msgstr "Im Chat suchen"
 
-#: pages/ChatPage.qml:671
+#: pages/ChatPage.qml:782
 #, kde-format
 msgctxt "@action:button %1 the reason"
 msgid "Older messages could not be loaded (%1). Try again"
 msgstr "Ältere Nachrichten konnten nicht geladen werden (%1). Erneut versuchen"
 
-#: pages/ChatPage.qml:686 pages/ScheduledPage.qml:72
+#: pages/ChatPage.qml:797 pages/ScheduledPage.qml:72
 #, kde-format
 msgid "Messages could not be loaded"
 msgstr "Nachrichten konnten nicht geladen werden"
 
-#: pages/ChatPage.qml:699
+#: pages/ChatPage.qml:810
 #, kde-format
 msgid "Saved messages"
 msgstr "Gespeicherte Nachrichten"
 
-#: pages/ChatPage.qml:699
+#: pages/ChatPage.qml:810
 #, kde-format
 msgid "No messages yet"
 msgstr "Noch keine Nachrichten"
 
-#: pages/ChatPage.qml:700
+#: pages/ChatPage.qml:811
 #, kde-format
 msgid "What you write here appears on all your devices."
 msgstr "Was du hier schreibst, erscheint auf allen deinen Geräten."
 
-#: pages/ChatPage.qml:700
+#: pages/ChatPage.qml:811
 #, kde-format
 msgid "Say hello!"
 msgstr "Sag Hallo!"
 
-#: pages/ChatPage.qml:713
+#: pages/ChatPage.qml:824
 #, kde-format
 msgctxt "@action:button"
 msgid "Jump to newest"
 msgstr "Zur neuesten Nachricht"
 
-#: pages/ChatPage.qml:768
+#: pages/ChatPage.qml:879
 #, kde-format
 msgid "You blocked this person. You will not receive messages from them until you unblock them."
 msgstr "Du hast diese Person blockiert. Du erhältst keine Nachrichten von ihr, bis du die Blockierung aufhebst."
 
-#: pages/ChatPage.qml:770
+#: pages/ChatPage.qml:881
 #, kde-format
 msgid "You cannot write in this chat."
 msgstr "In diesem Chat kannst du nicht schreiben."
 
-#: pages/ChatPage.qml:771
+#: pages/ChatPage.qml:882
 #, kde-format
 msgid "You are not a member of this group."
 msgstr "Du bist kein Mitglied dieser Gruppe."
 
-#: pages/ChatPage.qml:789
+#: pages/ChatPage.qml:900
 #, kde-format
 msgctxt "@action:button"
 msgid "Join channel"
 msgstr "Kanal beitreten"
 
-#: pages/ChatPage.qml:789
+#: pages/ChatPage.qml:900
 #, kde-format
 msgctxt "@action:button"
 msgid "Join group"
 msgstr "Gruppe beitreten"
 
-#: pages/ChatPage.qml:802
+#: pages/ChatPage.qml:913
 #, kde-format
 msgctxt "@action:button"
 msgid "Unmute"
 msgstr "Ton an"
 
-#: pages/ChatPage.qml:802
+#: pages/ChatPage.qml:913
 #, kde-format
 msgctxt "@action:button"
 msgid "Mute"
 msgstr "Stummschalten"
 
-#: pages/ChatPage.qml:862
+#: pages/ChatPage.qml:973
 #, kde-format
 msgid "This message cannot be found. It may be deleted or too far back."
 msgstr "Diese Nachricht ist nicht zu finden. Vielleicht ist sie gelöscht oder liegt zu weit zurück."
 
-#: pages/ChatPage.qml:889
+#: pages/ChatPage.qml:1000
 #, kde-format
 msgid "This chat does not allow to open files elsewhere."
 msgstr "Dieser Chat erlaubt es nicht, Dateien woanders zu öffnen."
 
-#: pages/ChatPage.qml:1020
+#: pages/ChatPage.qml:1147
 #, kde-format
 msgctxt "@action"
 msgid "Send again"
 msgstr "Erneut senden"
 
-#: pages/ChatPage.qml:1026
+#: pages/ChatPage.qml:1153
 #, kde-format
 msgctxt "@action"
 msgid "Reply"
 msgstr "Antworten"
 
-#: pages/ChatPage.qml:1032 pages/ScheduledPage.qml:140
+#: pages/ChatPage.qml:1159 pages/ScheduledPage.qml:140
 #, kde-format
 msgctxt "@action"
 msgid "Edit"
 msgstr "Bearbeiten"
 
-#: pages/ChatPage.qml:1038 pages/ScheduledPage.qml:146
+#: pages/ChatPage.qml:1165 pages/ScheduledPage.qml:146
 #, kde-format
 msgctxt "@action"
 msgid "Copy text"
 msgstr "Text kopieren"
 
-#: pages/ChatPage.qml:1047
+#: pages/ChatPage.qml:1174
 #, kde-format
 msgctxt "@action"
 msgid "Forward"
 msgstr "Weiterleiten"
 
-#: pages/ChatPage.qml:1053
+#: pages/ChatPage.qml:1180
 #, kde-format
 msgctxt "@action"
 msgid "End the poll…"
 msgstr "Umfrage beenden…"
 
-#: pages/ChatPage.qml:1059
+#: pages/ChatPage.qml:1186
 #, kde-format
 msgctxt "@action"
 msgid "Show the sticker set"
 msgstr "Stickerpaket zeigen"
 
-#: pages/ChatPage.qml:1067
+#: pages/ChatPage.qml:1194
 #, kde-format
 msgid "Added to the favorites"
 msgstr "Zu den Favoriten hinzugefügt"
 
-#: pages/ChatPage.qml:1071
+#: pages/ChatPage.qml:1198
 #, kde-format
 msgctxt "@action"
 msgid "Save GIF"
 msgstr "GIF speichern"
 
-#: pages/ChatPage.qml:1073
+#: pages/ChatPage.qml:1200
 #, kde-format
 msgid "GIF saved"
 msgstr "GIF gespeichert"
 
-#: pages/ChatPage.qml:1077
+#: pages/ChatPage.qml:1204
 #, kde-format
 msgctxt "@action"
 msgid "Info"
 msgstr "Info"
 
-#: pages/ChatPage.qml:1083 pages/ScheduledPage.qml:155
+#: pages/ChatPage.qml:1210 pages/ScheduledPage.qml:155
 #, kde-format
 msgctxt "@action"
 msgid "Delete"
 msgstr "Löschen"
 
-#: pages/ChatPage.qml:1111
+#: pages/ChatPage.qml:1238
 #, kde-format
 msgctxt "@title:dialog"
 msgid "End the poll?"
 msgstr "Umfrage beenden?"
 
-#: pages/ChatPage.qml:1112
+#: pages/ChatPage.qml:1239
 #, kde-format
 msgid "Nobody can vote any more. This cannot be undone."
 msgstr "Danach kann niemand mehr abstimmen. Das lässt sich nicht rückgängig machen."
 
-#: pages/ChatPage.qml:1113
+#: pages/ChatPage.qml:1240
 #, kde-format
 msgctxt "@action:button"
 msgid "End poll"
 msgstr "Umfrage beenden"
 
-#: pages/ChatPage.qml:1127
+#: pages/ChatPage.qml:1254
 #, kde-format
 msgctxt "@title:dialog"
 msgid "Delete message?"
@@ -2106,95 +2186,95 @@ msgid_plural "Delete %1 messages?"
 msgstr[0] "Nachricht löschen?"
 msgstr[1] "%1 Nachrichten löschen?"
 
-#: pages/ChatPage.qml:1128
+#: pages/ChatPage.qml:1255
 #, kde-format
 msgid "The others in this chat keep it."
 msgstr "Die anderen in diesem Chat behalten sie."
 
-#: pages/ChatPage.qml:1129
+#: pages/ChatPage.qml:1256
 #, kde-format
 msgid "It is removed for everyone in this chat."
 msgstr "Sie wird für alle in diesem Chat entfernt."
 
-#: pages/ChatPage.qml:1130
+#: pages/ChatPage.qml:1257
 #, kde-format
 msgid "This is not allowed in this chat."
 msgstr "Das ist in diesem Chat nicht erlaubt."
 
-#: pages/ChatPage.qml:1140
+#: pages/ChatPage.qml:1267
 #, kde-format
 msgctxt "@action"
 msgid "Delete for everyone"
 msgstr "Für alle löschen"
 
-#: pages/ChatPage.qml:1148
+#: pages/ChatPage.qml:1275
 #, kde-format
 msgctxt "@action"
 msgid "Delete for me"
 msgstr "Für mich löschen"
 
-#: pages/ChatPage.qml:1160
+#: pages/ChatPage.qml:1287
 #, kde-format
 msgctxt "@title:dialog"
 msgid "Message details"
 msgstr "Nachrichtendetails"
 
-#: pages/ChatPage.qml:1166 pages/ChatPage.qml:1171
+#: pages/ChatPage.qml:1293 pages/ChatPage.qml:1298
 #, kde-format
 msgid "Sent:"
 msgstr "Gesendet:"
 
-#: pages/ChatPage.qml:1166
+#: pages/ChatPage.qml:1293
 #, kde-format
 msgid "From:"
 msgstr "Von:"
 
-#: pages/ChatPage.qml:1176
+#: pages/ChatPage.qml:1303
 #, kde-format
 msgid "Status:"
 msgstr "Status:"
 
-#: pages/ChatPage.qml:1177
+#: pages/ChatPage.qml:1304
 #, kde-format
 msgid "Sending"
 msgstr "Wird gesendet"
 
-#: pages/ChatPage.qml:1177 pages/ScheduledPage.qml:120
+#: pages/ChatPage.qml:1304 pages/ScheduledPage.qml:120
 #, kde-format
 msgid "Sent"
 msgstr "Gesendet"
 
-#: pages/ChatPage.qml:1177
+#: pages/ChatPage.qml:1304
 #, kde-format
 msgid "Read"
 msgstr "Gelesen"
 
-#: pages/ChatPage.qml:1178
+#: pages/ChatPage.qml:1305
 #, kde-format
 msgid "Not sent"
 msgstr "Nicht gesendet"
 
-#: pages/ChatPage.qml:1182
+#: pages/ChatPage.qml:1309
 #, kde-format
 msgid "Reason:"
 msgstr "Grund:"
 
-#: pages/ChatPage.qml:1188
+#: pages/ChatPage.qml:1315
 #, kde-format
 msgid "Views:"
 msgstr "Aufrufe:"
 
-#: pages/ChatPage.qml:1193
+#: pages/ChatPage.qml:1320
 #, kde-format
 msgid "Bot:"
 msgstr "Bot:"
 
-#: pages/ChatPage.qml:1198
+#: pages/ChatPage.qml:1325
 #, kde-format
 msgid "Edited:"
 msgstr "Bearbeitet:"
 
-#: pages/ChatPage.qml:1199
+#: pages/ChatPage.qml:1326
 #, kde-format
 msgid "Yes"
 msgstr "Ja"
@@ -4155,7 +4235,7 @@ msgctxt "time of a scheduled message"
 msgid "when online"
 msgstr "sobald online"
 
-#: ../src/models/MessageSearchModel.cpp:203
+#: ../src/models/MessageSearchModel.cpp:239
 #: ../src/models/ThreadListModel.cpp:110
 #, kde-format
 msgctxt "author of the last message in the chat list is the user"
@@ -4202,380 +4282,380 @@ msgstr "Teleling beendet sich noch. Versuche es gleich noch einmal."
 msgid "Teleling could not open your messages."
 msgstr "Teleling konnte deine Nachrichten nicht öffnen."
 
-#: ../src/models/TelelingApi.cpp:219
+#: ../src/models/TelelingApi.cpp:221
 #, kde-format
 msgctxt "@info command failed"
 msgid "Teleling cannot open its messages right now"
 msgstr "Teleling kann seine Nachrichten gerade nicht öffnen"
 
-#: ../src/models/TelelingApi.cpp:221
+#: ../src/models/TelelingApi.cpp:223
 #, kde-format
 msgctxt "@info command failed"
 msgid "no answer in time"
 msgstr "keine Antwort in der vorgesehenen Zeit"
 
-#: ../src/models/TelelingApi.cpp:223
+#: ../src/models/TelelingApi.cpp:225
 #, kde-format
 msgctxt "@info command failed"
 msgid "no connection"
 msgstr "keine Verbindung"
 
-#: ../src/models/TelelingApi.cpp:225
+#: ../src/models/TelelingApi.cpp:227
 #, kde-format
 msgctxt "@info command failed"
 msgid "you are not logged in"
 msgstr "du bist nicht angemeldet"
 
-#: ../src/models/TelelingApi.cpp:228
+#: ../src/models/TelelingApi.cpp:230
 #, kde-format
 msgctxt "@info command failed, %1 a duration"
 msgid "too many attempts, please wait %1"
 msgstr "zu viele Versuche, bitte %1 warten"
 
-#: ../src/models/TelelingApi.cpp:229
+#: ../src/models/TelelingApi.cpp:231
 #, kde-format
 msgctxt "@info command failed"
 msgid "too many attempts, please wait a while"
 msgstr "zu viele Versuche, bitte warte eine Weile"
 
-#: ../src/models/TelelingApi.cpp:231
+#: ../src/models/TelelingApi.cpp:233
 #, kde-format
 msgctxt "@info command failed"
 msgid "you are not allowed to do this"
 msgstr "das darfst du nicht"
 
-#: ../src/models/TelelingApi.cpp:233
+#: ../src/models/TelelingApi.cpp:235
 #, kde-format
 msgctxt "@info command failed"
 msgid "not found"
 msgstr "nicht gefunden"
 
-#: ../src/models/TelelingApi.cpp:235
+#: ../src/models/TelelingApi.cpp:237
 #, kde-format
 msgctxt "@info command failed"
 msgid "the text is too long"
 msgstr "der Text ist zu lang"
 
-#: ../src/models/TelelingApi.cpp:237
+#: ../src/models/TelelingApi.cpp:239
 #, kde-format
 msgctxt "@info command failed"
 msgid "too far back"
 msgstr "liegt zu weit zurück"
 
-#: ../src/models/TelelingApi.cpp:239
+#: ../src/models/TelelingApi.cpp:241
 #, kde-format
 msgctxt "@info command failed"
 msgid "the phone number is not valid"
 msgstr "die Telefonnummer ist ungültig"
 
-#: ../src/models/TelelingApi.cpp:241
+#: ../src/models/TelelingApi.cpp:243
 #, kde-format
 msgctxt "@info command failed"
 msgid "Telegram has blocked this phone number"
 msgstr "Telegram hat diese Telefonnummer gesperrt"
 
-#: ../src/models/TelelingApi.cpp:243
+#: ../src/models/TelelingApi.cpp:245
 #, kde-format
 msgctxt "@info command failed"
 msgid "the code is wrong"
 msgstr "der Code ist falsch"
 
-#: ../src/models/TelelingApi.cpp:245
+#: ../src/models/TelelingApi.cpp:247
 #, kde-format
 msgctxt "@info command failed"
 msgid "the code expired, please ask for a new one"
 msgstr "der Code ist abgelaufen, bitte fordere einen neuen an"
 
-#: ../src/models/TelelingApi.cpp:247
+#: ../src/models/TelelingApi.cpp:249
 #, kde-format
 msgctxt "@info command failed"
 msgid "the password is wrong"
 msgstr "das Passwort ist falsch"
 
-#: ../src/models/TelelingApi.cpp:249
+#: ../src/models/TelelingApi.cpp:251
 #, kde-format
 msgctxt "@info command failed"
 msgid "the e-mail address is not valid"
 msgstr "die E-Mail-Adresse ist ungültig"
 
-#: ../src/models/TelelingApi.cpp:251
+#: ../src/models/TelelingApi.cpp:253
 #, kde-format
 msgctxt "@info command failed"
 msgid "this name is not possible"
 msgstr "dieser Name ist nicht möglich"
 
-#: ../src/models/TelelingApi.cpp:253
+#: ../src/models/TelelingApi.cpp:255
 #, kde-format
 msgctxt "@info command failed"
 msgid "this username is not possible"
 msgstr "dieser Benutzername ist nicht möglich"
 
-#: ../src/models/TelelingApi.cpp:255
+#: ../src/models/TelelingApi.cpp:257
 #, kde-format
 msgctxt "@info command failed"
 msgid "somebody else has this username"
 msgstr "diesen Benutzernamen hat schon jemand anderes"
 
-#: ../src/models/TelelingApi.cpp:257
+#: ../src/models/TelelingApi.cpp:259
 #, kde-format
 msgctxt "@info command failed"
 msgid "this number already has a Telegram account"
 msgstr "zu dieser Nummer gibt es schon ein Telegram-Konto"
 
-#: ../src/models/TelelingApi.cpp:259
+#: ../src/models/TelelingApi.cpp:261
 #, kde-format
 msgctxt "@info command failed"
 msgid "this is not a valid login code"
 msgstr "das ist kein gültiger Anmeldecode"
 
-#: ../src/models/TelelingApi.cpp:261
+#: ../src/models/TelelingApi.cpp:263
 #, kde-format
 msgctxt "@info command failed"
 msgid "the code is too old, the other device shows a new one"
 msgstr "der Code ist zu alt, das andere Gerät zeigt einen neuen"
 
-#: ../src/models/TelelingApi.cpp:263
+#: ../src/models/TelelingApi.cpp:265
 #, kde-format
 msgctxt "@info command failed"
 msgid "the code was already used"
 msgstr "der Code wurde schon verwendet"
 
-#: ../src/models/TelelingApi.cpp:265
+#: ../src/models/TelelingApi.cpp:267
 #, kde-format
 msgctxt "@info command failed"
 msgid "your password is needed"
 msgstr "dein Passwort wird gebraucht"
 
-#: ../src/models/TelelingApi.cpp:267
+#: ../src/models/TelelingApi.cpp:269
 #, kde-format
 msgctxt "@info command failed"
 msgid "Telegram allows this only some time after logging in on this device, please try again later"
 msgstr "Telegram erlaubt das erst einige Zeit nach der Anmeldung auf diesem Gerät, bitte versuche es später noch einmal"
 
-#: ../src/models/TelelingApi.cpp:269
+#: ../src/models/TelelingApi.cpp:271
 #, kde-format
 msgctxt "@info command failed"
 msgid "not supported yet"
 msgstr "wird noch nicht unterstützt"
 
-#: ../src/models/TelelingApi.cpp:271
+#: ../src/models/TelelingApi.cpp:273
 #, kde-format
 msgctxt "@info command failed"
 msgid "not available in this version"
 msgstr "in dieser Version nicht verfügbar"
 
-#: ../src/models/TelelingApi.cpp:280
+#: ../src/models/TelelingApi.cpp:282
 #, kde-format
 msgctxt "@info failed action"
 msgid "Sending failed"
 msgstr "Senden fehlgeschlagen"
 
-#: ../src/models/TelelingApi.cpp:282
+#: ../src/models/TelelingApi.cpp:284
 #, kde-format
 msgctxt "@info failed action"
 msgid "Forwarding failed"
 msgstr "Weiterleiten fehlgeschlagen"
 
-#: ../src/models/TelelingApi.cpp:284
+#: ../src/models/TelelingApi.cpp:286
 #, kde-format
 msgctxt "@info failed action"
 msgid "Reaction failed"
 msgstr "Reaktion fehlgeschlagen"
 
-#: ../src/models/TelelingApi.cpp:286
+#: ../src/models/TelelingApi.cpp:288
 #, kde-format
 msgctxt "@info failed action"
 msgid "Editing failed"
 msgstr "Bearbeiten fehlgeschlagen"
 
-#: ../src/models/TelelingApi.cpp:288
+#: ../src/models/TelelingApi.cpp:290
 #, kde-format
 msgctxt "@info failed action"
 msgid "Deleting failed"
 msgstr "Löschen fehlgeschlagen"
 
-#: ../src/models/TelelingApi.cpp:290
+#: ../src/models/TelelingApi.cpp:292
 #, kde-format
 msgctxt "@info failed action"
 msgid "Download failed"
 msgstr "Download fehlgeschlagen"
 
-#: ../src/models/TelelingApi.cpp:292
+#: ../src/models/TelelingApi.cpp:294
 #, kde-format
 msgctxt "@info failed action"
 msgid "Voting failed"
 msgstr "Abstimmen fehlgeschlagen"
 
-#: ../src/models/TelelingApi.cpp:294
+#: ../src/models/TelelingApi.cpp:296
 #, kde-format
 msgctxt "@info failed action"
 msgid "Joining failed"
 msgstr "Beitreten fehlgeschlagen"
 
-#: ../src/models/TelelingApi.cpp:296
+#: ../src/models/TelelingApi.cpp:298
 #, kde-format
 msgctxt "@info failed action"
 msgid "Changing the chat failed"
 msgstr "Ändern des Chats fehlgeschlagen"
 
-#: ../src/models/TelelingApi.cpp:298
+#: ../src/models/TelelingApi.cpp:300
 #, kde-format
 msgctxt "@info failed action"
 msgid "Saving the profile failed"
 msgstr "Speichern des Profils fehlgeschlagen"
 
-#: ../src/models/TelelingApi.cpp:300
+#: ../src/models/TelelingApi.cpp:302
 #, kde-format
 msgctxt "@info failed action"
 msgid "Search failed"
 msgstr "Suche fehlgeschlagen"
 
-#: ../src/models/TelelingApi.cpp:302
+#: ../src/models/TelelingApi.cpp:304
 #, kde-format
 msgctxt "@info failed action"
 msgid "Opening the link failed"
 msgstr "Öffnen des Links fehlgeschlagen"
 
-#: ../src/models/TelelingApi.cpp:304
+#: ../src/models/TelelingApi.cpp:306
 #, kde-format
 msgctxt "@info failed action"
 msgid "Loading older messages failed"
 msgstr "Laden älterer Nachrichten fehlgeschlagen"
 
-#: ../src/models/TelelingApi.cpp:306
+#: ../src/models/TelelingApi.cpp:308
 #, kde-format
 msgctxt "@info failed action"
 msgid "Logging out failed"
 msgstr "Abmelden fehlgeschlagen"
 
-#: ../src/models/TelelingApi.cpp:308
+#: ../src/models/TelelingApi.cpp:310
 #, kde-format
 msgctxt "@info failed action"
 msgid "Blocking failed"
 msgstr "Blockieren fehlgeschlagen"
 
-#: ../src/models/TelelingApi.cpp:310
+#: ../src/models/TelelingApi.cpp:312
 #, kde-format
 msgctxt "@info failed action"
 msgid "Login failed"
 msgstr "Anmeldung fehlgeschlagen"
 
-#: ../src/models/TelelingApi.cpp:312
+#: ../src/models/TelelingApi.cpp:314
 #, kde-format
 msgctxt "@info failed action"
 msgid "Action failed"
 msgstr "Aktion fehlgeschlagen"
 
-#: ../src/models/TelelingApi.cpp:316
+#: ../src/models/TelelingApi.cpp:318
 #, kde-format
 msgctxt "@info failed action: reason"
 msgid "%1: %2"
 msgstr "%1: %2"
 
-#: ../src/models/TelelingApi.cpp:996
+#: ../src/models/TelelingApi.cpp:1003
 #, kde-format
 msgctxt "the user themself"
 msgid "You"
 msgstr "Du"
 
-#: ../src/models/TelelingApi.cpp:1148 ../src/models/TelelingApi.cpp:1169
+#: ../src/models/TelelingApi.cpp:1155 ../src/models/TelelingApi.cpp:1176
 #, kde-format
 msgid "Yesterday"
 msgstr "Gestern"
 
-#: ../src/models/TelelingApi.cpp:1167
+#: ../src/models/TelelingApi.cpp:1174
 #, kde-format
 msgid "Today"
 msgstr "Heute"
 
-#: ../src/models/TelelingApi.cpp:1192
+#: ../src/models/TelelingApi.cpp:1199
 #, kde-format
 msgid "Muted"
 msgstr "Stumm"
 
-#: ../src/models/TelelingApi.cpp:1195
+#: ../src/models/TelelingApi.cpp:1202
 #, kde-format
 msgctxt "@info muted until <time>"
 msgid "Muted until %1"
 msgstr "Stumm bis %1"
 
-#: ../src/models/TelelingApi.cpp:1201 ../src/platform/MessageText.cpp:20
+#: ../src/models/TelelingApi.cpp:1208 ../src/platform/MessageText.cpp:20
 #, kde-format
 msgid "%1 second"
 msgid_plural "%1 seconds"
 msgstr[0] "%1 Sekunde"
 msgstr[1] "%1 Sekunden"
 
-#: ../src/models/TelelingApi.cpp:1203 ../src/platform/MessageText.cpp:22
+#: ../src/models/TelelingApi.cpp:1210 ../src/platform/MessageText.cpp:22
 #, kde-format
 msgid "%1 minute"
 msgid_plural "%1 minutes"
 msgstr[0] "%1 Minute"
 msgstr[1] "%1 Minuten"
 
-#: ../src/models/TelelingApi.cpp:1205 ../src/platform/MessageText.cpp:24
+#: ../src/models/TelelingApi.cpp:1212 ../src/platform/MessageText.cpp:24
 #, kde-format
 msgid "%1 hour"
 msgid_plural "%1 hours"
 msgstr[0] "%1 Stunde"
 msgstr[1] "%1 Stunden"
 
-#: ../src/models/TelelingApi.cpp:1206 ../src/platform/MessageText.cpp:25
+#: ../src/models/TelelingApi.cpp:1213 ../src/platform/MessageText.cpp:25
 #, kde-format
 msgid "%1 day"
 msgid_plural "%1 days"
 msgstr[0] "%1 Tag"
 msgstr[1] "%1 Tage"
 
-#: ../src/models/TelelingApi.cpp:1215
+#: ../src/models/TelelingApi.cpp:1222
 #, kde-format
 msgctxt "person"
 msgid "last seen recently"
 msgstr "zuletzt kürzlich online"
 
-#: ../src/models/TelelingApi.cpp:1217
+#: ../src/models/TelelingApi.cpp:1224
 #, kde-format
 msgctxt "person"
 msgid "last seen within a week"
 msgstr "zuletzt vor weniger als einer Woche online"
 
-#: ../src/models/TelelingApi.cpp:1219
+#: ../src/models/TelelingApi.cpp:1226
 #, kde-format
 msgctxt "person"
 msgid "last seen within a month"
 msgstr "zuletzt vor weniger als einem Monat online"
 
-#: ../src/models/TelelingApi.cpp:1225
+#: ../src/models/TelelingApi.cpp:1232
 #, kde-format
 msgctxt "person"
 msgid "last seen just now"
 msgstr "zuletzt gerade eben online"
 
-#: ../src/models/TelelingApi.cpp:1227
+#: ../src/models/TelelingApi.cpp:1234
 #, kde-format
 msgctxt "person, %1 time"
 msgid "last seen at %1"
 msgstr "zuletzt um %1 online"
 
-#: ../src/models/TelelingApi.cpp:1229
+#: ../src/models/TelelingApi.cpp:1236
 #, kde-format
 msgctxt "person, %1 time"
 msgid "last seen yesterday at %1"
 msgstr "zuletzt gestern um %1 online"
 
-#: ../src/models/TelelingApi.cpp:1230
+#: ../src/models/TelelingApi.cpp:1237
 #, kde-format
 msgctxt "person, %1 date"
 msgid "last seen on %1"
 msgstr "zuletzt am %1 online"
 
-#: ../src/models/TelelingApi.cpp:1239
+#: ../src/models/TelelingApi.cpp:1246
 #, kde-format
 msgctxt "thousands, as in 12K"
 msgid "%1K"
 msgstr "%1 Tsd."
 
-#: ../src/models/TelelingApi.cpp:1240
+#: ../src/models/TelelingApi.cpp:1247
 #, kde-format
 msgctxt "millions, as in 1.2M"
 msgid "%1M"

@@ -627,6 +627,9 @@ Kirigami.ApplicationWindow {
         uiSettings.recentEmojis = list.slice(0, 24);
     }
 
+    // No more sponsored messages anywhere (AdActions)
+    signal adsHidden()
+
     // Brief confirmation of what the user just did ("Copied"): two seconds, above the message field of a shown chat.
     // Kirigami's passive notifications (errors, hints) sit at the bottom of the window, over that field, for seconds.
     function showConfirmation(text) {
@@ -730,6 +733,10 @@ Kirigami.ApplicationWindow {
             openPerson(member.user, arg);
             return true;
         }
+        case "ad":
+        case "admenu":
+            openThread(arg);
+            return chatPage ? chatPage.previewAd(state === "admenu") : false;
         case "forward":
             openThread(arg);
             return chatPage ? chatPage.previewForward() : false;

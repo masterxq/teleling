@@ -16,6 +16,8 @@ class MessageSearchModel : public QAbstractListModel
     Q_PROPERTY(int count READ count NOTIFY countChanged)
     // Chats the server found (thread objects with title and avatar resolved): own ones and public ones.
     Q_PROPERTY(QVariantList threads READ threads NOTIFY countChanged)
+    // Sponsored chats for the text (search_ad objects, thread resolved).
+    Q_PROPERTY(QVariantList ads READ ads NOTIFY adsChanged)
     Q_PROPERTY(bool searching READ searching NOTIFY searchingChanged)
 
 public:
@@ -61,6 +63,7 @@ public:
     void setFilterText(const QString &text);
     int count() const { return int(m_rows.size()); }
     QVariantList threads() const { return m_threads; }
+    QVariantList ads() const { return m_ads; }
     bool searching() const { return m_searchId > 0; }
     // More hits when the view reaches the end.
     bool canFetchMore(const QModelIndex &parent) const override;
@@ -77,13 +80,19 @@ Q_SIGNALS:
     void filterTextChanged();
     void countChanged();
     void searchingChanged();
+    void adsChanged();
 
 private:
+    void loadAds();
+    void setAds(const QVariantList &ads);
     void onResult(const QVariantMap &data);
     void send(const QString &from);
 
     QList<QVariantMap> m_rows;
     QVariantList m_threads;
+    QVariantList m_ads;
+    QString m_adsText;
+    qint64 m_adsId = 0;
     QString m_filter;
     // Continues the search ("" = no more hits)
     QString m_next;

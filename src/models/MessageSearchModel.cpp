@@ -22,6 +22,11 @@ MessageSearchModel::MessageSearchModel(QObject *parent)
                 m_delay.start();
         });
         connect(api, &TelelingApi::commandFinished, this, [this](qint64 id, bool ok, const QString &, const QVariantMap &data) {
+            if (id > 0 && id == m_adsId) {
+                m_adsId = 0;
+                setAds(ok ? data.value(QStringLiteral("ads")).toList() : QVariantList());
+                return;
+            }
             if (id != m_searchId || id <= 0)
                 return;
             m_searchId = 0;
@@ -128,9 +133,40 @@ QString MessageSearchModel::excerpt(const QString &text, const QString &needle)
     return QStringLiteral("…") + line.mid(from);
 }
 
+void MessageSearchModel::loadAds()
+{
+    // Once per text: a repeated search, e.g. after a message was deleted, keeps them.
+    const QString text = m_filter.trimmed().size() >= MinLength ? m_filter.trimmed() : QString();
+    if (text == m_adsText)
+        return;
+    m_adsText = text;
+    m_adsId = 0;
+    auto *api = TelelingApi::instance();
+    if (text.isEmpty() || !api) {
+        setAds({});
+        return;
+    }
+    m_adsId = api->request(QStringLiteral("ads_search"), {{QStringLiteral("text"), text}});
+    api->claim(m_adsId);
+}
+
+void MessageSearchModel::setAds(const QVariantList &ads)
+{
+    if (ads.isEmpty() && m_ads.isEmpty())
+        return;
+    m_ads.clear();
+    for (const auto &a : ads) {
+        QVariantMap ad = a.toMap();
+        ad.insert(QStringLiteral("thread"), TelelingApi::instance()->resolveThread(ad.value(QStringLiteral("thread")).toMap()));
+        m_ads.append(ad);
+    }
+    Q_EMIT adsChanged();
+}
+
 void MessageSearchModel::reload()
 {
     m_delay.stop();
+    loadAds();
     const bool wasSearching = m_searchId > 0;
     m_searchId = 0; // an answer still on its way belongs to an older text
     m_next.clear();

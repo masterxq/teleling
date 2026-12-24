@@ -41,6 +41,12 @@ QtObject {
     function incomingBubble(theme) {
         return Kirigami.ColorUtils.linearInterpolation(theme.backgroundColor, theme.textColor, 0.075);
     }
+    // The accent colors of Telegram (0 to 6: red, orange, violet, green, cyan, blue, pink) as text on the background.
+    function adColor(index) {
+        const colors = dark ? ["#ff8a80", "#f0a860", "#b9a0ff", "#7fd070", "#5fc8d4", "#7ab8f5", "#f58fc0"]
+                            : ["#c03d33", "#9c5108", "#7a4fc4", "#2d7a1f", "#1a7480", "#2a6db5", "#b0397a"];
+        return colors[index] || colors[0];
+    }
     function subtle(theme) {
         return Kirigami.ColorUtils.linearInterpolation(theme.backgroundColor, theme.textColor, 0.6);
     }

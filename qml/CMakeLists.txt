@@ -17,6 +17,11 @@ qt_add_qml_module(teleling_qml
         Main.qml
         components/AccountPage.qml
         components/ActionSheet.qml
+        components/AdActions.qml
+        components/AdBar.qml
+        components/AdCard.qml
+        components/AdMenuButton.qml
+        components/AdSeen.qml
         components/AudioAttachment.qml
         components/AvatarPicker.qml
         components/BusyBar.qml

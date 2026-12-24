@@ -19,6 +19,8 @@ Item {
     property real bottomLeftRadius: topLeftRadius
     property real bottomRightRadius: topLeftRadius
     property bool interactive: true
+    // Download state and play mark
+    property bool marks: true
 
     readonly property bool moving: attachment.kind === "video" || attachment.kind === "animation"
     readonly property string fileState: attachment.state || "remote"
@@ -72,7 +74,7 @@ Item {
     Rectangle {
         id: badge
         anchors.centerIn: parent
-        visible: root.covered || !root.ready || root.busy || root.moving || img.status === Image.Loading
+        visible: root.marks && (root.covered || !root.ready || root.busy || root.moving || img.status === Image.Loading)
         // A plain play mark is round.
         readonly property bool mark: !root.covered && root.ready && !root.busy && root.moving
         width: Math.max(Style.touchTarget, mark ? 0 : badgeColumn.implicitWidth + Kirigami.Units.largeSpacing * 2)
