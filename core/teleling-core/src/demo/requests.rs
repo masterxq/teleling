@@ -132,6 +132,9 @@ impl Server {
                 let pattern = text(&self.auth["code_info"]["email_address_pattern"]).to_owned();
                 self.wait_for_email_code(&pattern, json!({"@type": "emailAddressResetStatePending", "reset_in": 604_800}));
             }
+            "resendAuthenticationCode" if self.auth["code_info"]["next_type"].is_null() => {
+                return fail(400, "Can't resend code");
+            }
             "resendAuthenticationCode" => self.wait_for_code(json!({"@type": "authenticationCodeTypeSms", "length": 5})),
             "checkAuthenticationCode" if text(&r["code"]) != CODE => return fail(400, "PHONE_CODE_INVALID"),
             "checkAuthenticationCode" if matches!(ending, '2' | '5') => self.wait_for_password(ending == '2', ""),

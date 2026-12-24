@@ -269,7 +269,7 @@ Ein Telefonbuch mit mehreren Tausend Einträgen ist der Normalfall; bei Telegram
 ## Demo
 Startoptionen `state`, `link_delay_ms` (Vorgabe 8000), `delay_ms` (Vorgabe 300), `simulate`. `people` und `chats` (Zahl): erzeugt
 zusätzlich so viele Kontakte bzw. Chats, für Messungen mit großen Konten. Senden mit Text `fehler` schlägt fehl. Anmeldung: Code `12345`, falsch `00000`; Nummer endet auf 2: Passwort `demo` mit E-Mail, auf 5: ohne, auf 3:
-Neuregistrierung, auf 4: E-Mail, auf 9: `invalid_phone`; `auth_qr` meldet nach `link_delay_ms` `ready`. Chats: Mia, Wandergruppe (über 120 Nachrichten, 30 im
+Neuregistrierung, auf 4: E-Mail, auf 7: Code nur in die Telegram-App (`next_type` leer, `auth_resend` schlägt fehl), auf 9: `invalid_phone`; `auth_qr` meldet nach `link_delay_ms` `ready`. Chats: Mia, Wandergruppe (über 120 Nachrichten, 30 im
 Spiegel), Familie, Lena, Robert (letzte `failed`), Archivchat, Kanal "Tuxling Neuigkeiten" (`can_send:false`), Kanal mit
 `can_save:false`, Bot, eigener Chat, ein angehefteter, eine ungelesene Erwähnung, genug Chats für `threads_load`.
 Konto: Startoption `password` (bool) setzt das Passwort `demo` mit E-Mail. Codes überall `12345`. Kopplungslink `tg://login?token=demo`, abgelaufen

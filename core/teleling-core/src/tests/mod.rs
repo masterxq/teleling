@@ -313,6 +313,26 @@ fn sign_up() {
     assert_eq!(rig.query(json!({"q": "profile"}))["first_name"], "Kim");
 }
 
+/// Numbers whose code only comes to the application: no other way but the QR code.
+#[test]
+fn code_only_in_the_application() {
+    for with_code in [true, false] {
+        let mut rig = start(r#"{"state":"unregistered"}"#);
+        rig.ok(json!({"cmd": "auth_phone", "phone": "+491517"}));
+        let step = rig.wait("code", |e| e["ev"] == "auth" && e["step"] == "code");
+        assert_eq!((&step["code_type"], &step["next_type"], &step["resend_in"]), (&json!("app"), &json!(""), &json!(0)));
+        assert_eq!(rig.error(json!({"cmd": "auth_resend"})), "telegram");
+        assert_eq!(rig.query(json!({"q": "auth"}))["step"], "code");
+        if with_code {
+            rig.ok(json!({"cmd": "auth_code", "code": "12345"}));
+        } else {
+            rig.ok(json!({"cmd": "auth_qr"}));
+            rig.wait("qr", |e| e["ev"] == "auth" && e["step"] == "qr");
+        }
+        rig.wait("ready", |e| e["ev"] == "auth" && e["step"] == "ready");
+    }
+}
+
 #[test]
 fn session_ended_elsewhere() {
     let mut rig = connected();

@@ -329,10 +329,13 @@ impl Server {
     }
 
     fn wait_for_code(&mut self, code_type: Value) {
-        let phone = self.phone.clone();
-        self.set_auth(json!({"@type": "authorizationStateWaitCode", "code_info": {"@type": "authenticationCodeInfo",
-            "phone_number": phone, "type": code_type, "timeout": 30,
-            "next_type": {"@type": "authenticationCodeTypeSms", "length": 5}}}));
+        let mut info = json!({"@type": "authenticationCodeInfo", "phone_number": self.phone, "type": code_type, "timeout": 0});
+        // For some numbers the code only comes to the application.
+        if !self.phone.ends_with('7') {
+            info["timeout"] = json!(30);
+            info["next_type"] = json!({"@type": "authenticationCodeTypeSms", "length": 5});
+        }
+        self.set_auth(json!({"@type": "authorizationStateWaitCode", "code_info": info}));
     }
 
     fn sign_in(&mut self) {
