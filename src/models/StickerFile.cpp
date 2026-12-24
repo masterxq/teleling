@@ -7,5 +7,7 @@ std::unique_ptr<StickerFile> StickerFile::open(const QString &path, const QStrin
 {
     if (format == "tgs"_L1)
         return Lottie::open(path);
+    if (format == "webm"_L1)
+        return Webm::open(path);
     return {};
 }

@@ -133,6 +133,26 @@ private Q_SLOTS:
         QVERIFY(later.pixelColor(97, 64).alpha() > 200);
     }
 
+    void drawsVideo()
+    {
+        const auto sticker = StickerFile::open(QStringLiteral(TELELING_WEBM), u"webm"_s);
+        QVERIFY(sticker);
+        QVERIFY(sticker->duration() > 1000 && sticker->duration() < 3000);
+        qint64 last = -1;
+        const QImage first = sticker->picture(0, 128, last);
+        QCOMPARE(first.size(), QSize(128, 128));
+        QCOMPARE(last, 0);
+        // Transparent around the disc in the middle
+        QCOMPARE(first.pixelColor(2, 2).alpha(), 0);
+        QVERIFY(first.pixelColor(64, 64).alpha() > 200);
+        QVERIFY(!sticker->picture(700, 128, last).isNull());
+        QVERIFY(last > 500);
+        // Again from the start
+        const QImage again = sticker->picture(0, 128, last);
+        QCOMPARE(last, 0);
+        QCOMPARE(again, first);
+    }
+
     void broken_data()
     {
         QTest::addColumn<QByteArray>("data");
@@ -142,6 +162,21 @@ private Q_SLOTS:
         QTest::newRow("tgs cut") << good.first(good.size() / 2) << u"tgs"_s;
         QTest::newRow("tgs not packed") << Disc << u"tgs"_s;
         QTest::newRow("tgs noise") << QByteArray::fromHex("1f8b0800000000000003ffffffff00112233") << u"tgs"_s;
+        QFile f(QStringLiteral(TELELING_WEBM));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QByteArray video = f.readAll();
+        QTest::newRow("webm empty") << QByteArray() << u"webm"_s;
+        QTest::newRow("webm head only") << video.first(300) << u"webm"_s;
+        QTest::newRow("webm cut") << video.first(video.size() / 2) << u"webm"_s;
+        QByteArray noise = video;
+        for (qsizetype i = 400; i < noise.size(); i += 7)
+            noise[i] = char(i * 31);
+        QTest::newRow("webm noise") << noise << u"webm"_s;
+        // Nothing but WebM is opened by this name.
+        QFile other(QStringLiteral(TELELING_WEBM).replace(u"sticker.webm"_s, u"gif.mp4"_s));
+        QVERIFY(other.open(QIODevice::ReadOnly));
+        QTest::newRow("webm other kind") << other.readAll() << u"webm"_s;
+        QTest::newRow("webm too large") << video + QByteArray(2 * 1024 * 1024, '\0') << u"webm"_s;
         QTest::newRow("unknown") << good << u"mp4"_s;
     }
     // The still picture stays, and nothing more is tried.
@@ -167,6 +202,7 @@ private Q_SLOTS:
         QTest::addColumn<QString>("path");
         QTest::addColumn<QString>("format");
         QTest::newRow("tgs") << file(u"spielt.tgs"_s, gzip(Disc)) << u"tgs"_s;
+        QTest::newRow("webm") << QStringLiteral(TELELING_WEBM) << u"webm"_s;
     }
     void plays()
     {

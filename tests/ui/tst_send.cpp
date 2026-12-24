@@ -362,10 +362,15 @@ private Q_SLOTS:
     {
         QTest::addColumn<QString>("set");
         QTest::newRow("tgs") << u"Bewegt"_s;
+        QTest::newRow("webm") << u"Filmchen"_s;
     }
     void movingSticker()
     {
         QFETCH(QString, set);
+        if (set == u"Filmchen") {
+            const QVariantMap found = result(api()->request(u"sticker_set_load"_s, {{u"name"_s, u"tuxling_demo"_s}})).value(u"set"_s).toMap();
+            result(api()->request(u"sticker_set_install"_s, {{u"set"_s, found.value(u"id"_s)}, {u"installed"_s, true}}));
+        }
         chat(u"Mia Sommer"_s);
         click(item("stickerButton"));
         QTRY_VERIFY(popup("stickerPicker"));
@@ -396,6 +401,11 @@ private Q_SLOTS:
         window->show();
         window->requestActivate();
         QTRY_VERIFY(moving->property("running").toBool());
+    }
+    void movingStickerSetGone()
+    {
+        const QVariantMap found = result(api()->request(u"sticker_set_load"_s, {{u"name"_s, u"tuxling_demo"_s}})).value(u"set"_s).toMap();
+        QVERIFY(!result(api()->request(u"sticker_set_install"_s, {{u"set"_s, found.value(u"id"_s)}, {u"installed"_s, false}})).contains(u"error"_s));
     }
 
     void stickerSearchAndSet()

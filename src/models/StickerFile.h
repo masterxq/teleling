@@ -14,7 +14,7 @@ class StickerFile
 public:
     virtual ~StickerFile() = default;
 
-    // format: "tgs" (Lottie, gzipped). Not possible: null.
+    // format: "tgs" (Lottie, gzipped) or "webm" (VP9 with transparency). Not possible: null.
     static std::unique_ptr<StickerFile> open(const QString &path, const QString &format);
 
     // ms of one run
@@ -34,4 +34,10 @@ std::unique_ptr<StickerFile> open(const QString &path);
 QByteArray unpack(const QByteArray &gzip, qsizetype maxSize);
 // Whether it is an animation of the size and length of a sticker.
 bool acceptable(const QByteArray &json);
+}
+
+namespace Webm
+{
+// Through GStreamer; null as well where its plugins (matroska, vpx, codecalpha, videoparsersbad) are missing.
+std::unique_ptr<StickerFile> open(const QString &path);
 }

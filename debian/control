@@ -63,6 +63,8 @@ Depends:
  ${shlibs:Depends},
 Recommends:
  ca-certificates,
+ gstreamer1.0-plugins-bad,
+ gstreamer1.0-plugins-good,
  kwallet6 (>= 6.18) | gnome-keyring,
  xdg-desktop-portal,
 Description: unofficial messenger for Linux phones, uses the Telegram API

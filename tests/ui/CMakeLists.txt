@@ -85,6 +85,7 @@ set_tests_properties(ui-send PROPERTIES ENVIRONMENT
 # Animated stickers: playing, limits, broken files.
 add_executable(tst_sticker tst_sticker.cpp)
 target_link_libraries(tst_sticker PRIVATE teleling_models Qt6::Quick Qt6::Test)
+target_compile_definitions(tst_sticker PRIVATE TELELING_WEBM="${CMAKE_SOURCE_DIR}/core/teleling-core/src/demo/media/sticker.webm")
 add_test(NAME ui-sticker COMMAND tst_sticker)
 set_tests_properties(ui-sticker PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
 

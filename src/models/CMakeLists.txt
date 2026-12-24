@@ -19,6 +19,7 @@ add_library(teleling_models STATIC
     PhoneBookImageProvider.cpp PhoneBookImageProvider.h
     TouchInput.cpp TouchInput.h
     VoiceRecorder.cpp VoiceRecorder.h
+    WebmFile.cpp
 )
 target_include_directories(teleling_models PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(teleling_models
