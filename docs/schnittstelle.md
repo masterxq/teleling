@@ -100,6 +100,9 @@ Antworten kommen im `result`, der Kern spiegelt diese Einstellungen nicht: beim 
 
 - `device_link` bekommt nur Links aus der Kamera in der App und nur nach Rückfrage: Wer einen Anmeldelink schickt, übernähme sonst das
   Konto. Ein `tg://login`-Link von außen (Klick, Link-Handler) geht nie an `device_link`; `link_resolve` meldet dafür `type:"login"`.
+- Neues Passwort mit `email`: Es gilt erst, wenn `password_email_code` die Adresse bestätigt hat; bis dahin bleibt `set` unverändert und
+  `email_pending` ist gesetzt.
+- `sessions_ttl_set` 1 bis 366 Tage, `account_ttl_set` 30 bis 730, sonst `invalid_command`. Wer `terms` ablehnt, muss das Konto löschen.
 - Passwörter, Codes und Anmeldelinks stehen nie im Log und nie in Fehlertexten.
 - `auth_resend` und `phone_change_resend` gehen erst nach `resend_in` Sekunden und nur mit `next_type`.
 
