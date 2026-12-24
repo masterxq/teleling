@@ -158,6 +158,13 @@ Item {
         }
     }
 
+    // In the visible part of a list at rest.
+    readonly property bool onScreen: {
+        const view = ListView.view;
+        return !!view && !view.moving && y + height > view.contentY && y < view.contentY + view.height;
+    }
+    readonly property bool stopsScrolling: tap.stopsScrolling
+
     // A part with an action of its own (picture, name) took the tap; the message itself does not react to it.
     property bool tapClaimed: false
     function claimTap() {
@@ -443,7 +450,8 @@ Item {
                                     Image {
                                         id: stickerImage
                                         anchors.fill: parent
-                                        // Animated stickers are shown as their still picture.
+                                        // Animated stickers: their still picture until (and unless) they move.
+                                        visible: !animation.item || !animation.item.drawn
                                         source: Teleling.fileUrl((stickerItem.modelData.mime || "").startsWith("image/") && stickerItem.modelData.state === "ready"
                                                                  ? stickerItem.modelData.file : stickerItem.modelData.thumb)
                                         fillMode: Image.PreserveAspectFit
@@ -451,10 +459,31 @@ Item {
                                         sourceSize.width: Math.round(stickerItem.size * 2)
                                         sourceSize.height: Math.round(stickerItem.size * 2)
                                     }
+                                    Loader {
+                                        id: animation
+                                        anchors.fill: parent
+                                        active: ["tgs", "webm"].includes(stickerItem.modelData.format) && stickerItem.modelData.state === "ready"
+                                        sourceComponent: StickerAnimation {
+                                            objectName: "stickerAnimation"
+                                            format: stickerItem.modelData.format
+                                            file: stickerItem.modelData.file
+                                            running: root.onScreen && root.visible && Teleling.windowActive
+                                        }
+                                    }
+                                    // Moved often enough: a tap starts it again instead of opening the menu.
+                                    TapHandler {
+                                        enabled: !root.selecting && !!animation.item && animation.item.finished
+                                        onTapped: {
+                                            if (root.stopsScrolling)
+                                                return;
+                                            root.claimTap();
+                                            animation.item.play();
+                                        }
+                                    }
                                     // Not downloaded (or not decodable): a placeholder that loads it on tap.
                                     Rectangle {
                                         anchors.fill: parent
-                                        visible: stickerImage.status !== Image.Ready
+                                        visible: stickerImage.status !== Image.Ready && stickerImage.visible
                                         radius: Style.bubbleRadius
                                         color: Style.incomingBubble(Kirigami.Theme)
                                         // Without a picture its emoji stands for it.

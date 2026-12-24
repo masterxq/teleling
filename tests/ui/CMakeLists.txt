@@ -82,6 +82,12 @@ add_test(NAME ui-send COMMAND tst_send)
 set_tests_properties(ui-send PROPERTIES ENVIRONMENT
     "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_MOBILE=1;PIPEWIRE_REMOTE=nonexistent" TIMEOUT 240)
 
+# Animated stickers: playing, limits, broken files.
+add_executable(tst_sticker tst_sticker.cpp)
+target_link_libraries(tst_sticker PRIVATE teleling_models Qt6::Quick Qt6::Test)
+add_test(NAME ui-sticker COMMAND tst_sticker)
+set_tests_properties(ui-sticker PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
+
 # The onboarding pages (welcome, login) without an account.
 add_test(NAME ui-smoke-onboarding COMMAND teleling-ui-preview --check --unregistered)
 set_tests_properties(ui-smoke-onboarding PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_MOBILE=1" TIMEOUT 120)

@@ -357,6 +357,47 @@ private Q_SLOTS:
         QCOMPARE(part(m_new.last()).value(u"kind"_s).toString(), u"animation"_s);
     }
 
+    // Moving stickers move in the chat only, a few times, and again after a tap.
+    void movingSticker_data()
+    {
+        QTest::addColumn<QString>("set");
+        QTest::newRow("tgs") << u"Bewegt"_s;
+    }
+    void movingSticker()
+    {
+        QFETCH(QString, set);
+        chat(u"Mia Sommer"_s);
+        click(item("stickerButton"));
+        QTRY_VERIFY(popup("stickerPicker"));
+        const auto tab = [&]() -> QQuickItem * {
+            const auto tabs = items("setTab");
+            const auto it = std::find_if(tabs.cbegin(), tabs.cend(), [&](QQuickItem *t) { return t->property("text").toString() == set; });
+            return it == tabs.cend() ? nullptr : *it;
+        };
+        QTRY_VERIFY(tab());
+        QTest::qWait(500);
+        click(tab());
+        QTRY_VERIFY(items("stickerTile").size() > 4);
+        QTest::qWait(500);
+        click(items("stickerTile").at(2));
+        QTRY_VERIFY(!popup("stickerPicker"));
+        QTRY_VERIFY_WITH_TIMEOUT(item("stickerAnimation"), 8000);
+        QQuickItem *moving = item("stickerAnimation");
+        QTRY_VERIFY(moving->property("pictures").toInt() > 5);
+        QTRY_VERIFY_WITH_TIMEOUT(moving->property("finished").toBool(), 15000);
+        QTest::qWait(300);
+        click(moving);
+        QTRY_VERIFY(!moving->property("finished").toBool());
+        QTest::qWait(600);
+        QVERIFY(!popup("messageMenu"));
+        // The page of another chat covers it, or the window is left: it rests.
+        window->hide();
+        QTRY_VERIFY(!moving->property("running").toBool());
+        window->show();
+        window->requestActivate();
+        QTRY_VERIFY(moving->property("running").toBool());
+    }
+
     void stickerSearchAndSet()
     {
         chat(u"Mia Sommer"_s);

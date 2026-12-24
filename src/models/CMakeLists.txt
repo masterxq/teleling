@@ -8,7 +8,10 @@ add_library(teleling_models STATIC
     MessageSearchModel.cpp MessageSearchModel.h
     CameraCapture.cpp CameraCapture.h
     CodeCamera.cpp CodeCamera.h
+    LottieFile.cpp
     OwnLocation.cpp OwnLocation.h
+    StickerAnimation.cpp StickerAnimation.h
+    StickerFile.cpp StickerFile.h
     NavigationTiming.cpp NavigationTiming.h
     PerfDiagnostics.cpp PerfDiagnostics.h
     ContactModel.cpp ContactModel.h
@@ -27,3 +30,8 @@ target_compile_definitions(teleling_models PRIVATE TRANSLATION_DOMAIN="teleling"
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(GSTREAMER_VIDEO REQUIRED IMPORTED_TARGET gstreamer-1.0 gstreamer-app-1.0 gstreamer-video-1.0)
 target_link_libraries(teleling_models PRIVATE PkgConfig::GSTREAMER_VIDEO Qt6::DBus)
+
+# Animated stickers: Lottie, gzipped (GIO unpacks it).
+pkg_check_modules(RLOTTIE REQUIRED IMPORTED_TARGET rlottie)
+pkg_check_modules(GIO REQUIRED IMPORTED_TARGET gio-2.0)
+target_link_libraries(teleling_models PRIVATE PkgConfig::RLOTTIE PkgConfig::GIO)
