@@ -111,6 +111,23 @@ sink)`, `CoreHandle::command(json) -> u64` (asynchronous, exactly one event `res
   ends.
 - `format`: `webp` (image), `tgs` (Lottie, gzip), `webm` (video). Previews are mostly still images, see `thumb_format`.
 
+### Sponsored messages
+Telegram requires them in channels, in chats with bots and in the search. Advertisements in videos are not supported yet.
+
+| cmd | Fields | Effect |
+|---|---|---|
+| `ads_load` | `thread` | channel or bot, when the chat opens; `data {ad}`, `null` = none. Answers only when everything the ad shows (`media`, `photo`) is on the device, whatever `network` says; if that fails there is no ad. Within 5 minutes the same answer without a request |
+| `ads_search` | `text` | together with `search` over all chats; `data {ads:[search_ad]}` |
+| `ad_viewed` | `id`, `thread` (not for a `search_ad`) | once the whole text (without the button) has been on screen, or the row in the search; the core reports each ad once per load |
+| `ad_clicked` | `id`, `thread` (not for a `search_ad`), `media` (bool) | before the link, the chat or the media opens; does not open anything itself |
+| `ad_report` | `id`, `thread` (not for a `search_ad`), `option` (missing at first) | `data {state, title, options:[{id, text}]}`; `state` `choose` (show `title` and `options`, then again with `option`), `reported`, `hidden` (no more ads in any chat), `premium_required`, `expired` |
+
+- An ad is not a message: never in `messages`, preview, unread, `notify` or search results, and it cannot be answered,
+  forwarded or saved.
+- In channels it is below the newest post, seen only by scrolling past that post; in chats with bots it is a bar above
+  the messages. It never moves what the user is reading.
+- `url` opens at once when `trusted` is set (`link_resolve` first), otherwise only after the user has agreed.
+
 ### Own account
 Answers come in the `result`, the core does not mirror these settings: load them again when the page opens. Without a
 connection: `offline`.
@@ -221,6 +238,10 @@ sticker = {"file_id":0,"thumb_id":0,"set":"","emoji":"","width":0,"height":0,"fo
 sticker_set = {"id":"","title":"","name":"","installed":false,"official":false,"count":0,"thumb_id":0,"thumb":"","thumb_format":"","covers":[sticker]}
 gif = {"file_id":0,"thumb_id":0,"width":0,"height":0,"duration_ms":0,"mime":"","file":"","thumb":"","thumb_format":"","preview":"data:…"}
 limits = {"message_length":4096,"caption_length":1024,"poll_question":255,"poll_option":100,"poll_options":12,"poll_explanation":200,"schedule_days":365}
+ad = {"id":"…","thread":"","recommended":false,"can_report":false,"title":"","body":"","styles":[],"button":"","url":"","trusted":false,
+  "photo":"","sponsor_info":"","additional_info":"","color":0,
+  "media":null}
+search_ad = {"id":"…","thread":thread,"sponsor_info":"","additional_info":""}
 session = {"id":"…","current":false,"unconfirmed":false,"password_pending":false,"app":"","app_version":"","official":false,"device":"",
   "platform":"","system":"","type":"phone|tablet|desktop|web|other","login_ts":0,"active_ts":0,"ip":"","location":""}
 password = {"set":false,"hint":"","has_email":false,"email_pending":"","code_length":0,"login_email":"","reset_at":0}
@@ -245,6 +266,8 @@ message.contact = {"name":"","number":"","user":""}
 - `poll` is `null` when the message is not a poll. `group` is `null` before `group_load`.
 - Mentions: the text is in `body`. `mentions` only with a user ID, `@name` as style `mention`.
 - `password.email_pending`: pattern of the address not confirmed yet. `code`: fields as in `auth` with `step:"code"`.
+- `ad.media`: an entry like in `message.attachments` (`image`, `animation` or `video`), always `ready`. `ad.color`: index of the
+  accent color of Telegram (0 to 6, others count as 0). `search_ad.thread` is a thread object.
 - `privacy`: `phone_lookup` only knows `all` and `contacts`. `custom`: rules that fit no scheme; they stay until `value`
   is set.
 - `thread.can`: what the user may send here; `can_send` means text. `poll.correct` is known only after the own vote.
