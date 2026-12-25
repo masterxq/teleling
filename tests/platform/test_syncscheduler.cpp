@@ -1112,6 +1112,52 @@ private Q_SLOTS:
         goToSleep();
     }
 
+    // The desktop needs a moment to show and sound a notification: the run and our inhibitor last that long.
+    void staysAwakeUntilANotificationIsShown()
+    {
+        settleManaged(15 * Minute);
+        sched->setPushCarries(true);
+        goToSleep();
+        clock->sleepFor(4 * Minute);
+        sched->pushReceived();
+        runs->fire(SyncRun::Reason::Push, 15'000);
+        core->connection(u"connecting"_s);
+        core->connection(u"online"_s);
+        core->emitEvent(u"notify"_s);
+        core->emitEvent(u"queue_empty"_s);
+        QCOMPARE(sched->state(), State::Connected);
+        clock->advance(900);
+        QVERIFY(log.filter(u"done"_s).isEmpty());
+        QCOMPARE(sleep->activeBlockers, 1);
+        clock->advance(200);
+        QCOMPARE(log.filter(u"done"_s), (QStringList{u"done:1"_s}));
+        QCOMPARE(sleep->activeBlockers, 0);
+
+        // Another run in the meantime is not answered before it is through.
+        goToSleep();
+        runs->fire(SyncRun::Reason::Window, 15'000);
+        core->connection(u"connecting"_s);
+        core->connection(u"online"_s);
+        core->emitEvent(u"notify"_s);
+        core->emitEvent(u"queue_empty"_s);
+        log.clear();
+        runs->fire(SyncRun::Reason::Data, 15'000);
+        QCOMPARE(log.filter(u"done"_s), (QStringList{u"done:2"_s}));
+        clock->advance(1100);
+        QCOMPARE(log.filter(u"done"_s), (QStringList{u"done:2"_s}));
+        core->result(true);
+        QCOMPARE(log.filter(u"done"_s), (QStringList{u"done:2"_s, u"done:3"_s}));
+
+        // Going to sleep all the same does not wait, and a run whose time is over neither.
+        core->emitEvent(u"notify"_s);
+        runs->fire(SyncRun::Reason::Data, 15'000);
+        core->result(true);
+        QVERIFY(!log.contains(u"done:4"_s));
+        sched->prepareForSleep();
+        QVERIFY(log.contains(u"done:4"_s));
+        QCOMPARE(sleep->activeBlockers, 0);
+    }
+
     // Any number of pushes during a fetch: one more round trip, and the run waits for it.
     void pushesDuringAFetchInARun()
     {

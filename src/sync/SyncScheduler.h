@@ -35,6 +35,7 @@ class SyncTimer;
 //                                      that does not answer is opened anew. Incoming data wakes the system and
 //                                      gives a run.
 //   runs further apart                 disconnect before sleep as above; every run fetches until queue_empty
+//   notification during a run          the run ends a second later, when the desktop has shown and sounded it
 //   run "network change"               a kept connection is opened anew over the network that is left
 //   scheduled wakeups, own timer       not used; the service runs us, also for a scheduled message
 //
@@ -82,6 +83,7 @@ public:
         qint64 keepLimitMs = 80'000; // granted intervals up to this keep it open
         qint64 runMarginMs = 300; // a run is answered this long before its time is over
         qint64 runExtendMs = 10'000; // more time asked for once when a run needs to connect anew
+        qint64 alertMs = 1'000; // awake after a notification, until it is shown and heard
         qint64 pushIntervalMs = 900'000; // interval asked of a run service while pushes carry
         qint64 pushRetryMs = 60'000; // until a push that could not be followed is caught up
         int pushRetries = 3; // fetches tried again in a row
@@ -201,6 +203,8 @@ private:
     void onRun(const SyncRun &run);
     void onRunTimeout();
     void finishRun();
+    qint64 alertLeftMs() const;
+    void onAlertDone();
     void checkLink();
     void sendKeepalive(bool ping);
     void catchUpLater();
@@ -221,11 +225,13 @@ private:
     SyncTimer *m_suspendTimer;
     SyncTimer *m_hideTimer;
     SyncTimer *m_runTimer;
+    SyncTimer *m_alertTimer;
 
     QPointer<RunControl> m_runs;
     // Run in progress (0 = none) and whether more time was asked for it already.
     quint64 m_run = 0;
     bool m_runExtended = false;
+    bool m_runOver = false; // out of time, nothing may hold it any longer
     // The persistent connection was left open for the sleep.
     bool m_kept = false;
     // Command id of the keepalive in flight, 0 = none.
@@ -239,6 +245,7 @@ private:
     bool m_fetchAgain = false;
     int m_pushTries = 0;
     qint64 m_lastPushMs = -1;
+    qint64 m_lastAlertMs = -1;
     QDateTime m_catchUpAt;
     // A wakeup of our own (scheduled wakeup, own timer) is planned.
     bool m_ownWakeup = false;

@@ -39,8 +39,10 @@ SyncScheduler::SyncScheduler(CoreBackend *core,
     , m_suspendTimer(m_clock->createTimer(this))
     , m_hideTimer(m_clock->createTimer(this))
     , m_runTimer(m_clock->createTimer(this))
+    , m_alertTimer(m_clock->createTimer(this))
 {
     connect(m_runTimer, &SyncTimer::timeout, this, &SyncScheduler::onRunTimeout);
+    connect(m_alertTimer, &SyncTimer::timeout, this, &SyncScheduler::onAlertDone);
     connect(m_fetchTimer, &SyncTimer::timeout, this, &SyncScheduler::onFetchTimeout);
     connect(m_retryTimer, &SyncTimer::timeout, this, [this] {
         qCDebug(lcSync) << "retrying connection";
@@ -356,9 +358,10 @@ void SyncScheduler::prepareForSleep()
         m_waitingForNetwork = false;
         m_fetchTimer->stop();
         m_fetchEndMs = 0;
-        m_blocker.reset();
         Q_EMIT fetchFinished(false);
     }
+    m_alertTimer->stop();
+    m_blocker.reset();
     m_retryTimer->stop();
     // A run that is still open ends with the sleep.
     finishRun();
@@ -450,6 +453,8 @@ void SyncScheduler::handleCoreEvent(const QString &type, const QJsonObject &payl
         if (m_keepaliveId && payload.value("id"_L1).toInteger() == m_keepaliveId) {
             onKeepaliveResult(payload.value("ok"_L1).toBool());
         }
+    } else if (type == "notify"_L1) {
+        m_lastAlertMs = m_clock->monotonicMs();
     } else if (type == "queue_empty"_L1) {
         qCDebug(lcSync) << "queue empty";
         setAwaitingQueue(false);
@@ -841,7 +846,11 @@ void SyncScheduler::endFetch(bool complete)
     }
     // Plan the next wakeup before the system may sleep again.
     planNext();
-    m_blocker.reset();
+    if (const qint64 left = alertLeftMs(); left > 0 && m_blocker) {
+        m_alertTimer->start(left);
+    } else {
+        m_blocker.reset();
+    }
     reconcile();
     qCInfo(lcSync) << "fetch finished, complete:" << complete;
     Q_EMIT fetchFinished(complete);
@@ -1010,6 +1019,7 @@ void SyncScheduler::onRun(const SyncRun &run)
         m_runs->done(m_run);
     }
     m_run = run.id;
+    m_runOver = false;
     m_runExtended = false;
     if (!m_started || !m_accountReady) {
         finishRun();
@@ -1067,6 +1077,7 @@ void SyncScheduler::onRunTimeout()
         }
     }
     qCInfo(lcSync) << "time of the run is over";
+    m_runOver = true;
     if (m_fetching) {
         endFetch(false);
     } else {
@@ -1079,10 +1090,32 @@ void SyncScheduler::finishRun()
     if (!m_run) {
         return;
     }
+    if (const qint64 left = alertLeftMs(); left > 0 && !m_suspending && !m_runOver) {
+        m_alertTimer->start(left);
+        return;
+    }
     m_runTimer->stop();
     const quint64 run = std::exchange(m_run, 0);
     if (m_runs) {
         m_runs->done(run);
+    }
+}
+
+// The desktop shows and sounds a notification a moment after it got it, and only then keeps the system awake itself.
+qint64 SyncScheduler::alertLeftMs() const
+{
+    return m_lastAlertMs < 0 ? 0 : m_lastAlertMs + m_timing.alertMs - m_clock->monotonicMs();
+}
+
+void SyncScheduler::onAlertDone()
+{
+    if (m_fetching) {
+        // Ends with the fetch.
+        return;
+    }
+    m_blocker.reset();
+    if (!m_keepaliveId && !m_fetchAgain && !m_awaitingQueue) {
+        finishRun();
     }
 }
 
