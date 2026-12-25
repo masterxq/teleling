@@ -427,6 +427,70 @@ private Q_SLOTS:
             QCOMPARE(c.value(u"thread"_s).toString(), hardware);
     }
 
+    // Something unread that nobody can count: a dot in both lists; opening the topic reads it, opening the list does not.
+    void unreadWithoutNumber()
+    {
+        open(forum);
+        QTRY_VERIFY(!topic(u"Off-topic"_s).isEmpty());
+        const QString fun = topic(u"Off-topic"_s);
+        core->overrides.insert(fun, {{u"marked_unread"_s, true}, {u"unread"_s, 0}});
+        core->updated(fun);
+        QTRY_VERIFY(core->thread(fun).value(u"marked_unread"_s).toBool());
+        QCOMPARE(unread(fun), 0);
+        const auto dot = [this](QQuickItem *of) {
+            const auto all = of ? items(of, "unreadBadge") : QList<QQuickItem *>();
+            return std::any_of(all.cbegin(), all.cend(), [](QQuickItem *b) { return b->property("dot").toBool() && b->property("count").toInt() == 0; });
+        };
+        QVERIFY(dot(row(u"Off-topic"_s)));
+        QVERIFY(!dot(row(u"Hardware"_s)));
+        QCOMPARE(menu(topics()->indexOf(fun)).filter(u"Mark as read"_s).size(), 1);
+        rest();
+        QTest::qWait(1000);
+        QVERIFY(core->thread(fun).value(u"marked_unread"_s).toBool());
+        QVERIFY(core->all(u"mark_read"_s).isEmpty() && core->all(u"thread_mark_unread"_s).isEmpty());
+
+        // The group with a mark but no number, as before its topics are loaded; its menu reads the group.
+        core->overrides.insert(forum, {{u"marked_unread"_s, true}, {u"unread"_s, 0}});
+        core->updated(forum);
+        QMetaObject::invokeMethod(window, "closeForum");
+        const auto rowOfForum = [this]() -> QQuickItem * {
+            for (QQuickItem *i : items(window->contentItem(), "threadRow")) {
+                if (i->property("threadId").toString() == forum)
+                    return i;
+            }
+            return nullptr;
+        };
+        QQuickItem *view = item("threadList");
+        QVERIFY(view);
+        for (int i = 0; i < 60 && !rowOfForum(); ++i) {
+            view->setProperty("contentY", view->property("contentY").toReal() + 400);
+            QTest::qWait(60);
+        }
+        QVERIFY(dot(rowOfForum()));
+        QVERIFY(QMetaObject::invokeMethod(rowOfForum(), "longPressed"));
+        for (QObject *o : window->findChildren<QObject *>(u"threadSheet"_s)) {
+            QQmlListReference actions(o, "actions");
+            QVERIFY(actions.at(0)->property("visible").toBool());
+            core->errors.insert(u"mark_read"_s, u"offline"_s);
+            QMetaObject::invokeMethod(actions.at(0), "trigger");
+            QMetaObject::invokeMethod(o, "close");
+        }
+        QCOMPARE(core->all(u"mark_read"_s).size(), 1);
+        QCOMPARE(core->all(u"mark_read"_s).first().value(u"thread"_s).toString(), forum);
+        QVERIFY(core->all(u"thread_mark_unread"_s).isEmpty());
+        rest();
+        core->errors.clear();
+        core->overrides.remove(forum);
+        core->updated(forum);
+
+        open(fun);
+        QTRY_VERIFY(!core->all(u"thread_mark_unread"_s).isEmpty());
+        QCOMPARE(core->all(u"thread_mark_unread"_s).first().value(u"thread"_s).toString(), fun);
+        QCOMPARE(core->all(u"thread_mark_unread"_s).first().value(u"marked"_s).toBool(true), false);
+        core->overrides.clear();
+        core->updated(fun);
+    }
+
     // A topic is a chat with the group in its header; back leads to the topics, then to the chats.
     void topicAndBack()
     {

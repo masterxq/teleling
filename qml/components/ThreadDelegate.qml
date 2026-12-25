@@ -183,6 +183,7 @@ QQC2.ItemDelegate {
                     Accessible.name: i18np("%1 unread mention", "%1 unread mentions", root.unreadMentions)
                 }
                 UnreadBadge {
+                    objectName: "unreadBadge"
                     count: root.unread
                     dot: root.markedUnread
                     muted: root.muted

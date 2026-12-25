@@ -128,8 +128,14 @@ ColumnLayout {
             Kirigami.Action {
                 icon.name: "mail-mark-read"
                 text: i18nc("@action", "Mark as read")
-                visible: (topicSheet.thread.unread || 0) > 0
-                onTriggered: Teleling.markRead(topicSheet.thread.id, topicSheet.thread.last_id)
+                // marked_unread: something unread that nobody can count.
+                visible: (topicSheet.thread.unread || 0) > 0 || !!topicSheet.thread.marked_unread
+                onTriggered: {
+                    if (topicSheet.thread.unread > 0)
+                        Teleling.markRead(topicSheet.thread.id, topicSheet.thread.last_id);
+                    else
+                        Teleling.markThreadUnread(topicSheet.thread.id, false);
+                }
             },
             Kirigami.Action {
                 icon.name: topicSheet.thread.pinned ? "window-unpin" : "window-pin"

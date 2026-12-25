@@ -311,6 +311,11 @@ Kirigami.Page {
                 text: i18nc("@action", "Mark as read")
                 visible: (threadSheet.thread.unread || 0) > 0 || !!threadSheet.thread.marked_unread
                 onTriggered: {
+                    // The mark of a forum may stand for its topics, which are read with the group.
+                    if (threadSheet.thread.forum) {
+                        Teleling.markRead(threadSheet.thread.id, threadSheet.thread.last_id);
+                        return;
+                    }
                     if (threadSheet.thread.marked_unread)
                         Teleling.markThreadUnread(threadSheet.thread.id, false);
                     if (threadSheet.thread.unread > 0)
@@ -474,6 +479,7 @@ Kirigami.Page {
                     }
                 }
                 delegate: ThreadDelegate {
+                    objectName: "threadRow"
                     current: win.twoColumns && (Teleling.activeThread === threadId || win.openTopicOf === threadId)
                     onClicked: applicationWindow().openThread(threadId)
                     onLongPressed: page.threadMenu(index)
