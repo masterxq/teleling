@@ -37,6 +37,9 @@ pub struct Topic {
     pub fresh: bool,
     /// Something about the numbers is uncertain.
     pub stale: bool,
+    /// How many are unread is not known, only that some are: for a topic that was never read the server says 0. New
+    /// are messages after this one, up to which the group was read.
+    uncounted: Option<i64>,
     /// Own mute time as in `Chat::mute`; `None` = that of the group.
     pub(super) mute: Option<i64>,
     pub view: View,
@@ -53,6 +56,7 @@ impl Default for Topic {
             known: false,
             fresh: false,
             stale: false,
+            uncounted: None,
             mute: None,
             view: View::default(),
             asked: None,
@@ -77,6 +81,12 @@ impl Topic {
         }
     }
 
+    /// How many messages are unread; `None`: some.
+    pub fn unread(&self) -> Option<i64> {
+        let Some(floor) = self.uncounted else { return Some(int(&self.raw["unread_count"])) };
+        self.view.window.as_ref().filter(|w| w.complete).map(|w| new_after(w, floor))
+    }
+
     /// Counts the unread messages again after the read state has changed.
     fn count_unread(&mut self) {
         let read = int(&self.raw["last_read_inbox_message_id"]);
@@ -84,13 +94,23 @@ impl Topic {
         let unread = if int(&self.raw["last_message"]["id"]) <= read {
             0
         } else if let Some(w) = self.view.window.as_ref().filter(covers) {
-            w.messages.range((Bound::Excluded(read), Bound::Unbounded)).filter(|(_, m)| !flag(&m["is_outgoing"])).count()
+            new_after(w, read)
         } else {
             self.stale = true;
             return;
         };
+        self.uncounted = None;
         set(&mut self.raw, "unread_count", json!(unread));
     }
+}
+
+/// Whether somebody else has written something, not only changed the topic.
+fn is_news(m: &Value) -> bool {
+    m.is_object() && !flag(&m["is_outgoing"]) && translate::content_kind(&m["content"]) != "system"
+}
+
+fn new_after(w: &Window, id: i64) -> i64 {
+    w.messages.range((Bound::Excluded(id), Bound::Unbounded)).filter(|(_, m)| is_news(m)).count() as i64
 }
 
 /// Topics are loaded page by page.
@@ -102,6 +122,9 @@ pub struct Paging {
     pub seen: HashSet<i64>,
     /// Loaded in another way meanwhile.
     pub others: HashSet<i64>,
+    /// When the latest topics were loaded last, whatever for, and how many there are in all.
+    pub latest: Option<Instant>,
+    total: usize,
 }
 
 impl Chat {
@@ -317,6 +340,73 @@ impl Mirror {
 
     // -------------------------------------------------------------------------------------------------- reading
 
+    /// What is unread in a forum: the number of its topics with something new, and whether there is something although
+    /// the number is 0. Muted topics only count when there are no others. Telegram's own number for the group
+    /// counts all messages and does not fall when topics are read.
+    pub fn forum_unread(&self, chat: i64) -> (usize, bool) {
+        let Some(c) = self.chat(chat) else { return (0, false) };
+        let new = c.topics.iter().filter(|(_, t)| t.unread() != Some(0)).map(|(id, _)| Thread { chat, topic: *id });
+        let (muted, loud): (Vec<Thread>, Vec<Thread>) = new.partition(|t| self.muted(*t));
+        let count = if loud.is_empty() { muted.len() } else { loud.len() };
+        (count, count == 0 && c.paging.latest.is_none() && int(&c.raw["unread_count"]) > 0)
+    }
+
+    /// The unread messages of all topics that are not muted. What cannot be counted counts as one.
+    fn forum_messages(&self, chat: i64, c: &Chat) -> i64 {
+        let loud = c.topics.iter().filter(|(id, _)| !self.muted(Thread { chat, topic: **id }));
+        let count: i64 = loud.map(|(_, t)| t.unread().unwrap_or(1)).sum();
+        let unknown = c.paging.latest.is_none() && int(&c.raw["unread_count"]) > 0 && self.muted_until(c) == 0;
+        count.max(unknown.into())
+    }
+
+    /// Unread messages without muted ones: the number of TDLib, with the topics of forums instead of the groups.
+    pub fn unread_total(&self) -> i64 {
+        let mut total = self.unread;
+        for (id, c) in self.chats.iter().filter(|(_, c)| self.is_forum(c)) {
+            let (archived, order, _) = c.position();
+            if archived || order == 0 {
+                continue;
+            }
+            if self.muted_until(c) == 0 {
+                total -= int(&c.raw["unread_count"]);
+            }
+            total += self.forum_messages(*id, c);
+        }
+        total.max(0)
+    }
+
+    /// Forums in the lists with something unread whose topics were not loaded for `pause`, best first.
+    pub fn outdated_forums(&self, pause: Duration) -> Vec<i64> {
+        let ids = [false, true].into_iter().flat_map(|archived| self.listed(archived));
+        let outdated = |c: &Chat| {
+            self.is_forum(c)
+                && c.paging.latest.is_none_or(|at| at.elapsed() > pause)
+                && (int(&c.raw["unread_count"]) > 0 || c.topics.values().any(|t| t.unread() != Some(0)))
+        };
+        ids.filter(|id| self.chat(*id).is_some_and(outdated)).collect()
+    }
+
+    /// The newest message of a forum when the group can be read up to it: every topic is known and read, only
+    /// Telegram still counts messages for the group. After a restart that number is all there is at first.
+    pub fn read_but_counted(&self, chat: i64) -> Option<i64> {
+        let c = self.chat(chat).filter(|c| self.is_forum(c) && int(&c.raw["unread_count"]) > 0)?;
+        let known = c.topics.values().filter(|t| t.known).count();
+        let read = c.paging.latest.is_some() && known >= c.paging.total && c.topics.values().all(|t| t.unread() == Some(0));
+        let last = &c.raw["last_message"];
+        (read && last.is_object() && last["sending_state"].is_null()).then(|| int(&last["id"]))
+    }
+
+    /// Takes over an answer to `getForumTopics` for the latest topics that is not part of the list of `topics_load`.
+    pub fn latest_topics(&mut self, chat: i64, answer: &Value) -> Vec<Effect> {
+        let mut effects: Vec<Effect> = list(&answer["topics"]).iter().flat_map(|raw| self.set_topic(chat, raw)).collect();
+        if let Some(c) = self.chat_mut(chat) {
+            c.paging.latest = Some(Instant::now());
+            c.paging.total = int(&answer["total_count"]).max(0) as usize;
+            effects.push(Effect::Thread(chat.into()));
+        }
+        effects
+    }
+
     /// Asks for the uncertain topics of a forum that is shown.
     pub fn refresh(&self, chat: i64) -> Option<Effect> {
         (!self.stale_topics(chat).is_empty()).then_some(Effect::RefreshTopics(chat))
@@ -342,9 +432,21 @@ impl Mirror {
         }
         let Some(c) = self.chat_mut(chat) else { return Vec::new() };
         let shown = c.shown();
+        let read_in_group = int(&c.raw["last_read_inbox_message_id"]);
         c.paging.others.insert(t.topic);
         let topic = c.topics.entry(t.topic).or_default();
+        let counted = if topic.uncounted.is_none() { int(&topic.raw["unread_count"]) } else { 0 };
         topic.raw = raw.clone();
+        topic.uncounted = None;
+        let never_read = int(&raw["last_read_inbox_message_id"]) == 0 && int(&raw["unread_count"]) == 0;
+        if never_read && int(&raw["last_message"]["id"]) > read_in_group {
+            if counted > 0 {
+                // By the messages as they came.
+                set(&mut topic.raw, "unread_count", json!(counted));
+            } else if is_news(&raw["last_message"]) {
+                topic.uncounted = Some(read_in_group);
+            }
+        }
         topic.asked = Some(Instant::now());
         (topic.known, topic.fresh, topic.stale) = (true, shown, false);
         topic.mute = own_mute(&raw["notification_settings"]);
@@ -443,8 +545,10 @@ impl Mirror {
             let one_more = int(&raw[field]).saturating_add(1);
             set(raw, field, json!(one_more));
         };
-        if new && !flag(&m["is_outgoing"]) && id > int(&topic.raw["last_read_inbox_message_id"]) {
-            count(&mut topic.raw, "unread_count");
+        if new && is_news(m) && id > int(&topic.raw["last_read_inbox_message_id"]) {
+            if topic.uncounted.is_none() {
+                count(&mut topic.raw, "unread_count");
+            }
             if flag(&m["contains_unread_mention"]) {
                 count(&mut topic.raw, "unread_mention_count");
             }
@@ -482,7 +586,7 @@ impl Mirror {
         let last = int(&topic.raw["last_message"]["id"]);
         let mut unread = 0;
         if let Some(w) = &mut topic.view.window {
-            unread = ids.iter().filter(|id| **id > read && w.messages.get(id).is_some_and(|m| !flag(&m["is_outgoing"]))).count();
+            unread = ids.iter().filter(|id| **id > read && w.messages.get(id).is_some_and(is_news)).count();
             ids.iter().for_each(|id| {
                 w.messages.remove(id);
             });
@@ -532,8 +636,9 @@ impl Mirror {
         let topics = list(&answer["topics"]);
         let Some(c) = self.chat_mut(chat) else { return (0, true, Vec::new()) };
         if start {
-            c.paging = Paging::default();
+            c.paging = Paging { latest: Some(Instant::now()), ..Paging::default() };
         }
+        c.paging.total = int(&answer["total_count"]).max(0) as usize;
         let new = topics.iter().filter(|raw| c.paging.seen.insert(int(&raw["info"]["forum_topic_id"]))).count();
         c.paging.next = json!({"offset_date": answer["next_offset_date"], "offset_message_id": answer["next_offset_message_id"],
             "offset_forum_topic_id": answer["next_offset_forum_topic_id"]});

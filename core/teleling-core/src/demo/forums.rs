@@ -55,9 +55,10 @@ impl Chat {
         self.messages.values().rev().find(|m| topic_of(m) == topic)
     }
 
-    /// Counts what is unread by topic; the group has the sum.
+    /// Counts what is unread by topic. Like at Telegram the group has a number of its own, of everything since it was
+    /// read as a whole; reading topics does not change it.
     pub fn count_topics(&mut self) {
-        let (mut unread, mut mentions) = (0, 0);
+        let mut mentions = 0;
         for (id, t) in &mut self.topics {
             let read = int(&t.raw["last_read_inbox_message_id"]);
             let new: Vec<&Value> = self.messages.range(read + 1..).map(|(_, m)| m).filter(|m| topic_of(m) == *id).collect();
@@ -65,9 +66,10 @@ impl Chat {
             let mentioned = self.messages.values().filter(|m| topic_of(m) == *id && flag(&m["contains_unread_mention"])).count();
             t.raw["unread_count"] = json!(count);
             t.raw["unread_mention_count"] = json!(mentioned);
-            unread += count;
             mentions += mentioned;
         }
+        let read = int(&self.raw["last_read_inbox_message_id"]);
+        let unread = self.messages.range(read + 1..).filter(|(_, m)| !flag(&m["is_outgoing"])).count();
         self.raw["unread_count"] = json!(unread);
         self.raw["unread_mention_count"] = json!(mentions);
     }
@@ -142,6 +144,11 @@ pub fn fill(w: &mut World) {
         t.raw["notification_settings"]["use_default_mute_for"] = json!(false);
         t.raw["notification_settings"]["mute_for"] = json!(i32::MAX);
     }
+    c.raw["last_read_inbox_message_id"] = json!(question - 1);
+    if let Some(t) = c.topics.get_mut(&fun) {
+        // Never opened.
+        t.raw["last_read_inbox_message_id"] = json!(0);
+    }
     c.count_topics();
 }
 
@@ -170,6 +177,10 @@ impl Server {
         let t = c.topics.get_mut(&id)?;
         let new = !std::mem::replace(&mut t.loaded, true);
         let mut v = t.raw.clone();
+        if int(&v["last_read_inbox_message_id"]) == 0 {
+            // Telegram does not count what was never read.
+            v["unread_count"] = json!(0);
+        }
         if let Some(m) = last.and_then(|last| self.w.message_value(chat, last)) {
             v["order"] = json!(((int(&m["date"]) << 32) + (int(&m["id"]) >> 20)).to_string());
             v["last_message"] = m;

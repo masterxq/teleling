@@ -137,6 +137,8 @@ async fn with_account(core: &Rc<Core>, name: &str, cmd: &Value) -> Result<Value>
         "react" => send::react(core, cmd).await,
         "mark_read" if core.mirror().holds_topics(chat) && t.topic == 0 => topics::mark_all_read(core, chat).await,
         "mark_read" => mark_read(core, t, int(&cmd["up_to_id"])).await,
+        // Of a topic only the mark for something unread that cannot be counted.
+        "thread_mark_unread" if t.topic != 0 => mark_read(core, t, 0).await,
         "thread_mark_unread" => mark_unread(core, chat, flag(&cmd["marked"])).await,
         "typing" => {
             let action = if flag(&cmd["started"]) { "chatActionTyping" } else { "chatActionCancel" };
@@ -297,7 +299,8 @@ async fn mark_read(core: &Rc<Core>, t: Thread, up_to: i64) -> Result<Value> {
     }
     let source = if t.topic == 0 { "messageSourceChatHistory" } else { "messageSourceForumTopicHistory" };
     simple(core, json!({"@type": "viewMessages", "chat_id": t.chat, "message_ids": ids, "source": {"@type": source},
-        "force_read": true})).await
+        "force_read": true})).await?;
+    topics::read_group(core, t.chat).await
 }
 
 pub async fn mark_unread(core: &Rc<Core>, chat: i64, marked: bool) -> Result<Value> {

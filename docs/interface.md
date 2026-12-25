@@ -155,11 +155,17 @@ Telegram requires them in channels, in chats with bots and in the search. Advert
   Its own `can_send` is false; `send`, `forward` to it, `history_load`, `set_draft` and `typing` give `not_supported`.
 - A topic is a `thread` object with `parent` (ID of the group), `topic` and `listed:false`; `kind` stays `group`.
   Messages always carry the ID of the topic, never that of the group.
-- Not for topics (`not_supported`): `thread_archive`, `thread_delete`, `thread_mark_unread`, `thread_join`. `group_load`,
+- Not for topics (`not_supported`): `thread_archive`, `thread_delete`, `thread_mark_unread` with `marked:true`, `thread_join`. `group_load`,
   `block` and the ads take the ID of the group. `thread_pin` needs `can_manage_topics`, otherwise `forbidden`.
 - `mark_read` with the group reads its unread topics (100 at most per call, needs a network; `up_to_id` is ignored).
+  Reading the last unread topic also reads the group, otherwise Telegram's own number for it would stay.
+- `unread` of the group is the number of topics with something unread, not of messages; muted topics only count when there
+  are no others. Until the topics are loaded it is 0 and `marked_unread` true when there is something. While the application
+  is visible the core loads them by itself, at most once a minute.
+- A topic with `unread` 0 and `marked_unread` true has unread messages, but nobody knows how many: Telegram does not count
+  in a topic that was never read. `thread_mark_unread` with `marked:false` reads it, like `mark_read`.
 - `search` with the group searches all topics; the hits carry the ID of their topic.
-- `unread_total` already contains the topics: never add them up. The numbers of a topic may be corrected shortly after a
+- `unread_total` already contains the messages of the topics (an unknown number as 1): never add them up. The numbers of a topic may be corrected shortly after a
   message.
 - `topic.closed`: `can_send` is false unless the user may still write. `topic.hidden`: leave it out of the list.
 - The history of a topic comes from the server: offline only what is in the mirror.

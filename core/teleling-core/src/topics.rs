@@ -25,6 +25,9 @@ const REST: usize = 10;
 /// Changes are collected this long, and a forum is not asked for again before `PAUSE`.
 const SOON: Duration = Duration::from_millis(300);
 const PAUSE: Duration = Duration::from_secs(5);
+/// The topics of a forum are not loaded again before this for its number in the list of chats, and of this many at once.
+const LIST_PAUSE: Duration = Duration::from_secs(60);
+const LISTED: usize = 5;
 /// How long notifications and search results wait for the topics they belong to.
 const PATIENCE: Duration = Duration::from_secs(5);
 /// Most topics loaded for the results of a search.
@@ -39,6 +42,8 @@ const NOT_FOR_FORUMS: &[&str] = &["send", "history_load", "set_draft", "typing",
 pub struct Topics {
     /// The application is visible.
     active: Cell<bool>,
+    /// The application has said so. Until then nothing is loaded that is only for its list.
+    visible: Cell<bool>,
     /// `topics_load` goes page by page, also when it is called twice.
     turn: tokio::sync::Mutex<()>,
     /// Forums being brought up to date, and when that was done last.
@@ -54,6 +59,7 @@ impl Default for Topics {
     fn default() -> Self {
         Self {
             active: Cell::new(true),
+            visible: Cell::new(false),
             turn: tokio::sync::Mutex::new(()),
             refreshing: RefCell::default(),
             refreshed: RefCell::default(),
@@ -79,6 +85,7 @@ pub async fn admit(core: &Rc<Core>, name: &str, cmd: &Value) -> Result<()> {
         }
         let refused = match t.topic {
             0 => forum && (field == "to" || NOT_FOR_FORUMS.contains(&name)),
+            _ if name == "thread_mark_unread" => flag(&cmd["marked"]),
             _ => NOT_FOR_TOPICS.contains(&name) || ads::COMMANDS.contains(&name),
         };
         if refused {
@@ -142,9 +149,8 @@ async fn load_one(core: &Rc<Core>, t: Thread, timeout: Duration) -> Result<()> {
     answer.map(|_| ())
 }
 
-/// Takes over an answer to `getForumTopics` that is not part of the list of `topics_load`.
 fn take_over(chat: i64) -> Hook {
-    Box::new(move |m, answer| list(&answer["topics"]).iter().flat_map(|raw| m.set_topic(chat, raw)).collect())
+    Box::new(move |m, answer| m.latest_topics(chat, answer))
 }
 
 /// Loads some topics of a forum as far as possible.
@@ -218,7 +224,12 @@ pub async fn mark_all_read(core: &Rc<Core>, chat: i64) -> Result<Value> {
         bail!("offline");
     }
     let answer = core.request_with(page(chat, &Value::Null, PAGE), take_over(chat)).await?;
-    for topic in list(&answer["topics"]).iter().filter(|topic| int(&topic["unread_count"]) > 0) {
+    let new = |topic: &&Value| {
+        let t = Thread { chat, topic: int(&topic["info"]["forum_topic_id"]) };
+        core.mirror().topic(t).is_some_and(|topic| topic.unread() != Some(0))
+    };
+    let new: Vec<&Value> = list(&answer["topics"]).iter().filter(new).collect();
+    for topic in new {
         let last = int(&topic["last_message"]["id"]);
         if last != 0 {
             // Never of several topics at once: TDLib takes them all for the same one.
@@ -229,6 +240,16 @@ pub async fn mark_all_read(core: &Rc<Core>, chat: i64) -> Result<Value> {
     let marked = core.mirror().chat(chat).is_some_and(|c| flag(&c.raw["is_marked_as_unread"]));
     if marked {
         mark_unread(core, chat, false).await?;
+    }
+    read_group(core, chat).await
+}
+
+/// Reads the group itself once all of its topics are read, so that Telegram's number for it falls as well.
+pub async fn read_group(core: &Rc<Core>, chat: i64) -> Result<Value> {
+    let last = core.mirror().read_but_counted(chat);
+    if let Some(last) = last {
+        simple(core, json!({"@type": "viewMessages", "chat_id": chat, "message_ids": [last],
+            "source": {"@type": "messageSourceChatHistory"}, "force_read": true})).await?;
     }
     Ok(json!({}))
 }
@@ -330,10 +351,23 @@ pub fn refresh_shown(core: &Rc<Core>) {
     for chat in core.mirror().shown_forums() {
         refresh(core, chat);
     }
+    if !core.topics.visible.get() || !core.connection.ready() {
+        return;
+    }
+    // Only the topics tell how much is unread in a forum, also what was read on another device.
+    for chat in core.mirror().outdated_forums(LIST_PAUSE).into_iter().take(LISTED) {
+        let core = core.clone();
+        tokio::task::spawn_local(async move {
+            if core.request_with(page(chat, &Value::Null, PAGE), take_over(chat)).await.is_ok() {
+                let _ = read_group(&core, chat).await;
+            }
+        });
+    }
 }
 
 pub fn set_active(core: &Rc<Core>, active: bool) {
     core.topics.active.set(active);
+    core.topics.visible.set(active);
     if active {
         refresh_shown(core);
     }

@@ -841,6 +841,17 @@ pub fn thread(m: &Mirror, t: Thread, c: &Chat) -> Value {
         SENDABLE.iter().map(|(what, permission)| ((*what).to_owned(), json!(may_send(permission)))).collect();
     can.insert("when_online".into(), json!(m.when_online(c)));
     let mut v = state(m, m.state(t));
+    // Whether something is unread without a number for it.
+    let mut uncounted = false;
+    if let Some(topic) = topic {
+        let unread = topic.unread();
+        v["unread"] = json!(unread.unwrap_or(0));
+        uncounted = unread.is_none();
+    } else if m.is_forum(c) {
+        let (unread, more) = m.forum_unread(t.chat);
+        v["unread"] = json!(unread);
+        uncounted = more;
+    }
     let about = json!({
         "id": t.to_string(),
         "kind": m.chat_kind(c),
@@ -853,7 +864,7 @@ pub fn thread(m: &Mirror, t: Thread, c: &Chat) -> Value {
         "listed": listed,
         "pinned": pinned,
         "archived": archived,
-        "marked_unread": topic.is_none() && flag(&raw["is_marked_as_unread"]),
+        "marked_unread": uncounted || (topic.is_none() && flag(&raw["is_marked_as_unread"])),
         "muted_until": m.thread_muted_until(t, c),
         "typing": typing,
         "blocked": kind(&raw["block_list"]) == "blockListMain",

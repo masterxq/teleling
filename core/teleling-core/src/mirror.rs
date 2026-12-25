@@ -498,10 +498,6 @@ impl Mirror {
             .or_else(|| self.replies.get(&(chat, id)).filter(|m| m.is_object()))
     }
 
-    pub fn unread_total(&self) -> i64 {
-        self.unread
-    }
-
     pub fn sending(&self) -> bool {
         !self.sending.is_empty()
     }
@@ -540,7 +536,7 @@ impl Mirror {
             "topics" => self.topics_json(chat),
             "messages" => self.messages_json(thread, int(&q["before_id"]), int(&q["limit"])),
             "message" => self.message(thread.chat, int(&q["id"])).map_or(Value::Null, |m| translate::message(self, m)),
-            "unread_total" => json!(self.unread),
+            "unread_total" => json!(self.unread_total()),
             "limits" => json!({
                 "message_length": self.limit("message_text_length_max", 4096),
                 "caption_length": self.limit("message_caption_length_max", 1024),

@@ -393,6 +393,9 @@ pub struct Core {
     next_request: Cell<u64>,
     /// Events that are sent once per batch.
     changed: RefCell<Changed>,
+    /// Numbers of the forums, and of all chats, as they were reported last.
+    forums: RefCell<HashMap<i64, (usize, bool)>>,
+    unread: Cell<i64>,
     /// They are sent a little later.
     flushing: Cell<bool>,
     contacts_due: Cell<bool>,
@@ -432,6 +435,8 @@ impl Core {
             pending: RefCell::default(),
             next_request: Cell::new(1),
             changed: RefCell::default(),
+            forums: RefCell::default(),
+            unread: Cell::new(0),
             flushing: Cell::new(false),
             contacts_due: Cell::new(false),
             collecting: RefCell::default(),
@@ -573,13 +578,22 @@ impl Core {
     }
 
     fn send_changes(self: &Rc<Self>) {
-        let changed = std::mem::take(&mut *self.changed.borrow_mut());
+        let mut changed = std::mem::take(&mut *self.changed.borrow_mut());
         if changed.contacts {
             self.contacts_changed();
         }
         let mirror = self.mirror();
         if changed.profile && mirror.me() != 0 {
             self.emit("profile_updated", json!({"profile": translate::profile(&mirror)}));
+        }
+        // Topics change the numbers of their group.
+        let forums: BTreeSet<i64> = changed.threads.iter().map(|t| t.chat).filter(|chat| mirror.holds_topics(*chat)).collect();
+        for chat in forums {
+            let unread = mirror.forum_unread(chat);
+            changed.unread = true;
+            if self.forums.borrow_mut().insert(chat, unread) != Some(unread) {
+                changed.threads.insert(chat.into());
+            }
         }
         for id in changed.threads {
             let thread = mirror.chat(id.chat).map_or(Value::Null, |c| translate::thread(&mirror, id, c));
@@ -597,7 +611,10 @@ impl Core {
             self.emit("scheduled_changed", json!({"thread": id.to_string()}));
         }
         if changed.unread {
-            self.emit("unread_total", json!({"count": mirror.unread_total()}));
+            let unread = mirror.unread_total();
+            if self.unread.replace(unread) != unread {
+                self.emit("unread_total", json!({"count": unread}));
+            }
         }
     }
 
@@ -739,6 +756,8 @@ impl Core {
         self.mirror_mut().reset();
         self.ads.clear();
         *self.changed.borrow_mut() = Changed::default();
+        self.forums.borrow_mut().clear();
+        self.unread.set(0);
         self.emit("unread_total", json!({"count": 0}));
     }
 }

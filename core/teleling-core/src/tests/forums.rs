@@ -79,7 +79,7 @@ fn who_takes_what() {
     }
     let to_group = json!({"cmd": "forward", "thread": MIA, "ids": [1 << 20], "to": FORUM});
     assert_eq!(rig.error(to_group), "not_supported");
-    for cmd in ["thread_archive", "thread_delete", "thread_mark_unread", "thread_join", "group_load", "block", "topics_load", "bot_load",
+    for cmd in ["thread_archive", "thread_delete", "thread_join", "group_load", "block", "topics_load", "bot_load",
         "ads_load"]
     {
         assert_eq!(rig.error(json!({"cmd": cmd, "thread": hardware})), "not_supported", "{cmd}");
@@ -152,7 +152,7 @@ fn reading_topics() {
     let (help, general) = (id_of(&rig, "Help"), id_of(&rig, "General"));
     write(&mut rig, &general, "Good morning");
     assert_eq!((&rig.thread(&help)["unread"], &rig.thread(&general)["unread"], &rig.thread(FORUM)["unread"]),
-        (&json!(2), &json!(1), &json!(3)));
+        (&json!(2), &json!(1), &json!(2)));
     rig.ok(json!({"cmd": "mark_read", "thread": help}));
     assert_eq!((&rig.thread(&help)["unread"], &rig.thread(&general)["unread"], &rig.thread(FORUM)["unread"]),
         (&json!(0), &json!(1), &json!(1)));
@@ -162,9 +162,11 @@ fn reading_topics() {
     for thread in [help.as_str(), &general, FORUM] {
         assert_eq!(rig.thread(thread)["unread"], 0, "{thread}");
     }
-    // One topic each, and only those with something new
+    // One topic each, and only those with something new; at last the group.
     let read = asked(&rig, "viewMessages").split_off(before);
-    assert!(read.len() == 2 && read.iter().all(|r| list(&r["message_ids"]).len() == 1), "{read:?}");
+    let sources: Vec<&str> = read.iter().map(|r| kind(&r["source"])).collect();
+    assert_eq!(sources, ["messageSourceForumTopicHistory", "messageSourceForumTopicHistory", "messageSourceChatHistory"]);
+    assert!( read.iter().all(|r| list(&r["message_ids"]).len() == 1), "{read:?}");
     rig.ok(json!({"cmd": "disconnect"}));
     assert_eq!(rig.error(json!({"cmd": "mark_read", "thread": FORUM})), "offline");
 }
@@ -294,7 +296,7 @@ fn list_of_topics() {
     rig.ok(json!({"cmd": "threads_load", "archived": false, "limit": 50}));
     let group = rig.thread(FORUM);
     assert_eq!((&group["forum"], &group["can_send"], &group["can"]["image"]), (&json!(true), &json!(false), &json!(false)));
-    assert_eq!((&group["parent"], &group["topic"], &group["unread"]), (&json!(""), &Value::Null, &json!(2)));
+    assert_eq!((&group["parent"], &group["topic"], &group["marked_unread"]), (&json!(""), &Value::Null, &json!(true)));
     assert_eq!(rig.query(json!({"q": "topics", "thread": FORUM})), json!([]));
     // Page by page
     let first = rig.ok(json!({"cmd": "topics_load", "thread": FORUM, "limit": 2}));
@@ -522,4 +524,137 @@ fn a_muted_topic_is_not_asked_for() {
     }
     assert!(!new(&mut m, message(30, 3)).contains(&Effect::AskTopics(CHAT)));
     assert!(new(&mut m, message(31, 2)).contains(&Effect::AskTopics(CHAT)));
+}
+
+fn never_read(id: i64, last: i64) -> Value {
+    let mut raw = forum_topic(id, last, 0);
+    raw["last_read_inbox_message_id"] = json!(0);
+    raw
+}
+
+/// Number and mark for something unread without one.
+fn shown(m: &Mirror, topic: i64) -> (i64, bool) {
+    let v = crate::translate::thread(m, Thread { chat: CHAT, topic }, m.chat(CHAT).unwrap());
+    (int(&v["unread"]), flag(&v["marked_unread"]))
+}
+
+fn read_group(m: &mut Mirror, id: i64, unread: i64) {
+    m.apply(&json!({"@type": "updateChatReadInbox", "chat_id": CHAT, "last_read_inbox_message_id": id << 20, "unread_count": unread}));
+}
+
+/// Telegram answers 0 for a topic that was never read, whatever is in it.
+#[test]
+fn topics_never_read() {
+    let five = Thread { chat: CHAT, topic: 5 };
+    let mut m = forum();
+    read_group(&mut m, 10, 12);
+    // One counted as its messages came, one that was there before, and one older than what was read in the group.
+    new(&mut m, message(21, 4));
+    new(&mut m, message(22, 4));
+    m.set_topic(CHAT, &never_read(4, 22));
+    m.set_topic(CHAT, &never_read(5, 15));
+    m.set_topic(CHAT, &never_read(6, 9));
+    assert_eq!((shown(&m, 4), shown(&m, 5), shown(&m, 6)), ((2, false), (0, true), (0, false)));
+    // Topics 3, 4 and 5; not the twelve messages Telegram names.
+    assert_eq!(shown(&m, 0), (3, false));
+    // Still no number after another one, but once all of them are loaded.
+    new(&mut m, message(23, 5));
+    assert_eq!(shown(&m, 5), (0, true));
+    m.set_topic(CHAT, &never_read(5, 23));
+    m.show(five, true);
+    m.merge_newest(five, &[message(23, 5), message(15, 5), message(5, 5)]);
+    m.window_mut(five).unwrap().complete = true;
+    assert_eq!(shown(&m, 5), (2, false));
+    m.apply(&json!({"@type": "updateForumTopic", "chat_id": CHAT, "forum_topic_id": 5, "last_read_inbox_message_id": 23 << 20}));
+    assert_eq!((shown(&m, 5), shown(&m, 0)), ((0, false), (2, false)));
+}
+
+#[test]
+fn nothing_new_by_oneself_or_the_system() {
+    let mut m = forum();
+    m.set_topic(CHAT, &forum_topic(3, 19, 0));
+    let mut own = message(21, 4);
+    own["is_outgoing"] = json!(true);
+    let mut created = message(22, 5);
+    created["content"] = json!({"@type": "messageForumTopicCreated", "name": "Topic 5"});
+    for (id, last) in [(4, &own), (5, &created)] {
+        // As it comes, as the server answers, and both.
+        let mut raw = never_read(id, 0);
+        raw["last_message"] = last.clone();
+        m.set_topic(CHAT, &raw);
+        assert_eq!((shown(&m, id), shown(&m, 0)), ((0, false), (0, false)));
+        m.drop_topic(Thread { chat: CHAT, topic: id });
+        new(&mut m, last.clone());
+        m.set_topic(CHAT, &raw);
+        assert_eq!((shown(&m, id), shown(&m, 0)), ((0, false), (0, false)));
+    }
+}
+
+/// Telegram's number for the group stays when its topics are read.
+#[test]
+fn everything_read() {
+    let answer = |topics: &[Value], total: usize| json!({"@type": "forumTopics", "total_count": total, "topics": topics});
+    let mut m = forum();
+    read_group(&mut m, 5, 8);
+    let mut topics = [forum_topic(2, 20, 0), forum_topic(3, 19, 1)];
+    m.latest_topics(CHAT, &answer(&topics, 2));
+    assert_eq!((shown(&m, 0), m.read_but_counted(CHAT)), ((1, false), None));
+    topics[1] = forum_topic(3, 19, 0);
+    m.latest_topics(CHAT, &answer(&topics, 2));
+    assert_eq!((shown(&m, 0), m.read_but_counted(CHAT)), ((0, false), Some(20 << 20)));
+    // Not when there are topics nobody knows anything about.
+    m.latest_topics(CHAT, &answer(&topics, 3));
+    assert_eq!((shown(&m, 0), m.read_but_counted(CHAT)), ((0, false), None));
+    // The next start: nothing is known but the group, which was read as well.
+    let start = |read: i64, unread: i64| {
+        let mut m = Mirror::default();
+        m.apply(&group(true));
+        m.apply(&json!({"@type": "updateNewChat", "chat": {"id": CHAT, "title": "Forum", "unread_count": unread,
+            "last_read_inbox_message_id": read << 20, "type": {"@type": "chatTypeSupergroup", "supergroup_id": 7},
+            "last_message": message(20, 2)}}));
+        m
+    };
+    let mut m = start(20, 0);
+    assert_eq!(shown(&m, 0), (0, false));
+    m.latest_topics(CHAT, &answer(&[never_read(2, 20), never_read(3, 19)], 2));
+    assert_eq!((shown(&m, 0), shown(&m, 2)), ((0, false), (0, false)));
+    // Read elsewhere, topic by topic: a mark until the topics tell.
+    let mut m = start(5, 8);
+    assert_eq!(shown(&m, 0), (0, true));
+    m.latest_topics(CHAT, &answer(&[forum_topic(2, 20, 0), forum_topic(3, 19, 0)], 2));
+    assert_eq!((shown(&m, 0), m.read_but_counted(CHAT)), ((0, false), Some(20 << 20)));
+}
+
+#[test]
+fn numbers_of_the_group_come_from_its_topics() {
+    let mut rig = with_forum();
+    let total = |rig: &Rig| int(&rig.query(json!({"q": "unread_total"})));
+    let group = |rig: &Rig| (int(&rig.thread(FORUM)["unread"]), flag(&rig.thread(FORUM)["marked_unread"]));
+    // Before the topics are known only that there is something.
+    assert_eq!(group(&rig), (0, true));
+    let before = total(&rig) - 1;
+    // Connecting alone does not load them, only showing the application does.
+    for cmd in [json!({"cmd": "app_active", "active": false}), json!({"cmd": "disconnect"}), json!({"cmd": "connect"})] {
+        rig.ok(cmd);
+    }
+    rig.event("queue_empty");
+    rig.settle(50);
+    assert!(asked(&rig, "getForumTopics").is_empty());
+    rig.ok(json!({"cmd": "app_active", "active": true}));
+    rig.wait("the number", |e| e["ev"] == "thread_updated" && e["thread"]["id"] == FORUM && e["thread"]["unread"] == 1);
+    rig.wait("the total", |e| e["ev"] == "unread_total" && int(&e["count"]) == before + 2);
+    rig.ok(json!({"cmd": "app_active", "active": true}));
+    assert_eq!((asked(&rig, "getForumTopics").len(), group(&rig)), (1, (1, false)));
+    // Muted topics do not count beside others.
+    let (help, fun) = (id_of(&rig, "Help"), id_of(&rig, "Off-topic"));
+    write(&mut rig, &fun, "La la");
+    assert_eq!((group(&rig), total(&rig)), ((1, false), before + 2));
+    rig.ok(json!({"cmd": "mark_read", "thread": help}));
+    assert_eq!((group(&rig), total(&rig)), ((1, false), before));
+    let whole = |rig: &Rig| asked(rig, "viewMessages").iter().filter(|r| kind(&r["source"]) == "messageSourceChatHistory").count();
+    assert_eq!(whole(&rig), 0);
+    // The last one takes the group along. A topic has no mark but the one that goes by reading.
+    assert_eq!(rig.error(json!({"cmd": "thread_mark_unread", "thread": fun, "marked": true})), "not_supported");
+    rig.ok(json!({"cmd": "thread_mark_unread", "thread": fun, "marked": false}));
+    assert_eq!((group(&rig), total(&rig), whole(&rig)), ((0, false), before, 1));
 }

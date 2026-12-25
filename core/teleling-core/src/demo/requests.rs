@@ -362,11 +362,12 @@ impl Server {
             "viewMessages" => {
                 // Advertisements have ids of their own and leave the read state alone.
                 let seen: Vec<i64> = ids(&r["message_ids"]).into_iter().filter(|id| *id < super::ads::FIRST_ID).collect();
-                if kind(&r["source"]) == "messageSourceForumTopicHistory" && !self.view_topic(chat, &seen) {
+                let of_topic = kind(&r["source"]) == "messageSourceForumTopicHistory";
+                if of_topic && !self.view_topic(chat, &seen) {
                     return Ok(ok());
                 }
                 if !seen.is_empty() {
-                    self.view(chat, &seen);
+                    self.view(chat, &seen, !of_topic);
                 }
             }
             "openMessageContent" => {
@@ -643,10 +644,10 @@ impl Server {
         Ok(if kind(r) == "sendMessage" { sent["messages"][0].clone() } else { sent })
     }
 
-    fn view(&mut self, chat: i64, seen: &[i64]) {
+    fn view(&mut self, chat: i64, seen: &[i64], whole: bool) {
         let c = self.w.chats.get_mut(&chat).expect("checked above");
         let last = seen.iter().max().copied().unwrap_or(0);
-        if last > int(&c.raw["last_read_inbox_message_id"]) {
+        if whole && last > int(&c.raw["last_read_inbox_message_id"]) {
             c.raw["last_read_inbox_message_id"] = json!(last);
         }
         let mut mentions = Vec::new();
