@@ -196,9 +196,10 @@ fn opening_a_chat_loads_its_keyboard() {
     let config = Config::new(dir.path(), "");
     claim_dir(dir.path()).unwrap();
     let demo = Demo::new(Options::parse("").unwrap(), config.clone());
+    let kept = demo.kept();
     let (tx, events) = channel();
     let core = start_with(config, Box::new(Earlier(demo)), true, Box::new(Sink(Mutex::new(tx)))).unwrap();
-    let mut rig = Rig { core, events, seen: Vec::new(), requests: Log::default(), incoming: Log::default(), dir };
+    let mut rig = Rig { core, events, seen: Vec::new(), requests: Log::default(), incoming: Log::default(), kept, dir };
     assert_eq!(rig.thread(BOT)["keyboard"], Value::Null);
     rig.ok(json!({"cmd": "thread_open", "thread": BOT}));
     rig.wait("keyboard", |e| e["ev"] == "thread_updated" && e["thread"]["keyboard"]["force_reply"] == true);

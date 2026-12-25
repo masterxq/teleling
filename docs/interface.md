@@ -243,7 +243,7 @@ connection: `offline`.
 | `unread_total` | `count` (without muted ones) |
 | `contacts_changed`, `profile_updated {profile}`, `group_updated {thread}` (thread ID) | |
 | `user_updated` | `user` (object); on a change of name, picture, username, block |
-| `notify` | `thread`, `message_id`, `title`, `body`, `kind`, `author`, `sender_name`, `avatar`, `topic` (name of the topic, empty outside forums; `title` stays the group, `thread` is the topic); TDLib does not tell in time whether the sender sent it silently, so there is no field for it |
+| `notify` | `thread`, `message_id`, `title`, `body`, `kind`, `author`, `sender_name`, `avatar`, `topic` (name of the topic, empty outside forums; `title` stays the group, `thread` is the topic), `at` (ms, the time of the message at the server); TDLib does not tell in time whether the sender sent it silently, so there is no field for it |
 | `scheduled_changed` | `thread`: load the scheduled messages again |
 | `stickers_changed` | `list` `installed`/`recent`/`favorite`/`gifs` |
 | `file_ready` | `id`, `path`; empty = failed |

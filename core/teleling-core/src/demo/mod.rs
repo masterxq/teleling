@@ -8,6 +8,7 @@ mod bots;
 mod fixtures;
 mod forums;
 mod media;
+mod push;
 mod requests;
 mod stickers;
 mod world;
@@ -15,7 +16,7 @@ mod world;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Arc};
+use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context, Result};
@@ -93,13 +94,34 @@ pub fn claim_dir(dir: &Path) -> Result<()> {
 pub struct Demo {
     options: Options,
     config: Config,
+    kept: Kept,
+}
+
+/// Survives the instance.
+#[derive(Clone, Default)]
+pub struct Kept {
+    /// Whether the next one starts with the account.
     registered: Arc<AtomicBool>,
+    /// Options the core stores for itself.
+    pub options: Arc<Mutex<BTreeMap<String, Value>>>,
 }
 
 impl Demo {
     pub fn new(options: Options, config: Config) -> Self {
-        let registered = Arc::new(AtomicBool::new(options.registered));
-        Self { options, config, registered }
+        let kept = Kept::default();
+        kept.registered.store(options.registered, Ordering::Relaxed);
+        Self { options, config, kept }
+    }
+
+    /// Goes on with what an earlier one kept.
+    #[cfg(test)]
+    pub fn again(options: Options, config: Config, kept: Kept) -> Self {
+        Self { options, config, kept }
+    }
+
+    #[cfg(test)]
+    pub fn kept(&self) -> Kept {
+        self.kept.clone()
     }
 }
 
@@ -116,10 +138,10 @@ impl Connector for Demo {
         let (requests, incoming) = mpsc::channel();
         let (out, updates) = unbounded_channel();
         let mut world = World::new(&self.config.files_dir());
-        let (options, registered) = (self.options.clone(), self.registered.clone());
+        let (options, kept) = (self.options.clone(), self.kept.clone());
         std::thread::Builder::new().name("teleling-demo".into()).stack_size(8 << 20).spawn(move || {
             fixtures::fill(&mut world, options.people, options.chats);
-            Server::new(options, registered, world, out).run(&incoming);
+            Server::new(options, kept, world, out).run(&incoming);
         })?;
         Ok((Box::new(Client(requests)), updates))
     }
@@ -149,8 +171,7 @@ enum Link {
 
 struct Server {
     options: Options,
-    /// Survives the instance: whether the next one starts with the account.
-    registered: Arc<AtomicBool>,
+    kept: Kept,
     w: World,
     out: UnboundedSender<Value>,
     jobs: BTreeMap<(Instant, u64), Job>,
@@ -169,14 +190,15 @@ struct Server {
     start_parameter: String,
     closed: bool,
     account: account::Account,
+    push: push::Push,
 }
 
 impl Server {
-    fn new(options: Options, registered: Arc<AtomicBool>, w: World, out: UnboundedSender<Value>) -> Self {
+    fn new(options: Options, kept: Kept, w: World, out: UnboundedSender<Value>) -> Self {
         Self {
             account: account::Account::new(options.password),
             options,
-            registered,
+            kept,
             w,
             out,
             jobs: BTreeMap::new(),
@@ -190,6 +212,7 @@ impl Server {
             simulated: 0,
             start_parameter: String::new(),
             closed: false,
+            push: push::Push::default(),
         }
     }
 
@@ -346,7 +369,7 @@ impl Server {
     }
 
     fn sign_in(&mut self) {
-        self.registered.store(true, Ordering::Relaxed);
+        self.kept.registered.store(true, Ordering::Relaxed);
         self.emit(json!({"@type": "updateOption", "name": "my_id",
             "value": {"@type": "optionValueInteger", "value": ME.to_string()}}));
         for (name, value) in [("poll_answer_count_max", 12), ("message_text_length_max", 4096), ("message_caption_length_max", 1024)] {
@@ -373,7 +396,8 @@ impl Server {
     /// The instance ends; `forget`: with the account.
     fn close(&mut self, forget: bool) {
         if forget {
-            self.registered.store(false, Ordering::Relaxed);
+            self.kept.registered.store(false, Ordering::Relaxed);
+            self.kept.options.lock().unwrap_or_else(|p| p.into_inner()).clear();
         }
         self.set_auth(json!({"@type": "authorizationStateClosing"}));
         self.set_auth(json!({"@type": "authorizationStateClosed"}));
@@ -582,6 +606,7 @@ impl Server {
         }
         let message = text(&r["text"]).to_owned();
         match action.as_str() {
+            "push" => self.push.next(text(&r["error"])),
             "session_ended" => self.happens(Self::log_out),
             "new_session" => self.happens(Self::new_session),
             "terms" => self.happens(|s| s.new_terms()),

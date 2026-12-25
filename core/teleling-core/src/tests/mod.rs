@@ -5,6 +5,7 @@ mod account;
 mod ads;
 mod bots;
 mod forums;
+mod push;
 mod robustness;
 mod schema;
 mod sending;
@@ -19,8 +20,8 @@ use serde_json::{json, Value};
 use tokio::sync::mpsc::unbounded_channel;
 
 use crate::core::{start_with, Config, CoreHandle, EventSink};
-use crate::demo::{claim_dir, Demo, Options};
-use crate::json::{flag, int, kind, list, text};
+use crate::demo::{claim_dir, Demo, Kept, Options};
+use crate::json::{flag, int, kind, list, now_ms, text};
 use crate::transport::{Connector, Opened, Transport};
 
 const MIA: &str = "1001";
@@ -77,10 +78,16 @@ struct Rig {
     seen: Vec<Value>,
     requests: Log,
     incoming: Log,
+    kept: Kept,
     dir: tempfile::TempDir,
 }
 
 fn start(options: &str) -> Rig {
+    start_again(options, None)
+}
+
+/// `kept`: goes on with what an earlier core stored.
+fn start_again(options: &str, kept: Option<Kept>) -> Rig {
     let dir = tempfile::tempdir().unwrap();
     let config = Config::new(dir.path(), "");
     claim_dir(dir.path()).unwrap();
@@ -88,11 +95,15 @@ fn start(options: &str) -> Rig {
     options.delay = Duration::from_millis(5);
     options.link_delay = Duration::from_millis(60);
     let (requests, incoming) = (Log::default(), Log::default());
-    let demo = Demo::new(options, config.clone());
+    let demo = match kept {
+        Some(kept) => Demo::again(options, config.clone(), kept),
+        None => Demo::new(options, config.clone()),
+    };
+    let kept = demo.kept();
     let connector = Recorder { inner: demo, requests: requests.clone(), incoming: incoming.clone() };
     let (tx, events) = channel();
     let core = start_with(config, Box::new(connector), true, Box::new(Sink(Mutex::new(tx)))).unwrap();
-    Rig { core, events, seen: Vec::new(), requests, incoming, dir }
+    Rig { core, events, seen: Vec::new(), requests, incoming, kept, dir }
 }
 
 fn connected() -> Rig {
@@ -595,6 +606,8 @@ fn others_act() {
     let id = int(&rig.event("message_new")["message"]["id"]);
     let note = rig.event("notify");
     assert_eq!((&note["message_id"], text(&note["title"]), text(&note["body"])), (&json!(id), "Mia Sommer", "Well?"));
+    assert_eq!(note["at"], rig.message(MIA, id)["ts"]);
+    assert!((0..60_000).contains(&(now_ms() - int(&note["at"]))));
     assert_eq!(rig.thread(MIA)["unread"], 3);
     rig.ok(json!({"cmd": "demo", "action": "react", "thread": MIA, "id": id, "emoji": "🔥"}));
     let m = rig.wait("reaction", |e| e["ev"] == "message_updated" && e["message"]["id"] == id && e["message"]["reactions"] != json!([]));

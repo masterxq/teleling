@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 use crate::core::{Core, Hook};
 use crate::json::{flag, int, kind, list, now_ms, text};
 use crate::thread::Thread;
-use crate::{account, ads, bots, connection, history, send, session, stickers, topics, translate};
+use crate::{account, ads, bots, connection, history, push, send, session, stickers, topics, translate};
 
 const FOREVER: i64 = i32::MAX as i64;
 /// Members loaded by one `group_load`.
@@ -58,6 +58,10 @@ pub async fn dispatch(core: &Rc<Core>, name: &str, cmd: &Value) -> Result<Value>
                 bail!("offline");
             }
             account::dispatch(core, name, cmd).await
+        }
+        _ if push::COMMANDS.contains(&name) => {
+            core.require_registered()?;
+            push::dispatch(core, name, cmd).await
         }
         _ if ads::COMMANDS.contains(&name) => {
             core.require_registered()?;

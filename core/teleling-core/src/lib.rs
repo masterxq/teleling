@@ -20,6 +20,7 @@ mod logging;
 mod mirror;
 mod send;
 mod preview;
+mod push;
 mod session;
 mod stickers;
 mod tdjson;

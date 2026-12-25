@@ -12,11 +12,13 @@ use tracing::{debug, info};
 
 use crate::core::Core;
 use crate::json::{flag, int, text};
-use crate::{session, topics};
+use crate::{push, session, topics};
 
 /// How long an open connection may finish sending: when it is closed, and when it was opened to fetch only.
 const DISCONNECT_WAIT: Duration = Duration::from_millis(1800);
 const DRAIN_WAIT: Duration = Duration::from_secs(20);
+/// How long it stays open for the push registration.
+const PUSH_WAIT: Duration = Duration::from_secs(20);
 
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
 enum Mode {
@@ -149,8 +151,11 @@ fn established(core: &Rc<Core>) {
             return;
         }
         core.emit("queue_empty", json!({}));
+        // Here too: a sleeping phone only ever fetches.
+        push::spawn_sync(&core);
         if drain {
             wait_sent(&core, DRAIN_WAIT).await;
+            push::settled(&core, PUSH_WAIT).await;
             let _turn = c.turn.lock().await;
             if c.generation.get() == generation {
                 go_offline(&core).await;
@@ -195,6 +200,7 @@ async fn go_offline(core: &Rc<Core>) {
     c.mode.set(Mode::Off);
     c.caught_up.set(false);
     core.set_caught_up(false);
+    core.push.connection_closed();
     let _ = core.request(json!({"@type": "setNetworkType", "type": {"@type": "networkTypeNone"}})).await;
 }
 
@@ -222,7 +228,9 @@ pub async fn disconnect(core: &Rc<Core>) -> Result<Value> {
     c.next_generation();
     // Without an account the network stays on for signing in.
     if c.mode.get() != Mode::Off && core.require_registered().is_ok() {
+        let started = Instant::now();
         wait_sent(core, DISCONNECT_WAIT).await;
+        push::settled(core, DISCONNECT_WAIT.saturating_sub(started.elapsed())).await;
         go_offline(core).await;
     }
     // Exactly one per command, also when there was no connection.
@@ -247,9 +255,12 @@ pub async fn keepalive(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
         }
     }
     let rtt = started.elapsed().as_millis() as u64;
+    // A connection that stays open for days has no other occasion.
+    push::spawn_sync(core);
     // The device may sleep afterwards.
     topics::settled(core).await;
     wait_sent(core, DISCONNECT_WAIT).await;
+    push::settled(core, DISCONNECT_WAIT).await;
     Ok(json!({"rtt_ms": rtt}))
 }
 

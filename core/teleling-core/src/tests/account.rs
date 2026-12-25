@@ -242,6 +242,13 @@ impl crate::LogWriter for Lines {
     }
 }
 
+/// Endpoint and keys of a push service.
+const PUSH: [&str; 3] = [
+    "https://hushpush.example.org/wpush",
+    "BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0A",
+    "AAECAwQFBgcICQoLDA0ODw",
+];
+
 /// Neither the log at its most talkative nor an error may contain what was typed or scanned.
 #[test]
 fn nothing_secret_in_log_and_errors() {
@@ -282,6 +289,9 @@ fn nothing_secret_in_log_and_errors() {
         json!({"cmd": "phone_change_code", "code": code}),
         json!({"cmd": "button_press", "thread": "1050", "id": 1 << 20, "row": 0, "column": 1}),
         json!({"cmd": "button_press", "thread": "1050", "id": 1 << 20, "row": 1, "column": 1}),
+        json!({"cmd": "push_set", "endpoint": PUSH[0], "p256dh": PUSH[1], "auth": PUSH[2]}),
+        json!({"cmd": "keepalive"}),
+        json!({"cmd": "push_set", "endpoint": format!("{},", PUSH[0]), "p256dh": PUSH[1], "auth": PUSH[2]}),
         json!({"cmd": "account_delete", "password": old}),
     ] {
         run(&mut rig, cmd);
@@ -290,7 +300,7 @@ fn nothing_secret_in_log_and_errors() {
     let of_bots = ["YWxlcnQ=", "c2lsZW5jZQ==", "You have three notes"];
     let lines = lines.lock().unwrap();
     assert!(lines.iter().any(|l| l.contains("cmd=password_set")), "the log was not captured");
-    for secret in SECRETS.into_iter().chain(of_bots) {
+    for secret in SECRETS.into_iter().chain(of_bots).chain(PUSH) {
         assert!(!errors.iter().any(|e| e.contains(secret)), "{secret} in an error");
         assert!(!lines.iter().any(|l| l.contains(secret)), "{secret} in the log");
     }

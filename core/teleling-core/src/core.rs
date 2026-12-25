@@ -20,7 +20,7 @@ use crate::json::{int, kind, set, text};
 use crate::mirror::{Effect, Mirror};
 use crate::thread::Thread;
 use crate::transport::{Connector, Transport};
-use crate::{commands, connection, demo, session, tdjson, topics, translate};
+use crate::{commands, connection, demo, push, session, tdjson, topics, translate};
 
 /// Objects of TDLib handled before the events are sent and commands get their turn.
 const BATCH: usize = 500;
@@ -400,6 +400,7 @@ pub struct Core {
     pub collecting: RefCell<HashSet<i64>>,
     pub ads: crate::ads::Ads,
     pub topics: topics::Topics,
+    pub push: push::Push,
     pub session: session::Session,
     pub connection: connection::Connection,
     /// Messages are handed to TDLib in the order of the commands, also when preparing a file takes a moment.
@@ -436,6 +437,7 @@ impl Core {
             collecting: RefCell::default(),
             ads: crate::ads::Ads::default(),
             topics: topics::Topics::default(),
+            push: push::Push::default(),
             session: session::Session::default(),
             connection: connection::Connection::default(),
             send_turn: tokio::sync::Mutex::new(()),
@@ -704,6 +706,14 @@ impl Core {
 impl Core {
     pub fn set_account(&self, account: Value) {
         self.mirror_mut().account = account;
+    }
+
+    /// Returns whether it is another state than before.
+    pub fn set_push(&self, state: Value) -> bool {
+        let mut m = self.mirror_mut();
+        let changed = m.push != state;
+        m.push = state;
+        changed
     }
 
     pub fn set_auth(&self, auth: Value) {

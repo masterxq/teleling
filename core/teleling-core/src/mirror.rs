@@ -215,6 +215,8 @@ pub struct Mirror {
     pub policy: Policy,
     /// The last events `account_state` and `auth`.
     pub account: Value,
+    /// The last event `push_state`.
+    pub push: Value,
     auth: Value,
     auth_at: std::time::Instant,
 }
@@ -244,6 +246,7 @@ impl Default for Mirror {
             caught_up: false,
             policy: Policy { max_bytes: AUTO_DOWNLOAD_BYTES, metered: false },
             account: json!({"state": "starting", "user": "", "number": ""}),
+            push: crate::push::off(),
             auth: Value::Null,
             auth_at: std::time::Instant::now(),
         }
@@ -297,6 +300,7 @@ impl Mirror {
         let old = std::mem::take(self);
         self.policy = old.policy;
         self.account = old.account;
+        self.push = old.push;
         self.auth = old.auth;
         self.auth_at = old.auth_at;
     }
@@ -523,6 +527,7 @@ impl Mirror {
         Ok(match text(&q["q"]) {
             "account" => self.account.clone(),
             "auth" => self.auth(),
+            "push" => self.push.clone(),
             "threads" => {
                 let lists = match q["archived"].as_bool() {
                     Some(archived) => vec![archived],
@@ -942,7 +947,7 @@ impl Mirror {
             "notify",
             json!({"thread": t.to_string(), "message_id": int(&m["id"]), "title": self.title(t.chat), "body": translate::snippet(self, m),
                 "kind": kind, "author": translate::author(&m["sender_id"]), "sender_name": self.author_name(&m["sender_id"]),
-                "avatar": self.path(&c.raw["photo"]["small"]), "topic": self.topic_name(t)}),
+                "avatar": self.path(&c.raw["photo"]["small"]), "topic": self.topic_name(t), "at": crate::json::ms(&m["date"])}),
         ))
     }
 

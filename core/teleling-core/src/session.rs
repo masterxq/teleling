@@ -13,7 +13,7 @@ use tracing::{info, warn};
 
 use crate::core::{td_code, Core, TdError};
 use crate::json::{flag, int, kind, text};
-use crate::{connection, history};
+use crate::{connection, history, push};
 
 /// The interface of TDLib changes with its versions; this is the oldest one that fits.
 const MIN_VERSION: [u32; 3] = [1, 8, 66];
@@ -344,6 +344,7 @@ pub fn on_authorization(core: &Rc<Core>, state: Value) {
 async fn reopen(core: &Rc<Core>) {
     core.drop_requests();
     core.reset_mirror();
+    push::reset(core);
     connection::reset(core);
     core.session.loaded.send_replace(false);
     if let Err(e) = open(core).await {
@@ -361,6 +362,7 @@ pub async fn show_account(core: &Rc<Core>) {
 
 /// There is an account: loads what the application shows first.
 async fn ready(core: &Rc<Core>) {
+    push::load(core).await;
     show_account(core).await;
     for (archived, count) in [(false, FIRST_CHATS.0), (true, FIRST_CHATS.1)] {
         if load_chats(core, archived, count).await.is_err() {
@@ -518,6 +520,7 @@ pub async fn logout(core: &Rc<Core>) -> Result<Value> {
     core.require_registered()?;
     core.session.ending.set(Some(Ending::Logout));
     connection::go_online_for_login(core);
+    push::sign_out(core);
     core.send(json!({"@type": "logOut"}));
     let over = |s: &str| matches!(s, "authorizationStateClosed" | "" | "authorizationStateWaitPhoneNumber");
     if core.session.wait_for_state(LOGOUT_TIMEOUT, over).await.is_err() {

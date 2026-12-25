@@ -37,6 +37,11 @@ pub fn code(e: &Value) -> String {
         "TOPIC_CLOSED" => "forbidden",
         _ if number == 404 => "not_found",
         _ if number == 403 => "forbidden",
+        // `registerDevice`: answers of the server, then those of TDLib itself.
+        "TOKEN_TYPE_INVALID" => "not_supported",
+        "TOKEN_INVALID" | "TOKEN_EMPTY" | "Illegal endpoint value" | "Endpoint must be encoded in UTF-8"
+        | "Public key must be base64url-encoded" | "Authentication secret must be base64url-encoded" => "invalid_endpoint",
+        _ if message.starts_with("WEBPUSH_") => "invalid_endpoint",
         _ if number == 401 => "not_registered",
         // The text can only be a fixed one of TDLib or an error name of the server.
         _ => return format!("telegram:{number} {message}"),
@@ -60,6 +65,8 @@ mod tests {
         assert_eq!(c(406, "FRESH_RESET_AUTHORISATION_FORBIDDEN"), "fresh_session");
         assert_eq!(c(400, "AUTH_TOKEN_INVALIDX"), "invalid_link");
         assert_eq!(c(420, "2FA_CONFIRM_WAIT_604800"), "rate_limited:604800");
+        assert_eq!((c(400, "TOKEN_TYPE_INVALID"), c(400, "TOKEN_INVALID")), ("not_supported".into(), "invalid_endpoint".into()));
+        assert_eq!(c(400, "WEBPUSH_KEY_INVALID"), "invalid_endpoint");
         assert_eq!(code(&json!(null)), "telegram:0 ");
     }
 }

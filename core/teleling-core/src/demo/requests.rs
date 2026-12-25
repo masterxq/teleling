@@ -28,6 +28,7 @@ pub fn needs_server(s: &Server, r: &Value) -> bool {
             // Only the server knows that there is nothing before the first message.
             c.messages.range(c.stored_from..from).next().is_none()
         }
+        "registerDevice" => s.asks_for_push(&r["device_token"]),
         name if account::REQUESTS.contains(&name) || super::ads::REQUESTS.contains(&name)
             || super::forums::REQUESTS.contains(&name) => true,
         "requestAuthenticationPasswordRecovery" | "recoverAuthenticationPassword" | "resetAuthenticationEmailAddress"
@@ -66,13 +67,20 @@ fn matches(m: &Value, query: &str) -> bool {
 impl Server {
     pub fn perform(&mut self, r: &Value) -> Answer {
         match kind(r) {
+            "getOption" if text(&r["name"]) == "version" => Ok(json!({"@type": "optionValueString", "value": VERSION})),
             "getOption" => {
-                let value = if text(&r["name"]) == "version" { VERSION } else { "" };
-                Ok(json!({"@type": "optionValueString", "value": value}))
+                let options = self.kept.options.lock().unwrap_or_else(|p| p.into_inner());
+                Ok(options.get(text(&r["name"])).cloned().unwrap_or_else(|| json!({"@type": "optionValueEmpty"})))
             }
-            "setOption" => Ok(ok()),
+            "setOption" => {
+                if text(&r["name"]).starts_with('x') {
+                    let mut options = self.kept.options.lock().unwrap_or_else(|p| p.into_inner());
+                    options.insert(text(&r["name"]).to_owned(), r["value"].clone());
+                }
+                Ok(ok())
+            }
             "setTdlibParameters" => {
-                if self.registered.load(Ordering::Relaxed) { self.sign_in() } else { self.wait_for_phone() }
+                if self.kept.registered.load(Ordering::Relaxed) { self.sign_in() } else { self.wait_for_phone() }
                 Ok(ok())
             }
             "setNetworkType" => {
@@ -80,6 +88,7 @@ impl Server {
                 Ok(ok())
             }
             "testNetwork" => Ok(ok()),
+            "registerDevice" => self.register_device(&r["device_token"]),
             "close" => {
                 self.close(false);
                 Ok(ok())
