@@ -24,6 +24,10 @@ Teleling was built with the help of AI. User interface and platform code are bas
 - Architecture: [docs/architecture.md](docs/architecture.md)
 - Core interface: [docs/interface.md](docs/interface.md)
 
+While the phone sleeps, messages can arrive through [UnifiedPush](https://unifiedpush.org) if a push service such as
+KUnifiedPush is installed. The push service learns only that and when something arrives, not what. Without one, Teleling
+wakes up regularly and looks for messages itself.
+
 Building needs an own `api_id` and `api_hash` from <https://my.telegram.org>, given in the environment as
 `TELELING_API_ID` and `TELELING_API_HASH`; without them only the demo mode works.
 
