@@ -35,7 +35,7 @@ sink)`, `CoreHandle::command(json) -> u64` (asynchronous, exactly one event `res
 | `thread_mark_unread` | `thread`, `marked` | |
 | `block` | `user` or `thread`, `blocked` | `thread` for channels and groups (from `blocked_load`); the chat of a person means the person |
 | `poll_vote` | `thread`, `id`, `options` `[index]` | `[]` retracts the vote |
-| `link_resolve` | `url` (t.me, tg://) | `data {type, thread, id, title, member_count, url}`; `type` `thread` (open, `id` 0 = whole chat), `join` (ask, then `link_join` or `thread_join`), `login` (login link: only a notice, see Own account), `sticker_set` (`sticker_set_load` with `name` = `title`), `unsupported` (open in the browser) |
+| `link_resolve` | `url` (t.me, tg://) | `data {type, thread, id, title, member_count, url}`; `type` `thread` (open, `id` 0 = whole chat), `join` (ask, then `link_join` or `thread_join`), `login` (login link: only a notice, see Own account), `sticker_set` (`sticker_set_load` with `name` = `title`), `unsupported` (open in the browser). Links to a bot with a start parameter: `thread` with `start`, only sent (`bot_start`) when the user taps "Start" |
 | `link_join` | `url` | accept an invitation; `data {thread}`; never without the user's consent |
 | `profile_set` | `first_name`, `last_name`, `bio`, `avatar` | missing = unchanged, `avatar:""` removes the picture |
 | `demo` | `action` `incoming {thread, text, from}`, `typing {thread, started}`, `read {thread}`, `react {thread, id, emoji}`, `edit`/`delete {thread, id, text}`, `drop_connection`, `session_ended` | demo only |
@@ -128,6 +128,23 @@ Telegram requires them in channels, in chats with bots and in the search. Advert
   the messages. It never moves what the user is reading.
 - `url` opens at once when `trusted` is set (`link_resolve` first), otherwise only after the user has agreed.
 
+### Bots
+| cmd | Fields | Effect |
+|---|---|---|
+| `bot_load` | `thread` (`kind:"bot"`) | `data {description, commands:[{command, description}]}`, commands without `/` |
+| `bot_start` | `thread`, `parameter` (optional) | the button "Start", also for links with a start parameter (`link_resolve` `start`) |
+| `button_press` | `thread`, `id`, `row`, `column` | a button of `message.buttons` with `kind:"callback"`; `data {text, alert, url}`: `alert` false = short notice, true = dialog, all empty = nothing to show. `timeout` when the bot does not answer |
+| `keyboard_press` | `thread`, `message_id`, `row`, `column` | a button of `thread.keyboard` with `kind` `text` or `phone`; sends the text or the own contact, in groups as a reply. `not_found` when the keyboard is no longer the same |
+| `keyboard_hide` | `thread`, `message_id` | drops the keyboard of the chat for good |
+
+- Only the user interface opens links, never the core. Buttons hide their address: `url` (also from `button_press`) goes
+  through `link_resolve` first and opens outside Telegram only after the user has seen the address and agreed.
+- `kind:"phone"` gives the bot the own phone number, `location` the position: both only after asking, every time.
+  `location` is sent with `send`, `reply_to` = `message_id` in groups.
+- `kind:"unsupported"` (web apps, payments, games, password) stays visible; a tap says that Teleling cannot do it yet.
+- A `one_time` keyboard goes away after a press; the core does that and sends `thread_updated`.
+- What a button does (callback data, answers of bots) is never in the log.
+
 ### Own account
 Answers come in the `result`, the core does not mirror these settings: load them again when the page opens. Without a
 connection: `offline`.
@@ -212,7 +229,7 @@ thread = {"id":"…","kind":"contact|group|channel|bot|self","user":"","joined":
   "last_read_inbox_id":0,"last_read_outbox_id":0,"muted_until":0,"archived":false,"draft":"","typing":[],"blocked":false,
   "member_count":0,"can_send":true,"username":"","verified":false,"scam":false,"forum":false,
   "listed":true,"can_react":true,"unread_reactions":0,"online":false,"last_seen":0,"last_seen_kind":"|recently|week|month",
-  "scheduled":false,"can":{"text":true,"image":true,"video":true,"audio":true,"voice":true,"file":true,"sticker":true,"gif":true,"poll":true,"location":true,"when_online":false}}
+  "scheduled":false,"keyboard":null,"can":{"text":true,"image":true,"video":true,"audio":true,"voice":true,"file":true,"sticker":true,"gif":true,"poll":true,"location":true,"when_online":false}}
 message = {"id":0,"thread":"","author":"","author_name":"","outgoing":false,"ts":0,"status":"pending|sent|read|failed|scheduled|''",
   "kind":"text|system|sticker|poll|location|contact|unsupported","body":"","styles":[{"start":0,"length":0,"style":"bold|italic|strikethrough|monospace|spoiler|underline|quote|link|mention","url":""}],
   "mentions":[{"start":0,"length":0,"user":""}],"edited":false,"reply_to":{"id":0,"thread":"","author":"","author_name":"","kind":"","body":""},
@@ -221,7 +238,7 @@ message = {"id":0,"thread":"","author":"","author_name":"","outgoing":false,"ts"
      "duration_ms":0,"file":"","thumb":"","state":"remote|loading|ready|uploading|failed","progress":0,
      "preview":"data:…","emoji":"","round":false,"title":"","performer":"","waveform":[],"spoiler":false,
      "file_id":0,"format":"webp|tgs|webm","sticker_set":""}],
-  "scheduled":null,
+  "scheduled":null,"buttons":[[button]],
   "can_save":true,
   "signature":"","via_bot":"","error":"","mentions_me":false,"unopened":false,"self_destruct":null,"link_preview":null,"location":null,"contact":null,
   "poll":{"question":"","multiple":false,"quiz":false,"anonymous":true,"ended":false,"voters":0,"options":[{"text":"","votes":0,"percent":0,"mine":false,"voters":[]}],
@@ -248,6 +265,8 @@ password = {"set":false,"hint":"","has_email":false,"email_pending":"","code_len
 privacy = {"key":"phone|phone_lookup|last_seen|avatar|bio|forwards|invites|calls","value":"all|contacts|nobody|custom",
   "allow":["user or chat:<thread>"],"deny":[]}
 code = {"phone":"","code_type":"","code_length":0,"resend_in":0,"next_type":"","hint":"","url":""}
+button = {"text":"","kind":"callback|url|user|copy|unsupported","style":"|primary|success|danger","url":"","user":"","copy":""}
+keyboard = {"message_id":0,"rows":[[{"text":"","kind":"text|phone|location|unsupported"}]],"one_time":false,"persistent":false,"force_reply":false,"placeholder":""}
 self_destruct = {"once":false,"seconds":0}
 link_preview = {"url":"","site":"","title":"","description":"","thumb":""}
 location = {"lat":0,"lon":0,"accuracy":0,"title":"","address":"","live":false}
@@ -270,6 +289,8 @@ message.contact = {"name":"","number":"","user":""}
   accent color of Telegram (0 to 6, others count as 0). `search_ad.thread` is a thread object.
 - `privacy`: `phone_lookup` only knows `all` and `contacts`. `custom`: rules that fit no scheme; they stay until `value`
   is set.
+- `message.buttons` are below the message, rows as the bot sent them; empty = none. `thread.keyboard` is `null` without one;
+  `force_reply` has no `rows`, the message field then answers `message_id`.
 - `thread.can`: what the user may send here; `can_send` means text. `poll.correct` is known only after the own vote.
 - `message_new` only for new and own pending messages, never when loading older ones.
 
