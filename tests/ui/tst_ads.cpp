@@ -146,8 +146,8 @@ class TestAds : public QObject
 {
     Q_OBJECT
 
-    const QString Channel = u"Tuxling Neuigkeiten"_s;
-    const QString Bot = u"Merkzettel"_s;
+    const QString Channel = u"Tuxling News"_s;
+    const QString Bot = u"Notepad"_s;
     // Not joined, so not in the list
     const QString Community = u"-1000000002004"_s;
 
@@ -312,10 +312,10 @@ class TestAds : public QObject
     QJsonObject ad(const QString &title, const QJsonObject &more = {}) const
     {
         QJsonObject out{{u"id"_s, u"a1"_s}, {u"thread"_s, thread(title)}, {u"recommended"_s, false}, {u"can_report"_s, true},
-                        {u"title"_s, u"Musterfirma"_s}, {u"body"_s, u"Ein erfundenes Angebot <b>nur</b> für Pinguine."_s},
-                        {u"styles"_s, QJsonArray{QJsonObject{{u"start"_s, 4}, {u"length"_s, 10}, {u"style"_s, u"bold"_s}}}},
-                        {u"button"_s, u"Mehr erfahren"_s}, {u"url"_s, u"https://t.me/tuxling_community"_s}, {u"trusted"_s, true},
-                        {u"photo"_s, QString()}, {u"sponsor_info"_s, u"Musterfirma, erfunden"_s}, {u"additional_info"_s, QString()},
+                        {u"title"_s, u"Sample Company"_s}, {u"body"_s, u"A made-up offer <b>only</b> for penguins."_s},
+                        {u"styles"_s, QJsonArray{QJsonObject{{u"start"_s, 2}, {u"length"_s, 7}, {u"style"_s, u"bold"_s}}}},
+                        {u"button"_s, u"Learn more"_s}, {u"url"_s, u"https://t.me/tuxling_community"_s}, {u"trusted"_s, true},
+                        {u"photo"_s, QString()}, {u"sponsor_info"_s, u"Sample Company, made up"_s}, {u"additional_info"_s, QString()},
                         {u"color"_s, 3}, {u"media"_s, QJsonValue()}};
         for (auto it = more.begin(); it != more.end(); ++it)
             out.insert(it.key(), it.value());
@@ -323,7 +323,7 @@ class TestAds : public QObject
     }
     QJsonObject media(const QString &kind)
     {
-        const QString file = m_dir.filePath(u"bild.png"_s);
+        const QString file = m_dir.filePath(u"picture.png"_s);
         QImage picture(320, 180, QImage::Format_RGB32);
         picture.fill(Qt::darkCyan);
         picture.save(file);
@@ -436,9 +436,9 @@ private Q_SLOTS:
         QCOMPARE(core->all(u"ad_viewed"_s).first().value(u"thread"_s).toString(), thread(Channel));
 
         QCOMPARE(text("adLabel"), u"Sponsored"_s);
-        QCOMPARE(text("adTitle"), u"Musterfirma"_s);
-        QVERIFY(text("adBody").contains(u"<b>erfundenes</b>"_s) && text("adBody").contains(u"&lt;b&gt;nur"_s));
-        QCOMPARE(text("adButton"), u"Mehr erfahren"_s);
+        QCOMPARE(text("adTitle"), u"Sample Company"_s);
+        QVERIFY(text("adBody").contains(u"<b>made-up</b>"_s) && text("adBody").contains(u"&lt;b&gt;only"_s));
+        QCOMPARE(text("adButton"), u"Learn more"_s);
         QVERIFY(!jumpButton());
         // Up and down again
         dragUp();
@@ -493,7 +493,7 @@ private Q_SLOTS:
             QTRY_VERIFY(list()->property("count").toInt() > had);
         };
         for (int i = 0; i < 12; ++i)
-            post(u"Beitrag %1\nmit\nmehreren\nZeilen"_s.arg(i));
+            post(u"Post %1\nwith\nseveral\nlines"_s.arg(i));
         QTest::qWait(1300);
         atNewest();
         QVERIFY(onScreen(item("adCard")).top() >= onScreen(list()).bottom() - 1);
@@ -502,7 +502,7 @@ private Q_SLOTS:
         dragUp();
         const qreal adTop = onScreen(item("adCard")).top();
         QVERIFY(adTop < onScreen(list()).bottom() - 100);
-        post(u"Während die Anzeige zu sehen ist"_s);
+        post(u"While the advert is on screen"_s);
         QCOMPARE(onScreen(item("adCard")).top(), adTop);
         QTest::qWait(1300);
         QCOMPARE(onScreen(item("adCard")).top(), adTop);
@@ -518,7 +518,7 @@ private Q_SLOTS:
         QMetaObject::invokeMethod(list(), "itemAtIndex", Q_RETURN_ARG(QQuickItem *, read), Q_ARG(int, 8));
         QVERIFY(read);
         const qreal top = onScreen(read).top();
-        post(u"Weiter unten"_s);
+        post(u"Further down"_s);
         QTest::qWait(1300);
         QCOMPARE(onScreen(read).top(), top);
         QCOMPARE(api()->thread(thread(Channel)).value(u"unread"_s).toInt(), 1);
@@ -542,7 +542,7 @@ private Q_SLOTS:
     // The address is shown whole, and opens only when the user agrees.
     void untrusted()
     {
-        const QString url = u"https://angebot.example.org/pinguine?von=<b>werbung</b>&n=1"_s;
+        const QString url = u"https://offer.example.org/penguins?from=<b>advert</b>&n=1"_s;
         core->ads.insert(thread(Channel), ad(Channel, {{u"trusted"_s, false}, {u"url"_s, url}}));
         chat(Channel);
         showAd();
@@ -604,7 +604,7 @@ private Q_SLOTS:
         QTRY_VERIFY(popup("adMenu"));
         QCOMPARE(shownActions(popup("adMenu")), QStringList{u"Sponsor info"_s});
         act(popup("adMenu"), "actions", u"Sponsor info"_s);
-        QTRY_COMPARE(text("adSponsorInfo"), u"Musterfirma, erfunden"_s);
+        QTRY_COMPARE(text("adSponsorInfo"), u"Sample Company, made up"_s);
         QTest::keyClick(window, Qt::Key_Escape);
         rest();
 
@@ -643,7 +643,7 @@ private Q_SLOTS:
         const auto choose = [](const QString &title, const QString &id, const QString &text) {
             return QJsonObject{{u"state"_s, u"choose"_s}, {u"title"_s, title}, {u"options"_s, QJsonArray{QJsonObject{{u"id"_s, id}, {u"text"_s, text}}}}};
         };
-        core->reports = {{QString(), choose(u"Was ist?"_s, u"x"_s, u"Etwas anderes"_s)}, {u"x"_s, choose(u"Genauer?"_s, u"y"_s, u"Falsche Angaben"_s)},
+        core->reports = {{QString(), choose(u"What is it?"_s, u"x"_s, u"Something else"_s)}, {u"x"_s, choose(u"More exactly?"_s, u"y"_s, u"False claims"_s)},
                          {u"y"_s, {{u"state"_s, state}}}};
         core->ads.insert(thread(Channel), ad(Channel));
         chat(Channel);
@@ -652,12 +652,12 @@ private Q_SLOTS:
         QTRY_VERIFY(popup("adMenu"));
         act(popup("adMenu"), "actions", u"Report ad"_s);
         QTRY_VERIFY(popup("adReportDialog"));
-        QCOMPARE(popup("adReportDialog")->property("title").toString(), u"Was ist?"_s);
-        QTRY_COMPARE(text("adReportOption"), u"Etwas anderes"_s);
+        QCOMPARE(popup("adReportDialog")->property("title").toString(), u"What is it?"_s);
+        QTRY_COMPARE(text("adReportOption"), u"Something else"_s);
         QTest::qWait(400);
         click(item("adReportOption"));
-        QTRY_COMPARE(text("adReportOption"), u"Falsche Angaben"_s);
-        QCOMPARE(popup("adReportDialog")->property("title").toString(), u"Genauer?"_s);
+        QTRY_COMPARE(text("adReportOption"), u"False claims"_s);
+        QCOMPARE(popup("adReportDialog")->property("title").toString(), u"More exactly?"_s);
         click(item("adReportOption"));
         QTRY_VERIFY(!popup("adReportDialog"));
         QTRY_VERIFY(shows(window->contentItem(), message));
@@ -682,7 +682,7 @@ private Q_SLOTS:
         core->held = true;
         chat(Bot);
         for (int i = 0; i < 12; ++i)
-            session->incoming(thread(Bot), u"Notiz %1\nmit\nmehreren\nZeilen"_s.arg(i));
+            session->incoming(thread(Bot), u"Note %1\nwith\nseveral\nlines"_s.arg(i));
         QTRY_VERIFY(list()->property("count").toInt() >= 13);
         QTest::qWait(1300);
         atNewest();
@@ -718,7 +718,7 @@ private Q_SLOTS:
     void search()
     {
         core->searchAds = {QJsonObject{{u"id"_s, u"s1"_s}, {u"thread"_s, session->core()->query({{u"q"_s, u"thread"_s}, {u"thread"_s, Community}})},
-                                       {u"sponsor_info"_s, u"Verein"_s}, {u"additional_info"_s, QString()}}};
+                                       {u"sponsor_info"_s, u"Society"_s}, {u"additional_info"_s, QString()}}};
         QMetaObject::invokeMethod(window, "closeThread");
         rest();
         core->commands.clear();

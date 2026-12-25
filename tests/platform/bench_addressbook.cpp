@@ -161,7 +161,7 @@ int main(int argc, char **argv)
             untilChanged("one person's file written", book, [&] {
                 f.resize(0);
                 f.seek(0);
-                f.write(QByteArray(old).replace("FN:", "FN:Neu "));
+                f.write(QByteArray(old).replace("FN:", "FN:New "));
                 f.flush();
             });
             f.resize(0);
@@ -171,8 +171,8 @@ int main(int argc, char **argv)
             QTest::qWait(500);
         }
     } else {
-        untilChanged("one person renamed", book, [&] { model.item(people / 2)->setText(u"Zoë Neu"_s); });
-    untilChanged("one person added", book, [&] { model.insertRow(3, new QStandardItem(u"Neu"_s)); });
+        untilChanged("one person renamed", book, [&] { model.item(people / 2)->setText(u"Zoë New"_s); });
+    untilChanged("one person added", book, [&] { model.insertRow(3, new QStandardItem(u"New"_s)); });
     }
     measure("phoneBookEntries, first and again", [&] { return dir.phoneBookEntries({}, true).size(); });
     for (const QString &f : {u"m"_s, u"mü"_s, u"müll"_s, u"xyz"_s, u"0151 10"_s, u""_s}) {

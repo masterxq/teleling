@@ -108,14 +108,14 @@ mod tests {
     #[test]
     fn styles_and_mentions() {
         // The emoji takes two UTF-16 units.
-        let td = json!({"text": "😀 fett tuxling.org @mia Lena", "entities": [
+        let td = json!({"text": "😀 bold tuxling.org @mia Lena", "entities": [
             {"offset": 3, "length": 4, "type": {"@type": "textEntityTypeBold"}},
             {"offset": 8, "length": 11, "type": {"@type": "textEntityTypeUrl"}},
             {"offset": 20, "length": 4, "type": {"@type": "textEntityTypeMention"}},
             {"offset": 25, "length": 4, "type": {"@type": "textEntityTypeMentionName", "user_id": 7}},
             {"offset": 0, "length": 2, "type": {"@type": "textEntityTypeSomethingNew"}}]});
         let rich = from_td(&td);
-        assert_eq!(rich.body, "😀 fett tuxling.org @mia Lena");
+        assert_eq!(rich.body, "😀 bold tuxling.org @mia Lena");
         assert_eq!(rich.styles.len(), 3);
         assert_eq!(rich.styles[0], json!({"start": 3, "length": 4, "style": "bold", "url": ""}));
         assert_eq!(rich.styles[1]["url"], "https://tuxling.org");

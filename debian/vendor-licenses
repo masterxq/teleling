@@ -6,7 +6,7 @@ v=${1:?vendor directory}
 t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
 
-feld() {   # feld <Cargo.toml> <key>: value of <key> in the [package] table
+field() {   # field <Cargo.toml> <key>: value of <key> in the [package] table
 	awk -v k="$2" '
 		/^\[/ { p = ($0 == "[package]"); next }
 		p && $1 == k && $2 == "=" { sub(/^[^=]*= *"/, ""); sub(/"[[:space:]]*$/, ""); print; exit }' "$1"
@@ -18,9 +18,9 @@ n=0
 for c in "$v"/*/; do
 	c=${c%/}
 	[ -f "$c/Cargo.toml" ] || continue
-	l=$(feld "$c/Cargo.toml" license)
-	[ -n "$l" ] || l="see $(feld "$c/Cargo.toml" license-file)"
-	texte=
+	l=$(field "$c/Cargo.toml" license)
+	[ -n "$l" ] || l="see $(field "$c/Cargo.toml" license-file)"
+	texts=
 	# also below the crate root: C libraries bundled in -sys crates carry their own license files
 	for f in $(find "$c" -type f \( -iname 'LICEN[CS]E*' -o -iname 'COPYING*' -o -iname 'COPYRIGHT*' \
 			-o -iname 'NOTICE*' -o -iname 'UNLICENSE*' \) ! -path '*/test*' ! -path '*/assets/*' | LC_ALL=C sort); do
@@ -31,10 +31,10 @@ for c in "$v"/*/; do
 			cp "$f" "$t/$h.text"
 			echo "$h" >> "$t/order"
 		fi
-		texte="$texte $(cut -d' ' -f1 "$t/$h")"
+		texts="$texts $(cut -d' ' -f1 "$t/$h")"
 	done
-	printf '%s %s: %s%s\n' "$(feld "$c/Cargo.toml" name)" "$(feld "$c/Cargo.toml" version)" "$l" \
-		"${texte:+ (texts:$texte)}"
+	printf '%s %s: %s%s\n' "$(field "$c/Cargo.toml" name)" "$(field "$c/Cargo.toml" version)" "$l" \
+		"${texts:+ (texts:$texts)}"
 done
 [ -f "$t/order" ] || exit 0
 while read -r h; do

@@ -154,12 +154,12 @@ pub fn recorded_session() -> Recorded {
         ["a.png", "b.png", "c.gif", "d.mp4", "e.mp3", "f.txt"].iter().map(|n| json!({"path": file(&rig, n)})).collect();
     attachments.push(json!({"path": file(&rig, "g.ogg"), "voice_note": true, "duration_ms": 1000}));
     let reply = rig.find(MIA, |_| true);
-    let caption = json!({"cmd": "send", "thread": MIA, "body": "Alles", "reply_to": reply, "silent": true,
+    let caption = json!({"cmd": "send", "thread": MIA, "body": "Everything", "reply_to": reply, "silent": true,
         "styles": [{"start": 0, "length": 5, "style": "bold"}, {"start": 0, "length": 2, "style": "link", "url": "https://example.org"}],
         "mentions": [{"start": 0, "length": 1, "user": "1002"}], "attachments": attachments});
     let photo = rig.send(caption);
-    rig.ok(json!({"cmd": "edit", "thread": MIA, "id": photo, "body": "Unterschrift"}));
-    let failed = int(&rig.ok(json!({"cmd": "send", "thread": MIA, "body": "fehler"}))["ids"][0]);
+    rig.ok(json!({"cmd": "edit", "thread": MIA, "id": photo, "body": "Caption"}));
+    let failed = int(&rig.ok(json!({"cmd": "send", "thread": MIA, "body": "fail"}))["ids"][0]);
     rig.event("error");
     rig.ok(json!({"cmd": "resend", "thread": MIA, "id": failed}));
     rig.ok(json!({"cmd": "history_load", "thread": HIKERS, "until_id": 1 << 20}));

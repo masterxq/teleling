@@ -195,18 +195,18 @@ fn sample_account_is_there_after_the_start() {
     let threads = rig.query(json!({"q": "threads", "archived": false}));
     let threads = list(&threads);
     assert_eq!(threads.len(), 30);
-    assert_eq!(threads[0]["title"], "Wandergruppe");
+    assert_eq!(threads[0]["title"], "Hiking group");
     assert!(threads.windows(2).all(|w| text(&w[0]["order"]) >= text(&w[1]["order"])));
     assert!(threads.iter().all(|t| text(&t["order"]).len() == 20));
     let of = |title: &str| threads.iter().find(|t| t["title"] == title).unwrap();
-    assert_eq!((&of("Wandergruppe")["pinned"], &of("Wandergruppe")["unread_mentions"]), (&json!(true), &json!(1)));
+    assert_eq!((&of("Hiking group")["pinned"], &of("Hiking group")["unread_mentions"]), (&json!(true), &json!(1)));
     assert_eq!(of("Mia Sommer")["unread"], 2);
     assert_eq!(of("Mia Sommer")["online"], true);
     assert_eq!(of("Robert Klein")["last_status"], "failed");
-    assert_eq!(of("Familie")["muted_until"], -1);
-    assert_eq!((&of("Tuxling Neuigkeiten")["can_send"], &of("Tuxling Neuigkeiten")["kind"]), (&json!(false), &json!("channel")));
-    assert_eq!(of("Bilder ohne Weitergabe")["can_save"], false);
-    assert_eq!(of("Merkzettel")["kind"], "bot");
+    assert_eq!(of("Family")["muted_until"], -1);
+    assert_eq!((&of("Tuxling News")["can_send"], &of("Tuxling News")["kind"]), (&json!(false), &json!("channel")));
+    assert_eq!(of("View-only pictures")["can_save"], false);
+    assert_eq!(of("Notepad")["kind"], "bot");
     assert!(threads.iter().any(|t| t["kind"] == "self"));
     let archive = rig.query(json!({"q": "threads", "archived": true}));
     assert_eq!(archive[0]["title"], "Jonas Winter");
@@ -309,7 +309,7 @@ fn sign_up() {
     rig.ok(json!({"cmd": "auth_code", "code": "12345"}));
     let step = rig.wait("register", |e| e["step"] == "register");
     assert!(!text(&step["terms"]).is_empty());
-    rig.ok(json!({"cmd": "auth_register", "first_name": "Kim", "last_name": "Neu"}));
+    rig.ok(json!({"cmd": "auth_register", "first_name": "Kim", "last_name": "Newman"}));
     rig.wait("account", |e| e["state"] == "registered");
     assert_eq!(rig.query(json!({"q": "profile"}))["first_name"], "Kim");
 }
@@ -397,7 +397,7 @@ fn connecting_while_draining_stays_online() {
 #[test]
 fn draining_waits_for_messages() {
     let mut rig = start("");
-    let old = int(&rig.ok(json!({"cmd": "send", "thread": MIA, "body": "unterwegs"}))["ids"][0]);
+    let old = int(&rig.ok(json!({"cmd": "send", "thread": MIA, "body": "on the way"}))["ids"][0]);
     assert_eq!(rig.message(MIA, old)["status"], "pending");
     rig.settle(20);
     rig.ok(json!({"cmd": "connect", "mode": "drain"}));
@@ -409,7 +409,7 @@ fn draining_waits_for_messages() {
 #[test]
 fn notifications_wait_for_the_connection() {
     let mut rig = start("");
-    for (thread, text) in [(MIA, "eins"), (MIA, "zwei"), (FAMILY, "stumm")] {
+    for (thread, text) in [(MIA, "one"), (MIA, "two"), (FAMILY, "muted")] {
         rig.ok(json!({"cmd": "demo", "action": "incoming", "thread": thread, "text": text}));
     }
     assert!(!rig.settle(30).iter().any(|e| e["ev"] == "message_new" || e["ev"] == "notify"));
@@ -419,7 +419,7 @@ fn notifications_wait_for_the_connection() {
     let online = events.iter().position(|e| e["state"] == "online").unwrap();
     assert!(at("message_new") < online && online < at("notify") && at("notify") < at("queue_empty"));
     let notified: Vec<&str> = events.iter().filter(|e| e["ev"] == "notify").map(|e| text(&e["body"])).collect();
-    assert_eq!(notified, ["eins", "zwei"]);
+    assert_eq!(notified, ["one", "two"]);
 }
 
 // ------------------------------------------------------------------------------------------------------- messages
@@ -429,8 +429,8 @@ fn sending_changes_the_id() {
     let mut rig = connected();
     rig.ok(json!({"cmd": "thread_open", "thread": MIA}));
     rig.settle(50);
-    let id = rig.core.command(&json!({"cmd": "send", "thread": MIA, "body": "Hallo 👋 du",
-        "styles": [{"start": 9, "length": 2, "style": "bold"}]}).to_string());
+    let id = rig.core.command(&json!({"cmd": "send", "thread": MIA, "body": "Hello 👋 you",
+        "styles": [{"start": 9, "length": 3, "style": "bold"}]}).to_string());
     let events = rig.settle(300);
     let new = events.iter().position(|e| e["ev"] == "message_new").unwrap();
     let result = events.iter().position(|e| e["ev"] == "result" && int(&e["id"]) as u64 == id).unwrap();
@@ -440,8 +440,8 @@ fn sending_changes_the_id() {
     assert_eq!(events[new]["message"]["status"], "pending");
     assert_eq!((&events[result]["data"]["ids"][0], &events[changed]["old_id"]), (old, old));
     let m = rig.messages(MIA).last().unwrap().clone();
-    assert_eq!((text(&m["body"]), text(&m["status"])), ("Hallo 👋 du", "read"));
-    assert_eq!(m["styles"], json!([{"start": 9, "length": 2, "style": "bold", "url": ""}]));
+    assert_eq!((text(&m["body"]), text(&m["status"])), ("Hello 👋 you", "read"));
+    assert_eq!(m["styles"], json!([{"start": 9, "length": 3, "style": "bold", "url": ""}]));
     assert_eq!(rig.message(MIA, int(old)), Value::Null);
     assert_eq!(rig.thread(MIA)["last_status"], "read");
 }
@@ -449,17 +449,17 @@ fn sending_changes_the_id() {
 #[test]
 fn a_reply_to_a_pending_message_follows_its_id() {
     let mut rig = connected();
-    let first = int(&rig.ok(json!({"cmd": "send", "thread": MIA, "body": "eins"}))["ids"][0]);
-    let second = rig.send(json!({"cmd": "send", "thread": MIA, "body": "zwei", "reply_to": first}));
+    let first = int(&rig.ok(json!({"cmd": "send", "thread": MIA, "body": "one"}))["ids"][0]);
+    let second = rig.send(json!({"cmd": "send", "thread": MIA, "body": "two", "reply_to": first}));
     let reply = rig.message(MIA, second)["reply_to"].clone();
     assert_ne!(int(&reply["id"]), first);
-    assert_eq!((text(&reply["body"]), text(&reply["author"])), ("eins", "1000"));
+    assert_eq!((text(&reply["body"]), text(&reply["author"])), ("one", "1000"));
 }
 
 #[test]
 fn failing_and_sending_again() {
     let mut rig = connected();
-    let id = int(&rig.ok(json!({"cmd": "send", "thread": MIA, "body": "fehler"}))["ids"][0]);
+    let id = int(&rig.ok(json!({"cmd": "send", "thread": MIA, "body": "fail"}))["ids"][0]);
     let failed = rig.wait("failed", |e| e["ev"] == "message_updated" && e["message"]["status"] == "failed");
     assert_eq!(failed["message"]["id"], id);
     assert!(!text(&failed["message"]["error"]).is_empty());
@@ -481,7 +481,7 @@ fn files_and_albums() {
     std::fs::write(path("voice.ogg"), "ogg").unwrap();
     let mut attachments: Vec<Value> = (0..12).map(|i| json!({"path": path(&format!("{i}.png"))})).collect();
     attachments.push(json!({"path": path("note.txt")}));
-    let ids = rig.ok(json!({"cmd": "send", "thread": MIA, "body": "Bilder", "attachments": attachments}))["ids"].clone();
+    let ids = rig.ok(json!({"cmd": "send", "thread": MIA, "body": "Pictures", "attachments": attachments}))["ids"].clone();
     assert_eq!(list(&ids).len(), 13);
     for _ in 0..13 {
         rig.event("message_id_changed");
@@ -490,7 +490,7 @@ fn files_and_albums() {
     let album = |i: usize| text(&sent[i]["album"]).to_owned();
     assert!(!album(0).is_empty() && album(0) == album(9) && album(9) != album(10) && album(10) == album(11));
     assert_eq!(album(12), "");
-    assert_eq!((text(&sent[0]["body"]), text(&sent[1]["body"])), ("Bilder", ""));
+    assert_eq!((text(&sent[0]["body"]), text(&sent[1]["body"])), ("Pictures", ""));
     let part = &sent[0]["attachments"][0];
     assert_eq!((text(&part["kind"]), &part["width"], text(&part["state"])), ("image", &json!(40), "ready"));
     assert_eq!((text(&sent[12]["attachments"][0]["kind"]), text(&sent[12]["attachments"][0]["name"])), ("file", "note.txt"));
@@ -560,28 +560,28 @@ fn others_act() {
     rig.ok(json!({"cmd": "demo", "action": "typing", "thread": MIA, "started": true}));
     assert_eq!(rig.event("typing")["started"], true);
     assert_eq!(list(&rig.thread(MIA)["typing"]).len(), 1);
-    rig.ok(json!({"cmd": "demo", "action": "incoming", "thread": MIA, "text": "Na?"}));
+    rig.ok(json!({"cmd": "demo", "action": "incoming", "thread": MIA, "text": "Well?"}));
     assert_eq!(rig.event("typing")["started"], false);
     let id = int(&rig.event("message_new")["message"]["id"]);
     let note = rig.event("notify");
-    assert_eq!((&note["message_id"], text(&note["title"]), text(&note["body"])), (&json!(id), "Mia Sommer", "Na?"));
+    assert_eq!((&note["message_id"], text(&note["title"]), text(&note["body"])), (&json!(id), "Mia Sommer", "Well?"));
     assert_eq!(rig.thread(MIA)["unread"], 3);
     rig.ok(json!({"cmd": "demo", "action": "react", "thread": MIA, "id": id, "emoji": "🔥"}));
     let m = rig.wait("reaction", |e| e["ev"] == "message_updated" && e["message"]["id"] == id && e["message"]["reactions"] != json!([]));
     assert_eq!(m["message"]["reactions"][0], json!({"emoji": "🔥", "custom": "", "count": 1, "mine": false, "authors": [MIA]}));
-    rig.ok(json!({"cmd": "demo", "action": "edit", "thread": MIA, "id": id, "text": "Na gut"}));
+    rig.ok(json!({"cmd": "demo", "action": "edit", "thread": MIA, "id": id, "text": "All right"}));
     let m = rig.wait("edit", |e| e["ev"] == "message_updated" && e["message"]["edited"] == true && e["message"]["id"] == id);
-    assert_eq!(m["message"]["body"], "Na gut");
-    assert_eq!(rig.thread(MIA)["last_snippet"], "Na gut");
+    assert_eq!(m["message"]["body"], "All right");
+    assert_eq!(rig.thread(MIA)["last_snippet"], "All right");
     rig.ok(json!({"cmd": "demo", "action": "delete", "thread": MIA, "id": id}));
     assert_eq!(rig.event("message_removed")["ids"], json!([id]));
-    assert_eq!((&rig.thread(MIA)["unread"], &rig.thread(MIA)["last_snippet"]), (&json!(2), &json!("Nimmst du die Kamera mit?")));
+    assert_eq!((&rig.thread(MIA)["unread"], &rig.thread(MIA)["last_snippet"]), (&json!(2), &json!("Will you bring the camera?")));
 }
 
 #[test]
 fn others_read() {
     let mut rig = connected();
-    let id = rig.send(json!({"cmd": "send", "thread": FAMILY, "body": "Bin da"}));
+    let id = rig.send(json!({"cmd": "send", "thread": FAMILY, "body": "I am here"}));
     assert_eq!(rig.message(FAMILY, id)["status"], "sent");
     rig.ok(json!({"cmd": "demo", "action": "read", "thread": FAMILY}));
     rig.wait("read", |e| e["ev"] == "thread_updated" && int(&e["thread"]["last_read_outbox_id"]) == id);
@@ -628,8 +628,8 @@ fn everything(rig: &mut Rig) {
     rig.ok(json!({"cmd": "typing", "thread": MIA, "started": true}));
     rig.ok(json!({"cmd": "typing", "thread": MIA, "started": false}));
     // Draft, mute, pin, archive
-    rig.ok(json!({"cmd": "set_draft", "thread": MIA, "text": "Entwurf"}));
-    assert_eq!(rig.thread(MIA)["draft"], "Entwurf");
+    rig.ok(json!({"cmd": "set_draft", "thread": MIA, "text": "Draft"}));
+    assert_eq!(rig.thread(MIA)["draft"], "Draft");
     let id = rig.send(json!({"cmd": "send", "thread": MIA, "body": "Text"}));
     assert_eq!(rig.thread(MIA)["draft"], "");
     rig.ok(json!({"cmd": "thread_mute", "thread": MIA, "until": -1}));
@@ -648,8 +648,8 @@ fn everything(rig: &mut Rig) {
     // Changing messages
     let p = rig.ok(json!({"cmd": "message_properties", "thread": MIA, "id": id}));
     assert!(flag(&p["can_edit"]) && flag(&p["can_delete_all"]) && !list(&p["reactions"]).is_empty());
-    rig.ok(json!({"cmd": "edit", "thread": MIA, "id": id, "body": "Neuer Text"}));
-    assert_eq!((text(&rig.message(MIA, id)["body"]), &rig.message(MIA, id)["edited"]), ("Neuer Text", &json!(true)));
+    rig.ok(json!({"cmd": "edit", "thread": MIA, "id": id, "body": "New text"}));
+    assert_eq!((text(&rig.message(MIA, id)["body"]), &rig.message(MIA, id)["edited"]), ("New text", &json!(true)));
     rig.ok(json!({"cmd": "react", "thread": MIA, "id": id, "emoji": "👍"}));
     assert_eq!(rig.message(MIA, id)["reactions"][0]["mine"], true);
     rig.ok(json!({"cmd": "react", "thread": MIA, "id": id, "emoji": "👍", "remove": true}));
@@ -671,16 +671,16 @@ fn everything(rig: &mut Rig) {
     rig.ok(json!({"cmd": "poll_vote", "thread": HIKERS, "id": poll, "options": []}));
     assert_eq!(rig.message(HIKERS, poll)["poll"]["voters"], 10);
     // Search
-    let found = rig.ok(json!({"cmd": "search", "text": "hütte", "limit": 5}));
+    let found = rig.ok(json!({"cmd": "search", "text": "CAFÉ", "limit": 5}));
     assert_eq!(list(&found["messages"]).len(), 5);
-    let more = rig.ok(json!({"cmd": "search", "text": "hütte", "limit": 50, "from": found["next"]}));
+    let more = rig.ok(json!({"cmd": "search", "text": "CAFÉ", "limit": 50, "from": found["next"]}));
     assert!(!list(&more["messages"]).is_empty() && more["next"] == "");
-    let here = rig.ok(json!({"cmd": "search", "text": "hütte", "thread": HIKERS, "limit": 5}));
-    let next = rig.ok(json!({"cmd": "search", "text": "hütte", "thread": HIKERS, "limit": 5, "from": here["next"]}));
+    let here = rig.ok(json!({"cmd": "search", "text": "CAFÉ", "thread": HIKERS, "limit": 5}));
+    let next = rig.ok(json!({"cmd": "search", "text": "CAFÉ", "thread": HIKERS, "limit": 5, "from": here["next"]}));
     assert!(int(&next["messages"][0]["id"]) < int(&here["messages"][4]["id"]));
     let found = rig.ok(json!({"cmd": "search", "text": "tuxling"}));
     let kinds: Vec<&str> = list(&found["threads"]).iter().map(|t| text(&t["title"])).collect();
-    assert!(kinds.contains(&"Tuxling Neuigkeiten") && kinds.contains(&"Tuxling Community"), "{kinds:?}");
+    assert!(kinds.contains(&"Tuxling News") && kinds.contains(&"Tuxling Community"), "{kinds:?}");
     // People
     let found = rig.ok(json!({"cmd": "contact_lookup", "phone": "+4915100000002"}));
     assert_eq!((text(&found["user"]), text(&found["name"])), ("1002", "Lena Vogt"));
@@ -688,7 +688,7 @@ fn everything(rig: &mut Rig) {
     assert_eq!(rig.error(json!({"cmd": "contact_lookup", "username": "nobody"})), "not_found");
     assert_eq!(rig.ok(json!({"cmd": "chat_with", "user": "1005"}))["thread"], "1005");
     rig.ok(json!({"cmd": "user_load", "user": MIA}));
-    assert_eq!(rig.query(json!({"q": "user", "user": MIA}))["bio"], "Immer für einen Kaffee zu haben");
+    assert_eq!(rig.query(json!({"q": "user", "user": MIA}))["bio"], "Always up for a coffee");
     rig.ok(json!({"cmd": "block", "user": "1003", "blocked": true}));
     assert_eq!(rig.thread("1003")["blocked"], true);
     rig.ok(json!({"cmd": "block", "user": "1003", "blocked": false}));
@@ -701,7 +701,7 @@ fn everything(rig: &mut Rig) {
     assert_eq!((&r["count"], &r["end"]), (&json!(0), &json!(true)));
     let g = rig.query(json!({"q": "group", "thread": HIKERS}));
     assert_eq!((list(&g["members"]).len(), &g["members"][0]["role"]), (32, &json!("owner")));
-    assert_eq!((&g["members_complete"], &g["description"]), (&json!(true), &json!("Jeden zweiten Sonntag raus.")));
+    assert_eq!((&g["members_complete"], &g["description"]), (&json!(true), &json!("Out every other Sunday.")));
     assert_eq!(rig.ok(json!({"cmd": "group_load", "thread": FAMILY}))["end"], true);
     assert_eq!(list(&rig.query(json!({"q": "group", "thread": FAMILY}))["members"]).len(), 3);
     rig.ok(json!({"cmd": "group_load", "thread": NEWS}));
@@ -716,11 +716,11 @@ fn everything(rig: &mut Rig) {
     assert_eq!(rig.ok(json!({"cmd": "thread_join", "thread": community}))["thread"], community.as_str());
     assert_eq!((&rig.thread(&community)["joined"], &rig.thread(&community)["listed"]), (&json!(true), &json!(true)));
     assert_eq!(int(&link(rig, "https://t.me/tuxling_demo/2")["id"]), 2 << 20);
-    let r = link(rig, "https://t.me/+DemoEinladung");
+    let r = link(rig, "https://t.me/+DemoInvite");
     assert_eq!((text(&r["type"]), int(&r["member_count"])), ("join", 23));
-    let joined = rig.ok(json!({"cmd": "link_join", "url": "https://t.me/+DemoEinladung"}));
+    let joined = rig.ok(json!({"cmd": "link_join", "url": "https://t.me/+DemoInvite"}));
     assert_eq!(rig.thread(text(&joined["thread"]))["joined"], true);
-    assert_eq!(link(rig, "https://t.me/+DemoEinladung")["type"], "thread");
+    assert_eq!(link(rig, "https://t.me/+DemoInvite")["type"], "thread");
     assert_eq!(link(rig, "https://t.me/a/b/c")["type"], "unsupported");
     // Leaving and deleting
     rig.ok(json!({"cmd": "thread_delete", "thread": community}));
@@ -731,16 +731,16 @@ fn everything(rig: &mut Rig) {
     // The own profile
     let picture = rig.dir.path().join("outbox/me.png");
     image::RgbImage::new(20, 20).save(&picture).unwrap();
-    rig.ok(json!({"cmd": "profile_set", "first_name": "Sascha", "bio": "Neu hier", "avatar": picture}));
+    rig.ok(json!({"cmd": "profile_set", "first_name": "Sascha", "bio": "New here", "avatar": picture}));
     let p = rig.query(json!({"q": "profile"}));
-    assert_eq!((text(&p["first_name"]), text(&p["last_name"]), text(&p["bio"])), ("Sascha", "Berg", "Neu hier"));
+    assert_eq!((text(&p["first_name"]), text(&p["last_name"]), text(&p["bio"])), ("Sascha", "Berg", "New here"));
     assert_eq!(p["avatar"], json!(picture));
     rig.ok(json!({"cmd": "profile_set", "avatar": ""}));
     assert_eq!(rig.query(json!({"q": "profile"}))["avatar"], "");
     assert_eq!(rig.ok(json!({"cmd": "threads_load", "archived": false, "limit": 50}))["end"], true);
     assert!(int(&rig.query(json!({"q": "storage"}))["files_bytes"]) > 0);
     let bot = "1050";
-    rig.send(json!({"cmd": "send", "thread": bot, "body": "Merk dir das"}));
+    rig.send(json!({"cmd": "send", "thread": bot, "body": "Remember this"}));
     rig.wait("answer", |e| e["ev"] == "message_new" && e["message"]["author"] == bot);
 }
 
@@ -793,7 +793,7 @@ fn large_accounts() {
     let (first, second) = (page(0, ""), page(50, ""));
     assert_eq!((first.len(), second.len()), (50, 50));
     assert!(text(&first[49]["name"]) <= text(&second[0]["name"]) && first[49] != second[0]);
-    assert!(page(0, "zus").iter().all(|c| text(&c["name"]).ends_with("Zusatz")));
+    assert!(page(0, "ext").iter().all(|c| text(&c["name"]).ends_with("Extra")));
     assert_eq!(page(0, "+4915100000001").len(), 1);
     assert!(page(5000, "").is_empty());
     assert_eq!(list(&rig.query(json!({"q": "contacts"}))).len(), 1034);

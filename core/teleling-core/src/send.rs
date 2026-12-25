@@ -426,8 +426,8 @@ mod tests {
     #[test]
     fn polls_and_places() {
         let of = |v: Value| poll(&v, 3).map_err(|e| text(&json!(e.to_string())).split(':').next().unwrap().to_owned());
-        let p = of(json!({"question": " Wann? ", "options": ["Heute", "Morgen"]})).unwrap();
-        assert_eq!((text(&p["question"]["text"]), &p["is_anonymous"], kind(&p["type"])), ("Wann?", &json!(true), "inputPollTypeRegular"));
+        let p = of(json!({"question": " When? ", "options": ["Today", "Tomorrow"]})).unwrap();
+        assert_eq!((text(&p["question"]["text"]), &p["is_anonymous"], kind(&p["type"])), ("When?", &json!(true), "inputPollTypeRegular"));
         let quiz = |correct: Value, multiple: bool| {
             of(json!({"question": "?", "options": ["a", "b"], "quiz": true, "correct": correct, "multiple": multiple}))
         };

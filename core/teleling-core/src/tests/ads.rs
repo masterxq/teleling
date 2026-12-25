@@ -16,7 +16,7 @@ fn asked(rig: &Rig, name: &str) -> Vec<Value> {
 
 fn channel_without_ad(rig: &Rig) -> String {
     let threads = rig.query(json!({"q": "threads"}));
-    let quiet = list(&threads).iter().find(|t| t["title"] == "Stiller Kanal");
+    let quiet = list(&threads).iter().find(|t| t["title"] == "Quiet channel");
     quiet.map(|t| text(&t["id"]).to_owned()).unwrap_or("-1000000002007".into())
 }
 
@@ -66,7 +66,7 @@ pub fn everything(rig: &mut Rig) {
     assert_eq!(rig.error(json!({"cmd": "ads_load", "thread": "99"})), "not_found");
     // The search
     let search = |rig: &mut Rig, text: &str| rig.ok(json!({"cmd": "ads_search", "text": text}))["ads"].clone();
-    assert_eq!((search(rig, " "), search(rig, "wandern")), (json!([]), json!([])));
+    assert_eq!((search(rig, " "), search(rig, "hiking")), (json!([]), json!([])));
     let found = search(rig, "Tuxling");
     assert_eq!((list(&found).len(), text(&found[0]["thread"]["title"])), (1, "Tuxling Community"));
     let id = found[0]["id"].clone();
@@ -90,15 +90,15 @@ pub fn everything(rig: &mut Rig) {
     let id = load(rig, NEWS)["id"].clone();
     let first = report(rig, NEWS, &id, &Value::Null);
     assert_eq!((text(&first["state"]), list(&first["options"]).len()), ("choose", 4));
-    assert_eq!(report(rig, NEWS, &id, &option(&first, "Weniger Werbung"))["state"], "premium_required");
-    let second = report(rig, NEWS, &id, &option(&first, "Etwas anderes"));
+    assert_eq!(report(rig, NEWS, &id, &option(&first, "Fewer adverts"))["state"], "premium_required");
+    let second = report(rig, NEWS, &id, &option(&first, "Something else"));
     assert_eq!(second["state"], "choose");
-    assert_eq!(report(rig, NEWS, &id, &option(&second, "Falsche Angaben"))["state"], "reported");
+    assert_eq!(report(rig, NEWS, &id, &option(&second, "False claims"))["state"], "reported");
     assert_eq!(load(rig, NEWS), Value::Null);
     assert_eq!(report(rig, NEWS, &id, &Value::Null)["state"], "expired");
     let id = found[0]["id"].clone();
     let first = report(rig, "", &id, &Value::Null);
-    assert_eq!(report(rig, "", &id, &option(&first, "Keine Werbung mehr zeigen"))["state"], "hidden");
+    assert_eq!(report(rig, "", &id, &option(&first, "Show no more adverts"))["state"], "hidden");
     assert_eq!((load(rig, BOT), search(rig, "demo")), (Value::Null, json!([])));
 }
 

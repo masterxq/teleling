@@ -38,12 +38,12 @@ pub fn everything(rig: &mut Rig) {
 
 fn files_as_they_are(rig: &mut Rig) {
     let outbox = rig.dir.path().join("outbox");
-    let photo = outbox.join("Mein Bild (1).jpg");
+    let photo = outbox.join("My picture (1).jpg");
     image::RgbImage::new(900, 600).save(&photo).unwrap();
     std::fs::write(outbox.join("Film.mp4"), "film").unwrap();
     let before = std::fs::read(&photo).unwrap();
     let attachments = json!([{"path": photo, "as_file": true}, {"path": outbox.join("Film.mp4"), "as_file": true, "thumb": photo}]);
-    let ids = rig.ok(json!({"cmd": "send", "thread": LENA, "body": "Unverändert", "silent": true, "attachments": attachments}));
+    let ids = rig.ok(json!({"cmd": "send", "thread": LENA, "body": "Unchanged", "silent": true, "attachments": attachments}));
     assert_eq!(list(&ids["ids"]).len(), 2);
     let asked = request(rig, "sendMessageAlbum");
     assert_eq!(asked["options"]["disable_notification"], true);
@@ -57,7 +57,7 @@ fn files_as_they_are(rig: &mut Rig) {
     let messages = rig.messages(LENA);
     let [first, second] = &messages[messages.len() - 2..] else { panic!() };
     assert!(!text(&first["album"]).is_empty() && first["album"] == second["album"]);
-    for (m, name) in [(first, "Mein Bild (1).jpg"), (second, "Film.mp4")] {
+    for (m, name) in [(first, "My picture (1).jpg"), (second, "Film.mp4")] {
         let part = &m["attachments"][0];
         assert_eq!((text(&part["kind"]), text(&part["name"])), ("file", name));
         let thumb = image::open(text(&part["thumb"])).unwrap();
@@ -73,10 +73,10 @@ fn scheduling(rig: &mut Rig) {
     rig.settle(50);
     let at = now_ms() + HOUR;
     let send = |body: &str, at: i64| json!({"cmd": "send", "thread": LENA, "body": body, "silent": true, "send_at": at});
-    rig.ok(send("später", at + HOUR));
-    rig.ok(send("früher", at));
+    rig.ok(send("later", at + HOUR));
+    rig.ok(send("earlier", at));
     let found = stored(rig, LENA);
-    assert_eq!(found.iter().map(|m| text(&m["body"])).collect::<Vec<_>>(), ["früher", "später"]);
+    assert_eq!(found.iter().map(|m| text(&m["body"])).collect::<Vec<_>>(), ["earlier", "later"]);
     assert_eq!(int(&found[0]["scheduled"]["ts"]), at / 1000 * 1000);
     let options = request(rig, "sendMessage")["options"].clone();
     assert_eq!((&options["disable_notification"], int(&options["scheduling_state"]["send_date"])), (&json!(true), at / 1000));
@@ -90,18 +90,18 @@ fn scheduling(rig: &mut Rig) {
     let id = found[0]["id"].clone();
     let p = rig.ok(json!({"cmd": "message_properties", "thread": LENA, "id": id}));
     assert_eq!((&p["can_reschedule"], &p["can_edit"]), (&json!(true), &json!(true)));
-    rig.ok(json!({"cmd": "edit", "thread": LENA, "id": id, "body": "geändert"}));
+    rig.ok(json!({"cmd": "edit", "thread": LENA, "id": id, "body": "changed"}));
     rig.ok(json!({"cmd": "scheduled_move", "thread": LENA, "id": id, "send_at": at + 3 * HOUR}));
     rig.event("scheduled_changed");
     let found = scheduled(rig, LENA);
-    assert_eq!(found.iter().map(|m| text(&m["body"])).collect::<Vec<_>>(), ["später", "geändert"]);
+    assert_eq!(found.iter().map(|m| text(&m["body"])).collect::<Vec<_>>(), ["later", "changed"]);
     assert_eq!(rig.error(json!({"cmd": "scheduled_move", "thread": LENA, "id": id})), "invalid_command");
     // Deleting, sending now
     rig.settle(20);
     rig.ok(json!({"cmd": "delete", "thread": LENA, "ids": [found[0]["id"]], "scope": "me"}));
     rig.ok(json!({"cmd": "scheduled_send", "thread": LENA, "ids": [found[1]["id"]]}));
     let new = rig.event("message_new")["message"].clone();
-    assert_eq!((text(&new["body"]), &new["scheduled"], text(&new["status"])), ("geändert", &Value::Null, "sent"));
+    assert_eq!((text(&new["body"]), &new["scheduled"], text(&new["status"])), ("changed", &Value::Null, "sent"));
     assert_ne!(new["id"], found[1]["id"]);
     assert!(!rig.settle(50).iter().any(|e| e["ev"] == "message_removed"));
     assert!(scheduled(rig, LENA).is_empty());
@@ -132,8 +132,8 @@ fn scheduling(rig: &mut Rig) {
     // Times that are none
     assert_eq!(rig.error(json!({"cmd": "send", "thread": LENA, "body": "x", "when_online": true})), "forbidden");
     assert_eq!(rig.error(send("x", now_ms() + 400 * 24 * HOUR)), "too_far");
-    let id = rig.send(send("sofort", now_ms() + 2000));
-    assert_eq!(rig.message(LENA, id)["body"], "sofort");
+    let id = rig.send(send("at once", now_ms() + 2000));
+    assert_eq!(rig.message(LENA, id)["body"], "at once");
 }
 
 fn collection(rig: &mut Rig) {
@@ -171,11 +171,11 @@ fn collection(rig: &mut Rig) {
     }
     // Searching
     let count = |v: &Value, field: &str| list(&v[field]).len();
-    let found = rig.ok(json!({"cmd": "sticker_sets_search", "text": "film"}));
+    let found = rig.ok(json!({"cmd": "sticker_sets_search", "text": "clip"}));
     assert_eq!(count(&found, "sets"), 1);
     let own = rig.ok(json!({"cmd": "stickers_search", "text": "👍", "offset": 5, "limit": 50}));
     assert_eq!(count(&own, "stickers"), 7);
-    let all = rig.ok(json!({"cmd": "stickers_search", "text": "Filmchen", "online": true}));
+    let all = rig.ok(json!({"cmd": "stickers_search", "text": "Clips", "online": true}));
     assert_eq!(count(&all, "stickers"), 6);
     assert_eq!(count(&rig.ok(json!({"cmd": "stickers_search", "text": "👍", "online": true, "offset": 90})), "stickers"), 0);
     // Sending, favourites and recent ones
@@ -198,9 +198,9 @@ fn collection(rig: &mut Rig) {
     // GIFs
     let gifs = rig.ok(json!({"cmd": "gifs_load", "offset": 1, "limit": 1}));
     assert_eq!((count(&gifs, "gifs"), &gifs["total"], text(&gifs["gifs"][0]["mime"])), (1, &json!(3), "video/mp4"));
-    let id = rig.send(json!({"cmd": "send", "thread": LENA, "gif": gifs["gifs"][0], "body": "Schau"}));
+    let id = rig.send(json!({"cmd": "send", "thread": LENA, "gif": gifs["gifs"][0], "body": "Look"}));
     let m = rig.message(LENA, id);
-    assert_eq!((text(&m["body"]), text(&m["attachments"][0]["kind"])), ("Schau", "animation"));
+    assert_eq!((text(&m["body"]), text(&m["attachments"][0]["kind"])), ("Look", "animation"));
     let file = m["attachments"][0]["file_id"].clone();
     for (saved, total) in [(false, 2), (true, 3)] {
         rig.ok(json!({"cmd": "gif_save", "file_id": file, "saved": saved}));
@@ -214,18 +214,18 @@ fn places_and_polls(rig: &mut Rig) {
     assert_eq!((&place["lat"], &place["accuracy"], &place["live"]), (&json!(51.8), &json!(12.5), &json!(false)));
     let limits = rig.query(json!({"q": "limits"}));
     assert_eq!((&limits["poll_options"], &limits["message_length"]), (&json!(12), &json!(4096)));
-    let quiz = json!({"question": "Was ist Tux?", "options": ["Ein Pinguin", "Ein Bär"], "quiz": true, "correct": [0],
-        "explanation": "Seit 1996", "anonymous": false});
+    let quiz = json!({"question": "What is Tux?", "options": ["A penguin", "A bear"], "quiz": true, "correct": [0],
+        "explanation": "Since 1996", "anonymous": false});
     let id = rig.send(json!({"cmd": "send", "thread": HIKERS, "poll": quiz}));
     let poll = rig.message(HIKERS, id)["poll"].clone();
-    assert_eq!((&poll["quiz"], &poll["correct"], text(&poll["explanation"])), (&json!(true), &json!([0]), "Seit 1996"));
+    assert_eq!((&poll["quiz"], &poll["correct"], text(&poll["explanation"])), (&json!(true), &json!([0]), "Since 1996"));
     assert_eq!((&poll["anonymous"], &poll["ended"]), (&json!(false), &json!(false)));
     let p = rig.ok(json!({"cmd": "message_properties", "thread": HIKERS, "id": id}));
     assert_eq!((&p["can_stop_poll"], &p["can_edit"]), (&json!(true), &json!(false)));
     rig.ok(json!({"cmd": "poll_stop", "thread": HIKERS, "id": id}));
     assert_eq!(rig.message(HIKERS, id)["poll"]["ended"], true);
     assert_eq!(rig.ok(json!({"cmd": "message_properties", "thread": HIKERS, "id": id}))["can_stop_poll"], false);
-    rig.send(json!({"cmd": "send", "thread": HIKERS, "poll": {"question": "Wann?", "options": ["Heute", "Morgen"], "multiple": true}}));
+    rig.send(json!({"cmd": "send", "thread": HIKERS, "poll": {"question": "When?", "options": ["Today", "Tomorrow"], "multiple": true}}));
     let many: Vec<String> = (0..13).map(|i| i.to_string()).collect();
     let poll = json!({"question": "?", "options": many});
     assert_eq!(rig.error(json!({"cmd": "send", "thread": HIKERS, "poll": poll})), "invalid_command");
@@ -278,7 +278,7 @@ fn messages_keep_their_order() {
     let path = rig.dir.path().join("outbox/large.png");
     image::RgbImage::new(1500, 1500).save(&path).unwrap();
     let first = rig.core.command(&json!({"cmd": "send", "thread": LENA, "attachments": [{"path": path, "as_file": true}]}).to_string());
-    let text_id = int(&rig.ok(json!({"cmd": "send", "thread": LENA, "body": "danach"}))["ids"][0]);
+    let text_id = int(&rig.ok(json!({"cmd": "send", "thread": LENA, "body": "after that"}))["ids"][0]);
     let picture = rig.wait("result", |e| e["ev"] == "result" && int(&e["id"]) as u64 == first);
     assert!(int(&picture["data"]["ids"][0]) < text_id);
 }
@@ -287,7 +287,7 @@ fn messages_keep_their_order() {
 #[test]
 fn draining_waits_for_scheduled_messages() {
     let mut rig = start("");
-    rig.ok(json!({"cmd": "send", "thread": LENA, "body": "später", "send_at": now_ms() + HOUR}));
+    rig.ok(json!({"cmd": "send", "thread": LENA, "body": "later", "send_at": now_ms() + HOUR}));
     assert_eq!(scheduled(&mut rig, LENA)[0]["status"], "pending");
     rig.settle(20);
     rig.ok(json!({"cmd": "connect", "mode": "drain"}));

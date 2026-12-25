@@ -112,7 +112,7 @@ private:
             }
             data = {{u"end"_s, true}};
         } else if (cmd == u"search") {
-            data = {{u"messages"_s, QJsonArray{message(3, u"Treffpunkt um neun"_s)}},
+            data = {{u"messages"_s, QJsonArray{message(3, u"Meeting point at nine"_s)}},
                     {u"threads"_s, QJsonArray{chat(u"99"_s, u"0"_s)}},
                     {u"next"_s, c.value(u"from").toString().isEmpty() ? u"more"_s : QString()}};
         }
@@ -221,14 +221,14 @@ private Q_SLOTS:
         QAbstractItemModelTester tester(&m);
         m.setThread(u"7"_s);
         QTRY_VERIFY(!m.loading());
-        QJsonObject pending = message(1000, u"Hallo"_s, true);
+        QJsonObject pending = message(1000, u"Hello"_s, true);
         pending[u"status"_s] = u"pending"_s;
         m_core->send({{u"ev"_s, u"message_new"_s}, {u"message"_s, pending}});
         QCOMPARE(m.count(), 4);
         QSignalSpy moved(&m, &QAbstractItemModel::rowsMoved);
         QSignalSpy inserted(&m, &QAbstractItemModel::rowsInserted);
         QSignalSpy removed(&m, &QAbstractItemModel::rowsRemoved);
-        m_core->send({{u"ev"_s, u"message_id_changed"_s}, {u"thread"_s, u"7"_s}, {u"old_id"_s, 1000}, {u"message"_s, message(40, u"Hallo"_s, true)}});
+        m_core->send({{u"ev"_s, u"message_id_changed"_s}, {u"thread"_s, u"7"_s}, {u"old_id"_s, 1000}, {u"message"_s, message(40, u"Hello"_s, true)}});
         QCOMPARE(m.count(), 4);
         QCOMPARE(m.indexOfId(40), 0);
         QCOMPARE(m.indexOfId(1000), -1);
@@ -247,10 +247,10 @@ private Q_SLOTS:
         QAbstractItemModelTester tester(&m);
         m.setThread(u"7"_s);
         QTRY_VERIFY(!m.loading());
-        m_core->send({{u"ev"_s, u"message_new"_s}, {u"message"_s, message(25, u"wartet"_s, true)}});
-        m_core->send({{u"ev"_s, u"message_new"_s}, {u"message"_s, message(30, u"neu"_s)}});
+        m_core->send({{u"ev"_s, u"message_new"_s}, {u"message"_s, message(25, u"waiting"_s, true)}});
+        m_core->send({{u"ev"_s, u"message_new"_s}, {u"message"_s, message(30, u"new"_s)}});
         QCOMPARE(m.indexOfId(25), 1);
-        m_core->send({{u"ev"_s, u"message_id_changed"_s}, {u"thread"_s, u"7"_s}, {u"old_id"_s, 25}, {u"message"_s, message(35, u"wartet"_s, true)}});
+        m_core->send({{u"ev"_s, u"message_id_changed"_s}, {u"thread"_s, u"7"_s}, {u"old_id"_s, 25}, {u"message"_s, message(35, u"waiting"_s, true)}});
         QCOMPARE(m.indexOfId(35), 0);
         QCOMPARE(m.indexOfId(30), 1);
         QCOMPARE(m.count(), 4);
@@ -259,15 +259,15 @@ private Q_SLOTS:
     void albumsShareARow()
     {
         fill(2);
-        m_core->server << message(30, QString(), false, u"a"_s) << message(31, u"Drei Bilder"_s, false, u"a"_s) << message(32, QString(), false, u"a"_s)
-                       << message(40, u"danach"_s);
+        m_core->server << message(30, QString(), false, u"a"_s) << message(31, u"Three pictures"_s, false, u"a"_s) << message(32, QString(), false, u"a"_s)
+                       << message(40, u"after that"_s);
         m_core->memory = 6;
         MessageModel m;
         QAbstractItemModelTester tester(&m);
         m.setThread(u"7"_s);
         QTRY_VERIFY(!m.loading());
         QCOMPARE(m.count(), 4);
-        QCOMPARE(at(m, 1, MessageModel::BodyRole).toString(), u"Drei Bilder"_s);
+        QCOMPARE(at(m, 1, MessageModel::BodyRole).toString(), u"Three pictures"_s);
         QCOMPARE(at(m, 1, MessageModel::IdRole).toLongLong(), 31);
         QCOMPARE(at(m, 1, MessageModel::IdsRole).toList().size(), 3);
         const QVariantList atts = at(m, 1, MessageModel::AttachmentsRole).toList();
@@ -337,7 +337,7 @@ private Q_SLOTS:
         MessageModel m;
         m.setThread(u"7"_s);
         m_core->memory = 0;
-        m_core->server << message(2000, u"nach der Luecke"_s);
+        m_core->server << message(2000, u"after the gap"_s);
         m_core->send({{u"ev"_s, u"history_reset"_s}, {u"thread"_s, u"7"_s}});
         QCOMPARE(m.count(), 40); // nothing flashes away
         QTRY_COMPARE(m.indexOfId(2000), 0);
@@ -370,7 +370,7 @@ private Q_SLOTS:
     void searchPages()
     {
         MessageSearchModel m;
-        m.setFilterText(u"treff"_s);
+        m.setFilterText(u"meet"_s);
         QTRY_COMPARE(m.count(), 1);
         QCOMPARE(m.threads().size(), 1);
         QVERIFY(m.canFetchMore({}));

@@ -559,7 +559,7 @@ private Q_SLOTS:
     void phoneBookReadyForNotifications()
     {
         PeopleModel model;
-        model.people = {{u"Mama"_s, {u"0151 1234567"_s}}};
+        model.people = {{u"Mum"_s, {u"0151 1234567"_s}}};
         AddressBook book;
         book.setSourceModel(&model);
         book.setEnabled(true);
@@ -573,7 +573,7 @@ private Q_SLOTS:
         core.queryReplies.insert(u"account"_s, QJsonObject{{u"state"_s, u"registered"_s}});
         core.emitEvent(u"account_state"_s, QJsonObject{{u"state"_s, u"registered"_s}});
         QTRY_COMPARE(model.read.size(), 1);
-        QCOMPARE(contacts.phoneBookName(u"+491511234567"_s), u"Mama"_s);
+        QCOMPARE(contacts.phoneBookName(u"+491511234567"_s), u"Mum"_s);
     }
 };
 

@@ -139,7 +139,7 @@ impl Server {
             "checkAuthenticationCode" if text(&r["code"]) != CODE => return fail(400, "PHONE_CODE_INVALID"),
             "checkAuthenticationCode" if matches!(ending, '2' | '5') => self.wait_for_password(ending == '2', ""),
             "checkAuthenticationCode" if ending == '3' => self.set_auth(json!({"@type": "authorizationStateWaitRegistration",
-                "terms_of_service": terms("Sei nett zu den anderen.")})),
+                "terms_of_service": terms("Be kind to the others.")})),
             "checkAuthenticationCode" => self.sign_in(),
             "checkAuthenticationPassword" if text(&r["password"]) != PASSWORD => return fail(400, "PASSWORD_HASH_INVALID"),
             "checkAuthenticationPassword" => self.sign_in(),
@@ -168,7 +168,7 @@ impl Server {
     }
 
     fn wait_for_password(&mut self, has_recovery: bool, sent_to: &str) {
-        self.set_auth(json!({"@type": "authorizationStateWaitPassword", "password_hint": "Name dieses Modus",
+        self.set_auth(json!({"@type": "authorizationStateWaitPassword", "password_hint": "Name of this mode",
             "has_recovery_email_address": has_recovery, "has_passport_data": false, "recovery_email_address_pattern": sent_to}));
     }
 

@@ -229,7 +229,7 @@ private Q_SLOTS:
         QFETCH(QString, kind);
         chat(u"Mia Sommer"_s);
         QVERIFY(!item("asFileSwitch"));
-        const QString file = m_dir.filePath(u"Bild.jpg"_s);
+        const QString file = m_dir.filePath(u"Picture.jpg"_s);
         QImage picture(320, 200, QImage::Format_RGB32);
         picture.fill(Qt::darkGreen);
         QVERIFY(picture.save(file));
@@ -245,7 +245,7 @@ private Q_SLOTS:
         QTRY_COMPARE(m_new.size(), 1);
         QCOMPARE(part(m_new.first()).value(u"kind"_s).toString(), kind);
         if (asFile)
-            QCOMPARE(part(m_new.first()).value(u"name"_s).toString(), u"Bild.jpg"_s);
+            QCOMPARE(part(m_new.first()).value(u"name"_s).toString(), u"Picture.jpg"_s);
         QVERIFY(!composer()->property("asFileChosen").toBool());
         QVERIFY(!item("asFileSwitch"));
     }
@@ -254,7 +254,7 @@ private Q_SLOTS:
     void silent()
     {
         chat(u"Mia Sommer"_s);
-        composer()->setProperty("text", u"leise"_s);
+        composer()->setProperty("text", u"quietly"_s);
         QTest::qWait(200);
         hold(item("sendButton"));
         QTRY_VERIFY(popup("sendMenu"));
@@ -262,7 +262,7 @@ private Q_SLOTS:
         QCOMPARE(shownActions(popup("sendMenu")).size(), 3);
         act(popup("sendMenu"), "actions", u"Send without sound"_s);
         QTRY_COMPARE(m_new.size(), 1);
-        QCOMPARE(m_new.first().value(u"body"_s).toString(), u"leise"_s);
+        QCOMPARE(m_new.first().value(u"body"_s).toString(), u"quietly"_s);
         QVERIFY(composer()->property("text").toString().isEmpty());
     }
 
@@ -270,7 +270,7 @@ private Q_SLOTS:
     {
         chat(u"Lena Vogt"_s);
         QVERIFY(!item("scheduledButton"));
-        composer()->setProperty("text", u"später"_s);
+        composer()->setProperty("text", u"later"_s);
         QTest::qWait(200);
         hold(item("sendButton"));
         QTRY_VERIFY(popup("sendMenu"));
@@ -310,10 +310,10 @@ private Q_SLOTS:
         };
         menu(u"Edit"_s);
         QTRY_VERIFY(item("scheduledComposer"));
-        item("scheduledComposer")->setProperty("text", u"noch später"_s);
+        item("scheduledComposer")->setProperty("text", u"even later"_s);
         QMetaObject::invokeMethod(item("scheduledComposer"), "send", Q_ARG(QVariant, QVariant()));
         QTRY_VERIFY(!item("scheduledComposer"));
-        QTRY_COMPARE(item("scheduledRow") ? item("scheduledRow")->property("body").toString() : QString(), u"noch später"_s);
+        QTRY_COMPARE(item("scheduledRow") ? item("scheduledRow")->property("body").toString() : QString(), u"even later"_s);
 
         QTest::qWait(300);
         menu(u"Change the time…"_s);
@@ -326,10 +326,10 @@ private Q_SLOTS:
         QTest::qWait(500);
         menu(u"Send now"_s);
         QTRY_COMPARE(m_new.size(), 1);
-        QCOMPARE(m_new.first().value(u"body"_s).toString(), u"noch später"_s);
+        QCOMPARE(m_new.first().value(u"body"_s).toString(), u"even later"_s);
         QTRY_VERIFY(!item("scheduledRow"));
 
-        QVERIFY(!result(api()->send({{u"thread"_s, session->threadByTitle(u"Lena Vogt"_s)}, {u"body"_s, u"weg damit"_s},
+        QVERIFY(!result(api()->send({{u"thread"_s, session->threadByTitle(u"Lena Vogt"_s)}, {u"body"_s, u"away with it"_s},
                                      {u"send_at"_s, later.toMSecsSinceEpoch()}})).contains(u"error"_s));
         QTRY_VERIFY(item("scheduledRow"));
         QTest::qWait(500);
@@ -379,13 +379,13 @@ private Q_SLOTS:
     void movingSticker_data()
     {
         QTest::addColumn<QString>("set");
-        QTest::newRow("tgs") << u"Bewegt"_s;
-        QTest::newRow("webm") << u"Filmchen"_s;
+        QTest::newRow("tgs") << u"Moving"_s;
+        QTest::newRow("webm") << u"Clips"_s;
     }
     void movingSticker()
     {
         QFETCH(QString, set);
-        if (set == u"Filmchen") {
+        if (set == u"Clips") {
             const QVariantMap found = result(api()->request(u"sticker_set_load"_s, {{u"name"_s, u"tuxling_demo"_s}})).value(u"set"_s).toMap();
             result(api()->request(u"sticker_set_install"_s, {{u"set"_s, found.value(u"id"_s)}, {u"installed"_s, true}}));
         }
@@ -498,15 +498,15 @@ private Q_SLOTS:
 
     void poll()
     {
-        chat(u"Wandergruppe"_s);
+        chat(u"Hiking group"_s);
         click(item("attachButton"));
         QTRY_VERIFY(popup("attachSheet"));
         act(popup("attachSheet"), "actions", u"Poll…"_s);
         QTRY_VERIFY(item("pollQuestion"));
         QTest::qWait(500);
-        item("pollQuestion")->setProperty("text", u"Wohin?"_s);
+        item("pollQuestion")->setProperty("text", u"Where to?"_s);
         QCOMPARE(items("pollOption").size(), 2);
-        items("pollOption").at(0)->setProperty("text", u"Berg"_s);
+        items("pollOption").at(0)->setProperty("text", u"Mountain"_s);
         QVERIFY(!item("formSubmit")->isEnabled());
         items("pollOption").at(1)->setProperty("text", u"See"_s);
         QTRY_COMPARE(items("pollOption").size(), 3); // one more to go on with
@@ -541,10 +541,10 @@ private Q_SLOTS:
     // Nothing is offered that the chat does not take.
     void textOnly()
     {
-        chat(u"Nur Text"_s);
+        chat(u"Text only"_s);
         QVERIFY(!item("stickerButton"));
         QVERIFY(item("composerField")->isEnabled());
-        const QVariantMap can = api()->thread(session->threadByTitle(u"Nur Text"_s)).value(u"can"_s).toMap();
+        const QVariantMap can = api()->thread(session->threadByTitle(u"Text only"_s)).value(u"can"_s).toMap();
         QCOMPARE(item("attachButton") != nullptr, can.value(u"location"_s).toBool());
         if (item("attachButton")) {
             click(item("attachButton"));

@@ -30,7 +30,7 @@ const MARKER: &str = ".teleling-demo";
 const CODE: &str = "12345";
 const PASSWORD: &str = "demo";
 /// Text of messages that cannot be sent.
-const FAILING: &str = "fehler";
+const FAILING: &str = "fail";
 
 #[derive(Debug, Clone)]
 pub struct Options {
@@ -299,7 +299,7 @@ impl Server {
         if self.link_generation != generation || !self.signed_in() {
             return;
         }
-        let texts = ["Bist du schon unterwegs?", "Ich bringe Kuchen mit.", "Guck mal aus dem Fenster!", "Bis gleich."];
+        let texts = ["Are you on your way yet?", "I'm bringing cake.", "Look out of the window!", "See you soon."];
         let step = self.simulated;
         self.simulated += 1;
         let (chat, sender) = if step % 3 == 2 { (fixtures::FAMILY, fixtures::PAPA) } else { (fixtures::MIA, fixtures::MIA) };
@@ -542,7 +542,7 @@ impl Server {
             "new_session" => self.happens(Self::new_session),
             "terms" => self.happens(|s| s.new_terms()),
             "service_notice" => {
-                self.happens(move |s| s.service_notice(if message.is_empty() { "Mitteilung von Telegram" } else { &message }));
+                self.happens(move |s| s.service_notice(if message.is_empty() { "Notice from Telegram" } else { &message }));
             }
             _ => return self.act_in_chat(r, &action),
         }
@@ -563,7 +563,7 @@ impl Server {
             id => id,
         };
         let content = world::formatted(match text(&r["text"]) {
-            "" => "Hallo!",
+            "" => "Hello!",
             text => text,
         });
         let r = r.clone();
@@ -656,7 +656,7 @@ impl Server {
         if self.w.is_bot(chat) {
             self.after(self.options.delay, move |s| {
                 s.others_read(chat);
-                s.incoming(chat, chat, world::text_content(world::formatted("Das habe ich notiert.")));
+                s.incoming(chat, chat, world::text_content(world::formatted("I made a note of that.")));
             });
         } else if chat > 0 {
             self.after(self.options.delay * 4, move |s| s.happens(move |s| s.others_read(chat)));

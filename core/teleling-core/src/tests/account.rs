@@ -3,7 +3,7 @@
 
 use super::*;
 
-const SECRETS: [&str; 6] = ["geheim-alt", "geheim-neu", "geheim-code", "geheim-link", "geheim@example.org", "geheim-hinweis"];
+const SECRETS: [&str; 6] = ["hushhush-old", "hushhush-new", "hushhush-code", "hushhush-link", "hushhush@example.org", "hushhush-hint"];
 
 /// Every command of the own account except the end of it.
 pub fn own_account(rig: &mut Rig) {
@@ -15,7 +15,7 @@ pub fn own_account(rig: &mut Rig) {
     assert_eq!((&all[1]["type"], &all[2]["type"]), (&json!("web"), &json!("phone")));
     assert!(int(&all[1]["login_ts"]) > 1_700_000_000_000);
     let r = rig.ok(json!({"cmd": "device_link", "url": "tg://login?token=demo"}));
-    assert_eq!(r["session"]["device"], "Gekoppeltes Gerät");
+    assert_eq!(r["session"]["device"], "Linked device");
     rig.event("sessions_changed");
     assert_eq!(sessions(rig).len(), 4);
     assert_eq!(rig.error(json!({"cmd": "device_link", "url": "tg://login?token=expired"})), "link_expired");
@@ -28,7 +28,7 @@ pub fn own_account(rig: &mut Rig) {
     rig.settle(20);
     rig.ok(json!({"cmd": "demo", "action": "new_session"}));
     let new = rig.wait("session_unconfirmed", |e| e["ev"] == "session_unconfirmed" && e["count"] == 1);
-    assert_eq!((&new["device"], &new["location"]), (&json!("Fremdes Gerät"), &json!("Hamburg, Deutschland")));
+    assert_eq!((&new["device"], &new["location"]), (&json!("Strange device"), &json!("Hamburg, Germany")));
     assert_eq!(sessions(rig).iter().filter(|s| flag(&s["unconfirmed"])).count(), 1);
     rig.ok(json!({"cmd": "session_confirm", "id": new["id"]}));
     let done = rig.wait("session_unconfirmed", |e| e["ev"] == "session_unconfirmed");
@@ -43,28 +43,28 @@ pub fn own_account(rig: &mut Rig) {
     let password = |rig: &mut Rig, cmd: Value| rig.ok(cmd)["password"].clone();
     let load = json!({"cmd": "password_load"});
     assert_eq!(password(rig, load.clone())["set"], false);
-    let p = password(rig, json!({"cmd": "password_set", "new": "eins", "hint": "Zahl", "email": "a@example.org"}));
+    let p = password(rig, json!({"cmd": "password_set", "new": "one", "hint": "number", "email": "a@example.org"}));
     // Only valid with the address.
     assert_eq!((&p["set"], &p["email_pending"], &p["code_length"]), (&json!(false), &json!("a***@example.org"), &json!(5)));
     password(rig, json!({"cmd": "password_email_resend"}));
     assert_eq!(rig.error(json!({"cmd": "password_email_code", "code": "1"})), "wrong_code");
     let p = password(rig, json!({"cmd": "password_email_code", "code": "12345"}));
-    assert_eq!((&p["set"], &p["hint"], &p["has_email"], &p["email_pending"]), (&json!(true), &json!("Zahl"), &json!(true), &json!("")));
-    assert_eq!(rig.error(json!({"cmd": "password_set", "old": "x", "new": "zwei"})), "wrong_password");
-    assert_eq!(password(rig, json!({"cmd": "password_set", "old": "eins", "new": "zwei"}))["has_email"], true);
-    assert_eq!(rig.error(json!({"cmd": "password_email_set", "password": "zwei", "email": "b"})), "invalid_email");
-    let p = password(rig, json!({"cmd": "password_email_set", "password": "zwei", "email": "b@example.org"}));
+    assert_eq!((&p["set"], &p["hint"], &p["has_email"], &p["email_pending"]), (&json!(true), &json!("number"), &json!(true), &json!("")));
+    assert_eq!(rig.error(json!({"cmd": "password_set", "old": "x", "new": "two"})), "wrong_password");
+    assert_eq!(password(rig, json!({"cmd": "password_set", "old": "one", "new": "two"}))["has_email"], true);
+    assert_eq!(rig.error(json!({"cmd": "password_email_set", "password": "two", "email": "b"})), "invalid_email");
+    let p = password(rig, json!({"cmd": "password_email_set", "password": "two", "email": "b@example.org"}));
     assert_eq!(p["email_pending"], "b***@example.org");
     assert_eq!(password(rig, json!({"cmd": "password_email_cancel"}))["email_pending"], "");
     assert_eq!(rig.ok(json!({"cmd": "password_recover"})), json!({"email": "a***@example.org", "code_length": 5}));
-    assert_eq!(rig.error(json!({"cmd": "password_recover_code", "code": "1", "new": "drei"})), "wrong_code");
-    password(rig, json!({"cmd": "password_recover_code", "code": "12345", "new": "drei"}));
+    assert_eq!(rig.error(json!({"cmd": "password_recover_code", "code": "1", "new": "three"})), "wrong_code");
+    password(rig, json!({"cmd": "password_recover_code", "code": "12345", "new": "three"}));
     let r = rig.ok(json!({"cmd": "password_reset"}));
     assert_eq!(r["state"], "pending");
     assert_eq!(password(rig, load.clone())["reset_at"], r["at"]);
     rig.ok(json!({"cmd": "password_reset_cancel"}));
     assert_eq!(password(rig, load.clone())["reset_at"], 0);
-    assert_eq!(password(rig, json!({"cmd": "password_set", "old": "drei", "new": ""}))["set"], false);
+    assert_eq!(password(rig, json!({"cmd": "password_set", "old": "three", "new": ""}))["set"], false);
     assert_eq!(rig.ok(json!({"cmd": "login_email_set", "email": "c@example.org"}))["email"], "c***@example.org");
     rig.ok(json!({"cmd": "login_email_resend"}));
     assert_eq!(rig.error(json!({"cmd": "login_email_code", "code": "1"})), "wrong_code");
@@ -103,13 +103,13 @@ pub fn own_account(rig: &mut Rig) {
     assert_eq!(rig.error(json!({"cmd": "block", "blocked": true})), "invalid_command");
 
     // Name, number, terms
-    for (name, state) in [("freier_name", "free"), ("belegt", "taken"), ("miasommer", "taken"), ("x", "invalid"), ("@alexberg", "free")] {
+    for (name, state) in [("free_name", "free"), ("taken", "taken"), ("miasommer", "taken"), ("x", "invalid"), ("@alexberg", "free")] {
         assert_eq!(rig.ok(json!({"cmd": "username_check", "username": name}))["state"], state, "{name}");
     }
-    assert_eq!(rig.error(json!({"cmd": "username_set", "username": "belegt"})), "username_taken");
+    assert_eq!(rig.error(json!({"cmd": "username_set", "username": "taken"})), "username_taken");
     assert_eq!(rig.error(json!({"cmd": "username_set", "username": "1"})), "invalid_username");
-    rig.ok(json!({"cmd": "username_set", "username": "freier_name"}));
-    assert_eq!(rig.query(json!({"q": "profile"}))["username"], "freier_name");
+    rig.ok(json!({"cmd": "username_set", "username": "free_name"}));
+    assert_eq!(rig.query(json!({"q": "profile"}))["username"], "free_name");
     rig.ok(json!({"cmd": "username_set", "username": ""}));
     assert_eq!(rig.query(json!({"q": "profile"}))["username"], "");
     assert_eq!(rig.error(json!({"cmd": "profile_set", "first_name": " "})), "invalid_name");
@@ -132,8 +132,8 @@ pub fn own_account(rig: &mut Rig) {
     let terms = rig.event("terms");
     assert_eq!((&terms["min_age"], &terms["styles"][0]["style"]), (&json!(16), &json!("bold")));
     rig.ok(json!({"cmd": "terms_accept", "id": terms["id"]}));
-    rig.ok(json!({"cmd": "demo", "action": "service_notice", "text": "Wartung"}));
-    assert_eq!(rig.event("service_notice")["body"], "Wartung");
+    rig.ok(json!({"cmd": "demo", "action": "service_notice", "text": "Maintenance"}));
+    assert_eq!(rig.event("service_notice")["body"], "Maintenance");
     // Such a link is never followed.
     let r = rig.ok(json!({"cmd": "link_resolve", "url": "tg://login?token=demo"}));
     assert_eq!((&r["type"], &r["url"]), (&json!("login"), &json!("")));
@@ -197,8 +197,8 @@ pub fn lost_access() -> Vec<Rig> {
     rig.ok(json!({"cmd": "auth_recover"}));
     let auth = rig.wait("password", |e| e["step"] == "password");
     assert_eq!((&auth["recovery_sent"], &auth["email"]), (&json!(true), &json!("a***@example.org")));
-    assert_eq!(rig.error(json!({"cmd": "auth_recover_code", "code": "1", "new": "neu"})), "wrong_code");
-    rig.ok(json!({"cmd": "auth_recover_code", "code": "12345", "new": "neu", "hint": ""}));
+    assert_eq!(rig.error(json!({"cmd": "auth_recover_code", "code": "1", "new": "new"})), "wrong_code");
+    rig.ok(json!({"cmd": "auth_recover_code", "code": "12345", "new": "new", "hint": ""}));
     rig.wait("registered", |e| e["state"] == "registered");
     // Without one
     let (mut other, auth) = after_code("+491515", "password");
@@ -259,7 +259,7 @@ fn nothing_secret_in_log_and_errors() {
     };
     let mut rig = start(r#"{"state":"unregistered"}"#);
     run(&mut rig, json!({"cmd": "auth_phone", "phone": "+491514"}));
-    run(&mut rig, json!({"cmd": "auth_email", "email": "geheim@"}));
+    run(&mut rig, json!({"cmd": "auth_email", "email": "hushhush@"}));
     run(&mut rig, json!({"cmd": "auth_email", "email": email}));
     run(&mut rig, json!({"cmd": "auth_code", "code": code}));
     run(&mut rig, json!({"cmd": "auth_phone", "phone": "+491512"}));

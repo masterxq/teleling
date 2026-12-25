@@ -189,7 +189,7 @@ private Q_SLOTS:
         item.setSize(QSizeF(100, 100));
         QSignalSpy failed(&item, &StickerAnimation::failedChanged);
         item.setProperty("format", format);
-        item.setFile(file(u"kaputt"_s, data));
+        item.setFile(file(u"broken"_s, data));
         item.setRunning(true);
         QTRY_VERIFY_WITH_TIMEOUT(item.failed(), 8000);
         QTest::qWait(200);
@@ -201,7 +201,7 @@ private Q_SLOTS:
     {
         QTest::addColumn<QString>("path");
         QTest::addColumn<QString>("format");
-        QTest::newRow("tgs") << file(u"spielt.tgs"_s, gzip(Disc)) << u"tgs"_s;
+        QTest::newRow("tgs") << file(u"plays.tgs"_s, gzip(Disc)) << u"tgs"_s;
         QTest::newRow("webm") << QStringLiteral(TELELING_WEBM) << u"webm"_s;
     }
     void plays()

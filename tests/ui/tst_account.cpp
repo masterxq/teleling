@@ -405,14 +405,14 @@ private Q_SLOTS:
         QTRY_VERIFY(item("newPassword"));
         QTest::qWait(400);
         QCOMPARE(item("newPassword")->property("echoMode").toInt(), 2); // TextInput.Password
-        type("newPassword", u"geheim"_s);
-        type("repeatPassword", u"geheimx"_s);
+        type("newPassword", u"hushhush"_s);
+        type("repeatPassword", u"hushhushx"_s);
         QVERIFY(!item("formSubmit")->isEnabled());
-        type("repeatPassword", u"geheim"_s);
+        type("repeatPassword", u"hushhush"_s);
         // The hint must not give the password away.
-        type("passwordHint", u"geheim"_s);
+        type("passwordHint", u"hushhush"_s);
         QVERIFY(!item("formSubmit")->isEnabled());
-        type("passwordHint", u"Kater"_s);
+        type("passwordHint", u"tomcat"_s);
         type("emailField", u"alex@example.org"_s);
         QQuickItem *field = item("newPassword");
         QQuickItem *repeat = item("repeatPassword");
@@ -436,17 +436,17 @@ private Q_SLOTS:
         click(item("removePassword"));
         QTRY_VERIFY(item("oldPassword"));
         QTest::qWait(400);
-        type("oldPassword", u"falsch"_s);
+        type("oldPassword", u"wrongpw"_s);
         click(item("formSubmit"));
         QTRY_VERIFY(item("formProblem"));
         QVERIFY(item("oldPassword")->property("text").toString().isEmpty());
-        type("oldPassword", u"geheim"_s);
+        type("oldPassword", u"hushhush"_s);
         click(item("formSubmit"));
         QTRY_VERIFY(item("setPassword"));
         QTRY_VERIFY(!item("removePassword"));
         QVERIFY(!ask(u"password_load"_s).value(u"password"_s).toMap().value(u"set"_s).toBool());
         for (const auto &line : std::as_const(g_log))
-            QVERIFY2(!line.contains(u"geheim"), qPrintable(line));
+            QVERIFY2(!line.contains(u"hushhush"), qPrintable(line));
         closeLayers();
     }
 
@@ -521,7 +521,7 @@ private Q_SLOTS:
         type("usernameField", u"abc"_s);
         QTest::qWait(1000);
         QCOMPARE(done.size(), 0); // too short to ask for
-        type("usernameField", u"belegt"_s);
+        type("usernameField", u"taken"_s);
         QTRY_VERIFY(done.size() > 0);
         QTest::qWait(100);
         QCOMPARE(done.size(), 1); // one question for all the letters
@@ -707,7 +707,7 @@ private Q_SLOTS:
         login(u"015123456782"_s);
         QTRY_VERIFY(item("loginPassword"));
         QTest::qWait(300);
-        type("loginPassword", u"falsch"_s);
+        type("loginPassword", u"wrongpw"_s);
         click(item("loginSubmitPassword"));
         QVERIFY(item("loginPassword")->property("text").toString().isEmpty());
         QTRY_VERIFY(item("loginProblem"));
@@ -722,12 +722,12 @@ private Q_SLOTS:
         click(item("loginRecover"));
         QTRY_VERIFY(item("recoverCode"));
         type("recoverCode", u"12345"_s);
-        type("newPassword", u"neues1"_s);
-        type("repeatPassword", u"neues1"_s);
+        type("newPassword", u"newone1"_s);
+        type("repeatPassword", u"newone1"_s);
         click(item("recoverSubmit"));
         QTRY_VERIFY_WITH_TIMEOUT(api()->registered(), 8000);
         for (const auto &line : std::as_const(g_log))
-            QVERIFY2(!line.contains(u"neues1") && !line.contains(u"falsch"), qPrintable(line));
+            QVERIFY2(!line.contains(u"newone1") && !line.contains(u"wrongpw"), qPrintable(line));
     }
 
     // A new account: name and age are needed.

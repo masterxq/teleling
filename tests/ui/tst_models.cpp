@@ -61,10 +61,10 @@ private Q_SLOTS:
         session = new DemoSession({}, this);
         api = session->setUpModels();
         QTRY_VERIFY(api->registered());
-        hike = threadByTitle(u"Wandergruppe"_s);
+        hike = threadByTitle(u"Hiking group"_s);
         mia = threadByTitle(u"Mia"_s);
-        family = threadByTitle(u"Familie"_s);
-        news = threadByTitle(u"Tuxling Neuigkeiten"_s);
+        family = threadByTitle(u"Family"_s);
+        news = threadByTitle(u"Tuxling News"_s);
         QVERIFY(!hike.isEmpty() && !mia.isEmpty() && !family.isEmpty() && !news.isEmpty());
         QTRY_VERIFY(api->unreadTotal() > 0);
         // Messages can be sent once the core is connected.
@@ -138,7 +138,7 @@ private Q_SLOTS:
         const int album = rowWhere(model, [](const QModelIndex &i) { return i.data(MessageModel::IdsRole).toList().size() == 3; });
         QVERIFY(album >= 0);
         QCOMPARE(model.index(album).data(MessageModel::AttachmentsRole).toList().size(), 3);
-        QCOMPARE(model.index(album).data(MessageModel::BodyRole).toString(), u"Ein paar Bilder von unterwegs"_s);
+        QCOMPARE(model.index(album).data(MessageModel::BodyRole).toString(), u"A few pictures from the trip"_s);
 
         const int reply = rowWhere(model, [](const QModelIndex &i) { return !i.data(MessageModel::ReplyToRole).toMap().isEmpty(); });
         QVERIFY(reply >= 0);
@@ -154,10 +154,10 @@ private Q_SLOTS:
         QTRY_VERIFY(model.rowCount() > 0 && !model.loading());
         const int before = model.rowCount();
         QSignalSpy added(&model, &MessageModel::messageAdded);
-        api->sendMessage(mia, u"Hallo Test"_s);
+        api->sendMessage(mia, u"Hello test"_s);
         QTRY_COMPARE(added.count(), 1);
         QCOMPARE(model.rowCount(), before + 1);
-        QCOMPARE(model.index(0).data(MessageModel::BodyRole).toString(), u"Hallo Test"_s);
+        QCOMPARE(model.index(0).data(MessageModel::BodyRole).toString(), u"Hello test"_s);
         // Sent: the id changes, the row stays.
         QTRY_VERIFY(model.index(0).data(MessageModel::StatusRole).toString() != u"pending");
         QCOMPARE(model.rowCount(), before + 1);
@@ -170,8 +170,8 @@ private Q_SLOTS:
         QVERIFY(can.value(u"can_delete_all"_s).toBool());
         QVERIFY(can.value(u"reactions"_s).toList().contains(u"👍"_s));
 
-        api->editMessage(mia, id, u"Hallo Welt"_s);
-        QTRY_COMPARE(model.index(0).data(MessageModel::BodyRole).toString(), u"Hallo Welt"_s);
+        api->editMessage(mia, id, u"Hello world"_s);
+        QTRY_COMPARE(model.index(0).data(MessageModel::BodyRole).toString(), u"Hello world"_s);
         QTRY_VERIFY(model.index(0).data(MessageModel::EditedRole).toBool());
         api->react(mia, id, u"👍"_s);
         QTRY_COMPARE(model.index(0).data(MessageModel::ReactionsRole).toList().size(), 1);
@@ -185,12 +185,12 @@ private Q_SLOTS:
         MessageModel model;
         model.setThread(mia);
         QTRY_VERIFY(model.rowCount() > 0 && !model.loading());
-        api->sendMessage(mia, u"fehler"_s);
-        QTRY_COMPARE(model.index(0).data(MessageModel::BodyRole).toString(), u"fehler"_s);
+        api->sendMessage(mia, u"fail"_s);
+        QTRY_COMPARE(model.index(0).data(MessageModel::BodyRole).toString(), u"fail"_s);
         QTRY_COMPARE(model.index(0).data(MessageModel::StatusRole).toString(), u"failed"_s);
         QVERIFY(!model.index(0).data(MessageModel::ErrorRole).toString().isEmpty());
         api->deleteMessages(mia, {model.index(0).data(MessageModel::IdRole)}, false);
-        QTRY_VERIFY(model.index(0).data(MessageModel::BodyRole).toString() != u"fehler");
+        QTRY_VERIFY(model.index(0).data(MessageModel::BodyRole).toString() != u"fail");
     }
 
     void forward()
@@ -199,10 +199,10 @@ private Q_SLOTS:
         from.setThread(mia);
         to.setThread(family);
         QTRY_VERIFY(from.rowCount() > 0 && to.rowCount() > 0);
-        const int row = rowWhere(from, [](const QModelIndex &i) { return i.data(MessageModel::BodyRole).toString().startsWith(u"Perfekt"); });
+        const int row = rowWhere(from, [](const QModelIndex &i) { return i.data(MessageModel::BodyRole).toString().startsWith(u"Perfect"); });
         QVERIFY(row >= 0);
         api->forwardMessages(mia, {from.index(row).data(MessageModel::IdRole)}, family);
-        QTRY_VERIFY(to.index(0).data(MessageModel::BodyRole).toString().startsWith(u"Perfekt"));
+        QTRY_VERIFY(to.index(0).data(MessageModel::BodyRole).toString().startsWith(u"Perfect"));
         QCOMPARE(to.index(0).data(MessageModel::ForwardedFromRole).toString(), u"Mia Sommer"_s);
     }
 
@@ -253,10 +253,10 @@ private Q_SLOTS:
         const QString robert = threadByTitle(u"Robert"_s);
         // Chats are ordered by the second of their last message; an earlier test wrote just now.
         QTest::qWait(1100);
-        session->incoming(robert, u"Bist du da?"_s);
+        session->incoming(robert, u"Are you there?"_s);
         // Below the pinned one.
         QTRY_COMPARE(model.indexOf(robert), 1);
-        QTRY_COMPARE(model.index(1).data(ThreadListModel::LastSnippetRole).toString(), u"Bist du da?"_s);
+        QTRY_COMPARE(model.index(1).data(ThreadListModel::LastSnippetRole).toString(), u"Are you there?"_s);
         QTRY_COMPARE(model.index(1).data(ThreadListModel::UnreadRole).toInt(), 1);
     }
 
@@ -280,7 +280,7 @@ private Q_SLOTS:
         QCOMPARE(people.rowCount(), 0);
 
         MessageSearchModel hits;
-        hits.setFilterText(u"parkplatz"_s);
+        hits.setFilterText(u"car park"_s);
         QTRY_VERIFY(!hits.searching() && hits.rowCount() > 5);
         QCOMPARE(hits.index(0).data(MessageSearchModel::ThreadIdRole).toString(), hike);
         QVERIFY(hits.index(0).data(MessageSearchModel::MessageIdRole).toLongLong() > 0);
@@ -299,7 +299,7 @@ private Q_SLOTS:
         model.setGroup(hike);
         QTRY_VERIFY(!model.loading() && model.rowCount() > 3);
         QCOMPARE(model.memberCount(), 32);
-        QCOMPARE(model.description(), u"Jeden zweiten Sonntag raus."_s);
+        QCOMPARE(model.description(), u"Out every other Sunday."_s);
         QVERIFY(model.canGetMembers());
         bool owner = false;
         for (int i = 0; i < model.rowCount(); ++i)
@@ -314,16 +314,16 @@ private Q_SLOTS:
         QVERIFY(!api->isTelegramLink(u"https://example.org/t.me"_s));
         const auto channel = resultOf([&] { return api->resolveLink(u"https://t.me/tuxling_demo"_s); });
         QCOMPARE(channel.value(2).toMap().value(u"thread"_s).toString(), news);
-        const auto invitation = resultOf([&] { return api->resolveLink(u"https://t.me/+DemoEinladung"_s); });
+        const auto invitation = resultOf([&] { return api->resolveLink(u"https://t.me/+DemoInvite"_s); });
         QCOMPARE(invitation.value(2).toMap().value(u"type"_s).toString(), u"join"_s);
-        QCOMPARE(invitation.value(2).toMap().value(u"title"_s).toString(), u"Radtour Sommer"_s);
+        QCOMPARE(invitation.value(2).toMap().value(u"title"_s).toString(), u"Summer bike tour"_s);
     }
 
     void profile()
     {
         QCOMPARE(api->profile().value(u"name"_s).toString(), u"Alex Berg"_s);
-        QVERIFY(resultOf([&] { return api->setProfile({{u"bio"_s, u"Neu"_s}}); }).value(0).toBool());
-        QTRY_COMPARE(api->profile().value(u"bio"_s).toString(), u"Neu"_s);
+        QVERIFY(resultOf([&] { return api->setProfile({{u"bio"_s, u"New"_s}}); }).value(0).toBool());
+        QTRY_COMPARE(api->profile().value(u"bio"_s).toString(), u"New"_s);
         QCOMPARE(api->profile().value(u"name"_s).toString(), u"Alex Berg"_s);
     }
 
@@ -352,7 +352,7 @@ private Q_SLOTS:
         QCOMPARE(api->formatSnippet({}, u"image"_s), u"📷 Photo"_s);
         QCOMPARE(api->formatSnippet({}, u"voice"_s), u"🎤 Voice message"_s);
         QCOMPARE(api->formatSnippet(u"and/or"_s, u"text"_s), u"and/or"_s);
-        QCOMPARE(api->formatSnippet(u"Wann?"_s, u"poll"_s), u"📊 Wann?"_s);
+        QCOMPARE(api->formatSnippet(u"When?"_s, u"poll"_s), u"📊 When?"_s);
     }
 
     // The phone book is off until the user turns it on; then its other entries are listed.

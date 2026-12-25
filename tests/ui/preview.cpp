@@ -67,7 +67,7 @@ QStringList sampleAttachments()
         image.save(file);
         out << file;
     }
-    const QString doc = dir + QStringLiteral("/Wanderroute Brocken.pdf");
+    const QString doc = dir + QStringLiteral("/Hiking route.pdf");
     QFile f(doc);
     if (f.open(QIODevice::WriteOnly))
         f.write("%PDF-1.4\n");
@@ -232,22 +232,22 @@ int main(int argc, char **argv)
         states = p.isSet(QStringLiteral("unregistered"))
             ? QStringList{QStringLiteral("welcome"), QStringLiteral("login:phone"), QStringLiteral("login:code"), QStringLiteral("login:wrongcode"), QStringLiteral("login:apponly"),
                           QStringLiteral("login:password"), QStringLiteral("login:forgot"), QStringLiteral("login:register"), QStringLiteral("login:email"), QStringLiteral("login:qr")}
-            : QStringList{QStringLiteral("chatlist"), QStringLiteral("chat:Mia"), QStringLiteral("menu:Wander"), QStringLiteral("reactions:Mia"),
-                          QStringLiteral("whoreacted:Wander"), QStringLiteral("select:Wander"), QStringLiteral("forward:Mia"),
+            : QStringList{QStringLiteral("chatlist"), QStringLiteral("chat:Mia"), QStringLiteral("menu:Hiking"), QStringLiteral("reactions:Mia"),
+                          QStringLiteral("whoreacted:Hiking"), QStringLiteral("select:Hiking"), QStringLiteral("forward:Mia"),
                           QStringLiteral("chat:Robert"), QStringLiteral("chat:Lena"), QStringLiteral("chat:Tuxling"), QStringLiteral("details:Tuxling"),
-                          QStringLiteral("details:Wander"), QStringLiteral("details:Mia"), QStringLiteral("person:Wander"), QStringLiteral("members:Wander"),
+                          QStringLiteral("details:Hiking"), QStringLiteral("details:Mia"), QStringLiteral("person:Hiking"), QStringLiteral("members:Hiking"),
                           QStringLiteral("profile"), QStringLiteral("settings"), QStringLiteral("newchat"), QStringLiteral("newchat:end"),
-                          QStringLiteral("newchat:@unbekannt"), QStringLiteral("archive"), QStringLiteral("dberror"), QStringLiteral("keyerror"),
-                          QStringLiteral("search:Wander"), QStringLiteral("listsearch:a"), QStringLiteral("mention:Wander"), QStringLiteral("join"),
+                          QStringLiteral("newchat:@unknown"), QStringLiteral("archive"), QStringLiteral("dberror"), QStringLiteral("keyerror"),
+                          QStringLiteral("search:Hiking"), QStringLiteral("listsearch:a"), QStringLiteral("mention:Hiking"), QStringLiteral("join"),
                           QStringLiteral("page:Devices"), QStringLiteral("page:LinkDevice"), QStringLiteral("page:Password"),
                           QStringLiteral("page:PasswordForm-set"), QStringLiteral("page:Privacy"), QStringLiteral("privacy:last_seen"),
                           QStringLiteral("page:PeoplePicker"), QStringLiteral("page:Blocked"), QStringLiteral("page:Username"),
                           QStringLiteral("page:PhoneChange"), QStringLiteral("page:DeleteAccount"), QStringLiteral("loginlink"),
                           QStringLiteral("notice:new_session"), QStringLiteral("notice:service_notice"), QStringLiteral("notice:terms"),
                           QStringLiteral("attach:Mia"), QStringLiteral("attachfile:Mia"), QStringLiteral("stickers:Mia"), QStringLiteral("gifs:Mia"),
-                          QStringLiteral("sendmenu:Mia"), QStringLiteral("attachmenu:Wander"), QStringLiteral("location:Mia"), QStringLiteral("schedule:Mia"),
-                          QStringLiteral("scheduled:Mia"), QStringLiteral("newpoll:Wander"), QStringLiteral("stickerset:tuxling_demo"),
-                          QStringLiteral("ad:Tuxling"), QStringLiteral("admenu:Tuxling"), QStringLiteral("ad:Merkzettel"), QStringLiteral("listsearch:demo"),
+                          QStringLiteral("sendmenu:Mia"), QStringLiteral("attachmenu:Hiking"), QStringLiteral("location:Mia"), QStringLiteral("schedule:Mia"),
+                          QStringLiteral("scheduled:Mia"), QStringLiteral("newpoll:Hiking"), QStringLiteral("stickerset:tuxling_demo"),
+                          QStringLiteral("ad:Tuxling"), QStringLiteral("admenu:Tuxling"), QStringLiteral("ad:Notepad"), QStringLiteral("listsearch:demo"),
                           // last: another device logs this one out
                           QStringLiteral("sessionended")};
         sizes = {QStringLiteral("415x920"), QStringLiteral("1280x800")};

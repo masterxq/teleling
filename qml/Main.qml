@@ -741,7 +741,7 @@ Kirigami.ApplicationWindow {
             openThread(arg);
             return chatPage ? chatPage.previewForward() : false;
         case "join":
-            joinDialog.invitation = { title: "Kleingarten Sonnenschein", member_count: 48, url: "https://t.me/+demo" };
+            joinDialog.invitation = { title: "Sunshine allotments", member_count: 48, url: "https://t.me/+demo" };
             joinDialog.open();
             return true;
         case "profile":
@@ -792,7 +792,7 @@ Kirigami.ApplicationWindow {
             return openLayer("pages/StickerSetPage.qml", { setName: arg }) !== null;
         case "search":
             openThread(arg);
-            return chatPage ? chatPage.previewSearch("Treffpunkt") : false;
+            return chatPage ? chatPage.previewSearch("meeting point") : false;
         case "copied":
             openThread(arg);
             showConfirmation(i18n("Copied"));

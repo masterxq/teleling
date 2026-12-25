@@ -91,7 +91,7 @@ fn unknown_and_rare_contents() {
     assert_eq!(system(json!({"@type": "messageContactRegistered"})), "contact_joined");
     assert_eq!(system(json!({"@type": "messageScreenshotTaken"})), "screenshot");
     assert_eq!(system(json!({"@type": "messageExpiredPhoto"})), "expired:image");
-    assert_eq!(system(json!({"@type": "messageChatChangeTitle", "title": "Neu"})), "group_title:Neu");
+    assert_eq!(system(json!({"@type": "messageChatChangeTitle", "title": "New"})), "group_title:New");
     assert_eq!(system(json!({"@type": "messageChatSetMessageAutoDeleteTime", "message_auto_delete_time": 60})), "auto_delete:60");
     let poll = of(json!({"@type": "messagePoll", "poll": {"question": {"text": "Ja?"}, "options": [{}, 3]}}));
     assert_eq!((text(&poll["kind"]), list(&poll["poll"]["options"]).len()), ("poll", 2));

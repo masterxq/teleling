@@ -21,7 +21,7 @@ pub const REQUESTS: &[&str] = &[
     "acceptTermsOfService",
 ];
 
-const TAKEN: &str = "belegt";
+const TAKEN: &str = "taken";
 
 pub struct Account {
     sessions: Vec<Value>,
@@ -46,7 +46,7 @@ fn session(id: i64, app: &str, device_type: &str, device: &str, system: &str, ac
         "device_type": {"@type": format!("sessionDeviceType{device_type}")}, "api_id": 1, "application_name": app,
         "application_version": "1.0", "is_official_application": false, "device_model": device, "platform": system,
         "system_version": "", "log_in_date": now() - 900_000, "last_active_date": now() - active,
-        "ip_address": "192.0.2.17", "location": "Hamburg, Deutschland"})
+        "ip_address": "192.0.2.17", "location": "Hamburg, Germany"})
 }
 
 pub fn email_pattern(email: &str) -> String {
@@ -76,13 +76,13 @@ impl Account {
         let rules = |rules: Vec<Value>| json!({"@type": "userPrivacySettingRules", "rules": rules});
         Self {
             sessions: vec![
-                session(2, "Webseite", "Firefox", "Firefox 140", "Linux", 7200),
-                session(1, "Teleling", "Linux", "Dieses Gerät", "Linux", 0),
-                session(3, "Anderer Client", "Android", "Altes Telefon", "Android", 1_200_000),
+                session(2, "Website", "Firefox", "Firefox 140", "Linux", 7200),
+                session(1, "Teleling", "Linux", "This device", "Linux", 0),
+                session(3, "Other client", "Android", "Old phone", "Android", 1_200_000),
             ],
             session_ttl: 180,
             password: set(PASSWORD),
-            hint: set("Name dieses Modus"),
+            hint: set("Name of this mode"),
             email: set("alex@example.org"),
             new_email: String::new(),
             new_password: None,
@@ -151,7 +151,7 @@ impl Server {
             "confirmQrCodeAuthentication" => {
                 return match text(&r["link"]).rsplit('=').next().unwrap_or_default() {
                     "demo" => {
-                        let new = session(4, "Neuer Client", "Windows", "Gekoppeltes Gerät", "Windows", 0);
+                        let new = session(4, "New client", "Windows", "Linked device", "Windows", 0);
                         a.sessions.retain(|s| int(&s["id"]) != 4);
                         a.sessions.push(new.clone());
                         Ok(new)
@@ -336,7 +336,7 @@ impl Server {
     /// Demo action `new_session`.
     pub fn new_session(&mut self) {
         let id = 10 + self.account.sessions.len() as i64;
-        let mut new = session(id, "Unbekannter Client", "Windows", "Fremdes Gerät", "Windows", 0);
+        let mut new = session(id, "Unknown client", "Windows", "Strange device", "Windows", 0);
         new["is_unconfirmed"] = json!(true);
         new["log_in_date"] = json!(now());
         self.account.sessions.push(new);
@@ -346,7 +346,7 @@ impl Server {
     /// Demo action `terms`.
     pub fn new_terms(&self) {
         self.emit(json!({"@type": "updateTermsOfService", "terms_of_service_id": "demo-terms",
-            "terms_of_service": terms("Neue Bedingungen: Sei weiterhin nett.")}));
+            "terms_of_service": terms("New terms: keep being kind.")}));
     }
 
     /// Demo action `service_notice`.
@@ -356,7 +356,7 @@ impl Server {
 }
 
 pub fn terms(body: &str) -> Value {
-    json!({"@type": "termsOfService", "text": super::world::marked(body, "nett", json!({"@type": "textEntityTypeBold"})),
+    json!({"@type": "termsOfService", "text": super::world::marked(body, "kind", json!({"@type": "textEntityTypeBold"})),
         "min_user_age": 16, "show_popup": true})
 }
 

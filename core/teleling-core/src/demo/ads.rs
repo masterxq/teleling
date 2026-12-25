@@ -29,19 +29,19 @@ fn ad(id: i64, title: &str, button: &str, url: &str, content: Value) -> Value {
 pub fn fill(w: &mut World) {
     let bold = json!({"@type": "textEntityTypeBold"});
     let mut content = w.photo(Photo::Lake, 1280, 720, "", false);
-    content["caption"] = marked("Drei Tage am erfundenen Bergsee: Zelt, Suppe und Sterne. Nur in dieser Demo.", "Nur in dieser Demo.", bold);
-    let mut lake = ad(1, "Camping Musterblick", "Kanal ansehen", "https://t.me/tuxling_community", content);
+    content["caption"] = marked("Three days at a made-up mountain lake: tent, soup and stars. Only in this demo.", "Only in this demo.", bold);
+    let mut lake = ad(1, "Camping Sampleview", "View channel", "https://t.me/tuxling_community", content);
     lake["can_be_reported"] = json!(true);
-    lake["sponsor"]["info"] = json!("Camping Musterblick, ein erfundener Anbieter");
+    lake["sponsor"]["info"] = json!("Camping Sampleview, a made-up company");
     lake["sponsor"]["photo"] = w.photo(Photo::Forest, 320, 320, "", false)["photo"].clone();
-    lake["additional_info"] = json!("Diese Anzeige gehört zu den Beispieldaten.");
+    lake["additional_info"] = json!("This advert is part of the sample data.");
     w.ads.insert(fixtures::NEWS, lake);
 
-    let content = text_content(formatted("Handgestrickte Socken für Pinguine, in allen Größen. Ein erfundenes Angebot."));
-    w.ads.insert(fixtures::PHOTOS, ad(2, "Sockenstube Beispiel", "Zur Website", "https://socken.example.org/angebot", content));
+    let content = text_content(formatted("Hand-knitted socks for penguins, in all sizes. A made-up offer."));
+    w.ads.insert(fixtures::PHOTOS, ad(2, "Sample Sock Shop", "Visit website", "https://socks.example.org/offer", content));
 
-    let content = text_content(formatted("Noch ein Merkzettel, diesmal für Einkäufe."));
-    let mut list = ad(3, "Einkaufszettel (Beispiel)", "Bot starten", "https://t.me/tuxling_demo", content);
+    let content = text_content(formatted("Another notepad, this time for shopping."));
+    let mut list = ad(3, "Shopping list (sample)", "Start bot", "https://t.me/tuxling_demo", content);
     list["is_recommended"] = json!(true);
     list["can_be_reported"] = json!(true);
     w.ads.insert(fixtures::BOT, list);
@@ -70,7 +70,7 @@ impl Server {
                 if self.w.search_ad && (query.contains("demo") || query.contains("tux")) {
                     self.announce(fixtures::COMMUNITY);
                     chats.push(json!({"@type": "sponsoredChat", "unique_id": SEARCH_ID, "chat_id": fixtures::COMMUNITY,
-                        "sponsor_info": "Verein Musterpinguin, erfunden", "additional_info": "Diese Anzeige gehört zu den Beispieldaten."}));
+                        "sponsor_info": "Sample Penguin Society, made up", "additional_info": "This advert is part of the sample data."}));
                 }
                 Ok(json!({"@type": "sponsoredChats", "chats": chats}))
             }
@@ -87,9 +87,9 @@ impl Server {
         }
         let option = BASE64.decode(text(&r["option_id"])).unwrap_or_default();
         Ok(match option.as_slice() {
-            b"" => choice("Was stimmt mit dieser Anzeige nicht?", &[("spam", "Spam"), ("other", "Etwas anderes"),
-                ("less", "Weniger Werbung"), ("none", "Keine Werbung mehr zeigen")]),
-            b"other" => choice("Etwas anderes", &[("wrong", "Falsche Angaben"), ("dislike", "Gefällt mir nicht")]),
+            b"" => choice("What is wrong with this advert?", &[("spam", "Spam"), ("other", "Something else"),
+                ("less", "Fewer adverts"), ("none", "Show no more adverts")]),
+            b"other" => choice("Something else", &[("wrong", "False claims"), ("dislike", "I don't like it")]),
             b"less" => json!({"@type": "reportSponsoredResultPremiumRequired"}),
             b"none" => {
                 self.w.ads.clear();

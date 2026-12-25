@@ -78,8 +78,15 @@ class TestTouch : public QObject
         return nullptr;
     }
 
+    // The middle of an item; of a message's bubbleItem the middle of the visible bubble, which can be narrower.
     QPoint centerOf(QQuickItem *item) const
     {
+        QQuickItem *row = item;
+        while (row && row->property("bubbleItem").value<QQuickItem *>() != item)
+            row = row->parentItem();
+        QVariant visible;
+        if (row && QMetaObject::invokeMethod(row, "focusRect", Q_RETURN_ARG(QVariant, visible)))
+            return item->mapToScene(visible.toRectF().center()).toPoint();
         return item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint();
     }
 
@@ -474,7 +481,7 @@ private Q_SLOTS:
     // A tap that stops the scrolling list only stops it.
     void tapStopsScrollingOnly()
     {
-        openChat("Wander");
+        openChat("Hiking");
         auto *list = chatPage()->findChild<QQuickItem *>(QStringLiteral("messageList"));
         QVERIFY(list);
         QPoint pt(window->width() / 2, int(window->height() * 0.3));
@@ -500,7 +507,7 @@ private Q_SLOTS:
     // A picture and a link in a message keep their own tap: the viewer, the person; no menu.
     void picturesAndLinksKeepTheirTap()
     {
-        openChat("Wander");
+        openChat("Hiking");
         QQuickItem *photo = nullptr;
         for (int i = 0; i < 40 && !photo; ++i) {
             QQuickItem *row = rowOf("messageList", i);
@@ -545,7 +552,7 @@ private Q_SLOTS:
     // A tap on the reactions shows who reacted; it changes no reaction.
     void reactionsShowWhoReacted()
     {
-        openChat("Wander");
+        openChat("Hiking");
         // The newest message with reactions, from the model (its row may not be built yet).
         auto *list = chatPage()->findChild<QQuickItem *>(QStringLiteral("messageList"));
         auto *model = list->property("model").value<QObject *>();
@@ -590,8 +597,8 @@ private Q_SLOTS:
     // everyone" only while the chat allows it for every selected message.
     void longPressSelects()
     {
-        openChat("Familie");
-        TelelingModels::api()->sendMessage(TelelingModels::api()->activeThread(), QStringLiteral("Ich bringe Kuchen mit"));
+        openChat("Family");
+        TelelingModels::api()->sendMessage(TelelingModels::api()->activeThread(), QStringLiteral("I'm bringing cake"));
         QTest::qWait(1500);
         auto *chat = chatPage();
         QQuickItem *own = messageRow([](QQuickItem *r) {
@@ -663,7 +670,7 @@ private Q_SLOTS:
         for (const QSize &size : sizes) {
             window->resize(size);
             QTest::qWait(400);
-            for (const char *title : {"Mia", "Wander"}) {
+            for (const char *title : {"Mia", "Hiking"}) {
                 openChat(title);
                 auto *chat = chatPage();
                 for (const char *which : {"newest", "middle", "oldest"}) {
@@ -693,7 +700,7 @@ private Q_SLOTS:
 
     void tapOnAuthorShowsPerson()
     {
-        const QString group = session->threadByTitle(QStringLiteral("Wander"));
+        const QString group = session->threadByTitle(QStringLiteral("Hiking"));
         QVERIFY(!group.isEmpty());
         QMetaObject::invokeMethod(window, "openThread", Q_ARG(QVariant, group));
         // Until the page has slid in.
@@ -723,7 +730,7 @@ private Q_SLOTS:
 
     void tapOnMemberShowsPerson()
     {
-        const QString group = session->threadByTitle(QStringLiteral("Wander"));
+        const QString group = session->threadByTitle(QStringLiteral("Hiking"));
         QMetaObject::invokeMethod(window, "openThread", Q_ARG(QVariant, group));
         const QVariantMap props{{QStringLiteral("threadId"), group}};
         QMetaObject::invokeMethod(window, "openLayer", Q_ARG(QVariant, QStringLiteral("pages/GroupMembersPage.qml")),
@@ -784,7 +791,7 @@ private Q_SLOTS:
     {
         auto *list = window->property("chatListPage").value<QObject *>();
         QVERIFY(list);
-        QMetaObject::invokeMethod(list, "previewSearch", Q_ARG(QVariant, QStringLiteral("weniger mit")));
+        QMetaObject::invokeMethod(list, "previewSearch", Q_ARG(QVariant, QStringLiteral("pack less")));
         QList<QQuickItem *> hits;
         QTRY_VERIFY((hits.clear(), itemsNamed(window->contentItem(), QStringLiteral("messageHit"), hits), hits.size() >= 2));
         // The oldest hit: the chat has to load older messages and scroll back to it.
@@ -796,7 +803,7 @@ private Q_SLOTS:
         QVERIFY(hit && hit->isVisible());
         const QVariant id = hit->property("messageId");
         tap(hit);
-        QCOMPARE(TelelingModels::api()->activeThread(), session->threadByTitle(QStringLiteral("Wander")));
+        QCOMPARE(TelelingModels::api()->activeThread(), session->threadByTitle(QStringLiteral("Hiking")));
         QTest::qWait(4000);
         auto *chat = window->property("chatPage").value<QObject *>();
         auto *messages = chat ? chat->findChild<QQuickItem *>(QStringLiteral("messageList")) : nullptr;
@@ -888,7 +895,7 @@ private Q_SLOTS:
     void ownMessageScrollsToNewest()
     {
         auto *api = TelelingModels::api();
-        const QString hike = session->threadByTitle(QStringLiteral("Wandergruppe"));
+        const QString hike = session->threadByTitle(QStringLiteral("Hiking group"));
         QMetaObject::invokeMethod(window, "openThread", Q_ARG(QVariant, hike));
         QTest::qWait(800);
         auto *chat = window->property("chatPage").value<QObject *>();
@@ -908,15 +915,15 @@ private Q_SLOTS:
         const QString mia = session->threadByTitle(QStringLiteral("Mia"));
         qint64 theirs = 0;
         for (const auto &m : session->core()->query({{QStringLiteral("q"), QStringLiteral("messages")}, {QStringLiteral("thread"), mia}, {QStringLiteral("limit"), 50}}).toArray()) {
-            if (m.toObject().value(QLatin1String("body")).toString().startsWith(QLatin1String("Perfekt")))
+            if (m.toObject().value(QLatin1String("body")).toString().startsWith(QLatin1String("Perfect")))
                 theirs = m.toObject().value(QLatin1String("id")).toInteger();
         }
         QVERIFY(theirs);
         const std::function<void()> publish[] = {
-            [&] { api->sendMessage(hike, QStringLiteral("Text nach oben")); },
+            [&] { api->sendMessage(hike, QStringLiteral("Text to the top")); },
             [&] { api->forwardMessages(mia, {theirs}, hike); },
         };
-        const QStringList bodies{QStringLiteral("Text nach oben"), QStringLiteral("Perfekt, ich freu mich!")};
+        const QStringList bodies{QStringLiteral("Text to the top"), QStringLiteral("Perfect, can't wait!")};
         for (int i = 0; i < 2; ++i) {
             scrollUp();
             publish[i]();
@@ -1057,7 +1064,7 @@ private Q_SLOTS:
         auto *composer = chat->findChild<QObject *>(QStringLiteral("composerField"));
         QVERIFY(chatBack && composer);
         QVERIFY(!chatBack->property("active").toBool());
-        QMetaObject::invokeMethod(chat, "previewSearch", Q_ARG(QVariant, QStringLiteral("Treffpunkt")));
+        QMetaObject::invokeMethod(chat, "previewSearch", Q_ARG(QVariant, QStringLiteral("meeting point")));
         QVERIFY(chatBack->property("active").toBool());
         QMetaObject::invokeMethod(chatBack, "triggered");
         QVERIFY(!chat->property("searching").toBool());
@@ -1129,7 +1136,7 @@ private Q_SLOTS:
     // Where nothing can be sent there is no message field: a channel offers muting, a public group joining.
     void noFieldWhereNothingCanBeSent()
     {
-        openChat("Tuxling Neuigkeiten");
+        openChat("Tuxling News");
         QVERIFY(!chatPage()->property("canWrite").toBool());
         QVERIFY(!chatPage()->findChild<QQuickItem *>(QStringLiteral("composerField"))->isVisible());
         QVERIFY(chatPage()->findChild<QQuickItem *>(QStringLiteral("channelMuteButton"))->isVisible());
@@ -1156,7 +1163,7 @@ private Q_SLOTS:
     // The mark behind the messages is drawn once: scrolling, which redraws parts of the window, leaves nothing behind.
     void backgroundStaysClean()
     {
-        openChat("Wandergruppe");
+        openChat("Hiking group");
         auto *list = chatPage()->findChild<QQuickItem *>(QStringLiteral("messageList"));
         QVERIFY(list);
         const auto grab = [this, list] {
@@ -1201,7 +1208,7 @@ private Q_SLOTS:
     // The menu of a protected message offers neither copying nor forwarding.
     void protectedContent()
     {
-        openChat("Bilder ohne");
+        openChat("View-only");
         QVERIFY(!chatPage()->property("canSave").toBool());
         QMetaObject::invokeMethod(chatPage(), "openMenu", Q_ARG(QVariant, 0), Q_ARG(QVariant, false));
         QTRY_VERIFY(opened("messageMenu"));

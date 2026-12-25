@@ -71,18 +71,18 @@ QAbstractItemModel *create(QObject *parent)
         model->appendRow(item);
     };
     // Contacts on Telegram: a different name, a photo for contacts without profile picture, a name for one without.
-    add(u"Mama"_s, {u"+49 151 00000109"_s});
+    add(u"Mum"_s, {u"+49 151 00000109"_s});
     add(u"Ben Schulz"_s, {u"0151 00000104"_s}, true, QColor(0xb5, 0xc9, 0xe8), QColor(0x4a, 0x5f, 0x8a));
     add(u"Paul Neumann"_s, {u"+4915100000112"_s}, true, QColor(0xe8, 0xc9, 0xa5), QColor(0x8a, 0x5f, 0x3a));
     add(u"Kai Richter"_s, {u"+4915100000114"_s});
     // Not (yet) known to be on Telegram.
-    add(u"Oma Gerda"_s, {u"030 1234567"_s});
-    add(u"Dr. Krüger Zahnarztpraxis"_s, {u"040 5550101"_s});
-    add(u"Fahrradwerkstatt Speiche"_s, {u"0511 404404"_s});
+    add(u"Grandma Gerda"_s, {u"030 1234567"_s});
+    add(u"Dr. Krüger Dental Practice"_s, {u"040 5550101"_s});
+    add(u"Spoke Bike Workshop"_s, {u"0511 404404"_s});
     add(u"Greta Lindqvist"_s, {u"+46 70 1234567"_s}, true, QColor(0xf0, 0xd8, 0xa0), QColor(0xb0, 0x60, 0x50));
     add(u"Nora Albrecht"_s, {u"0176 22233344"_s, u"030 9876543"_s});
     add(u"Yusuf Demir"_s, {u"0172 5556667"_s}, true, QColor(0xa0, 0xd0, 0xc8), QColor(0x30, 0x70, 0x80));
-    add(u"Ohne Nummer"_s, {});
+    add(u"Without a number"_s, {});
     // For measurements with a large phone book: so many further people, one in three with a photo.
     const int more = qEnvironmentVariableIntValue("TELELING_DEMO_PHONEBOOK");
     static constexpr QLatin1StringView first[] = {"Anna"_L1, "Bernd"_L1, "Clara"_L1, "Dirk"_L1, "Elif"_L1, "Frank"_L1, "Gesa"_L1, "Hans"_L1, "Ines"_L1, "Jan"_L1, "Katja"_L1, "Lars"_L1, "Marta"_L1, "Nils"_L1, "Olga"_L1, "Pavel"_L1};

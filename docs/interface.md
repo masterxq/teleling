@@ -314,31 +314,29 @@ A phone book with several thousand entries is the normal case; on Telegram itsel
   `thread_open`/`thread_close`/`threads_load`.
 
 ## Demo
-The sample data is German; names and trigger words are given here as they are in the program.
-
 Start options `state`, `link_delay_ms` (default 8000), `delay_ms` (default 300), `simulate`. `people` and `chats`
-(number): creates that many additional contacts or chats, for measurements with large accounts. Sending the text `fehler`
+(number): creates that many additional contacts or chats, for measurements with large accounts. Sending the text `fail`
 fails.
 
 Sign-in: code `12345`, wrong `00000`; number ending in 2: password `demo` with email, in 5: without, in 3: new
 registration, in 4: email, in 7: code only to the Telegram app (`next_type` empty, `auth_resend` fails), in 9:
 `invalid_phone`; `auth_qr` reports `ready` after `link_delay_ms`.
 
-Chats: Mia, Wandergruppe (over 120 messages, 30 in the mirror), Familie, Lena, Robert (last one `failed`), an archived
-chat, channel "Tuxling Neuigkeiten" (`can_send:false`), a channel with `can_save:false`, a bot, the own chat, a pinned
+Chats: Mia, Hiking group (over 120 messages, 30 in the mirror), Family, Lena, Robert (last one `failed`), an archived
+chat, channel "Tuxling News" (`can_send:false`), a channel with `can_save:false`, a bot, the own chat, a pinned
 one, an unread mention, enough chats for `threads_load`.
 
 Account: the start option `password` (bool) sets the password `demo` with email. Codes are `12345` everywhere. Link for
-linking a device `tg://login?token=demo`, expired `tg://login?token=expired`. The username `belegt` is taken, a new
+linking a device `tg://login?token=demo`, expired `tg://login?token=expired`. The username `taken` is taken, a new
 number ending in 8 is occupied. More `demo` actions: `new_session`, `terms`, `service_notice`.
 
 Collection: three sets (`webp`, `tgs`, `webm`), one of them only through `https://t.me/addstickers/tuxling_demo`, plus
-favorites, recently used ones and GIFs. Mia has a scheduled message, "Nur Text" is a group without media. `demo` action
+favorites, recently used ones and GIFs. Mia has a scheduled message, "Text only" is a group without media. `demo` action
 `send_scheduled {thread}`: the time of the next one has come.
 
-Sponsored messages, all of them made up: "Tuxling Neuigkeiten" (picture, photo of the sponsor, `trusted` link,
-`sponsor_info` and `additional_info`, `can_report`), "Bilder ohne Weitergabe" (text only, link to another website, not
-`trusted`), the bot (`recommended`, `can_report`). "Stiller Kanal" has none. A search containing `demo` or `tux` has one
-`search_ad`. `ad_report` first answers `choose`: "Spam" gives `reported`, "Etwas anderes" a second `choose`, "Weniger
-Werbung" `premium_required`, "Keine Werbung mehr zeigen" `hidden`; after `reported` and `hidden` the ads are gone, an
+Sponsored messages, all of them made up: "Tuxling News" (picture, photo of the sponsor, `trusted` link,
+`sponsor_info` and `additional_info`, `can_report`), "View-only pictures" (text only, link to another website, not
+`trusted`), the bot (`recommended`, `can_report`). "Quiet channel" has none. A search containing `demo` or `tux` has one
+`search_ad`. `ad_report` first answers `choose`: "Spam" gives `reported`, "Something else" a second `choose`, "Fewer
+adverts" `premium_required`, "Show no more adverts" `hidden`; after `reported` and `hidden` the ads are gone, an
 unknown one is `expired`.
