@@ -422,6 +422,11 @@ private Q_SLOTS:
     {
         QCOMPARE(MessageText::systemText(u"group_title:A: B"_s, false, u"Mia"_s), u"Mia changed the name to “A: B”"_s);
         QCOMPARE(MessageText::systemText(u"group_avatar"_s, false, {}), u"Picture changed"_s);
+        QCOMPARE(MessageText::systemText(u"topic_created:Help"_s, false, u"Mia"_s), u"Mia created the topic"_s);
+        QCOMPARE(MessageText::systemText(u"topic_edited:Off-topic: music"_s, false, {}), u"New name of the topic: “Off-topic: music”"_s);
+        QCOMPARE(MessageText::systemText(u"topic_edited:"_s, false, {}), u"The topic has a new icon"_s);
+        for (const auto &code : {u"topic_closed"_s, u"topic_reopened"_s, u"topic_hidden"_s, u"topic_shown"_s})
+            QVERIFY(MessageText::systemText(code, false, {}) != MessageText::systemText(u"weird"_s, false, {}));
         QCOMPARE(MessageText::systemText(u"weird"_s, false, {}), u"Service message"_s);
         QCOMPARE(MessageText::snippet({}, u"voice"_s), u"🎤 Voice message"_s);
         QCOMPARE(MessageText::snippet(u"Am\nSee"_s, u"image"_s), u"📷 Am See"_s);

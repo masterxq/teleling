@@ -13,6 +13,7 @@
 #include "PhoneBookImageProvider.h"
 #include "TelelingApi.h"
 #include "ThreadListModel.h"
+#include "TopicListModel.h"
 #include "TouchInput.h"
 #include "VoiceRecorder.h"
 
@@ -35,6 +36,7 @@ TelelingApi *initialize(CoreBackend *core, ContactDirectory *contacts)
             return api;
         });
         qmlRegisterType<ThreadListModel>(uri, 1, 0, "ThreadListModel");
+        qmlRegisterType<TopicListModel>(uri, 1, 0, "TopicListModel");
         qmlRegisterType<MessageModel>(uri, 1, 0, "MessageModel");
         qmlRegisterType<MessageSearchModel>(uri, 1, 0, "MessageSearchModel");
         qmlRegisterType<CodeCamera>(uri, 1, 0, "CodeCamera");

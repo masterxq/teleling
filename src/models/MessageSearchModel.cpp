@@ -89,6 +89,8 @@ QVariant MessageSearchModel::data(const QModelIndex &index, int role) const
         return QString();
     case TypingRole:
         return QStringList();
+    case TopicRole:
+        return r.value(QStringLiteral("topic"));
     }
     return {};
 }
@@ -104,7 +106,7 @@ QHash<int, QByteArray> MessageSearchModel::roleNames() const
         {DraftRole, "draft"},         {TypingRole, "typing"},       {BlockedRole, "blocked"},
         {JoinedRole, "joined"},       {LastStatusRole, "lastStatus"}, {PinnedRole, "pinned"},
         {UnreadMentionsRole, "unreadMentions"}, {MarkedUnreadRole, "markedUnread"}, {VerifiedRole, "verified"},
-        {OnlineRole, "online"},
+        {OnlineRole, "online"},        {TopicRole, "topic"},
     };
 }
 
@@ -221,8 +223,13 @@ void MessageSearchModel::onResult(const QVariantMap &data)
         const QVariantMap m = v.toMap();
         const QString threadId = m.value(QStringLiteral("thread")).toString();
         auto t = threads.find(threadId);
-        if (t == threads.end())
+        if (t == threads.end()) {
             t = threads.insert(threadId, api->thread(threadId));
+            // The name of a topic says little on its own.
+            if (const QString parent = t->value(QStringLiteral("parent")).toString(); !parent.isEmpty())
+                t->insert(QStringLiteral("title"), i18nc("forum, topic", "%1 › %2", api->thread(parent).value(QStringLiteral("title")).toString(),
+                                                         t->value(QStringLiteral("title")).toString()));
+        }
         // A hit may also be in a file name.
         QString text = m.value(QStringLiteral("body")).toString();
         QString kind = m.value(QStringLiteral("kind")).toString();
@@ -244,6 +251,7 @@ void MessageSearchModel::onResult(const QVariantMap &data)
             {QStringLiteral("kind"), t->value(QStringLiteral("kind"))},
             {QStringLiteral("title"), t->value(QStringLiteral("title"))},
             {QStringLiteral("avatar"), t->value(QStringLiteral("avatar"))},
+            {QStringLiteral("topic"), t->value(QStringLiteral("topic"))},
             {QStringLiteral("author"), author},
             {QStringLiteral("author_name"), authorName},
             {QStringLiteral("ts"), m.value(QStringLiteral("ts"))},

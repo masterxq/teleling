@@ -253,6 +253,9 @@ void Notifier::show(const QJsonObject &notify)
     QJsonObject info = m_core ? m_core->query(QJsonObject{{u"q"_s, u"thread"_s}, {u"thread"_s, thread}}).toObject() : QJsonObject();
     info.insert(u"title"_s, notify.value("title"_L1));
     note.title = m_contacts ? m_contacts->threadTitle(info.toVariantMap()) : info.value("title"_L1).toString();
+    if (const QString topic = notify.value("topic"_L1).toString(); !topic.isEmpty()) {
+        note.title = i18nc("forum, topic", "%1 › %2", note.title, topic);
+    }
     note.avatar = notify.value("avatar"_L1).toString();
     note.group = info.value("kind"_L1).toString() == "group"_L1;
     Chat &chat = note.chats[thread];

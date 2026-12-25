@@ -45,6 +45,7 @@ public:
         MarkedUnreadRole,
         VerifiedRole,
         OnlineRole,
+        TopicRole,
     };
     Q_ENUM(Roles)
 

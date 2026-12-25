@@ -14,6 +14,8 @@ QQC2.ItemDelegate {
     property string avatarKey
     property string avatarKind: "contact"
     property string avatarPath
+    // See ThreadAvatar.topic.
+    property var avatarTopic: null
     property string name
     property string subtitle
     property bool busy: false
@@ -32,6 +34,7 @@ QQC2.ItemDelegate {
             key: root.avatarKey
             kind: root.avatarKind
             path: root.avatarPath
+            topic: root.avatarTopic
             name: root.name
         }
         ColumnLayout {

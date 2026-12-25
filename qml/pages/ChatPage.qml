@@ -14,6 +14,12 @@ Kirigami.Page {
     property var thread: ({})
     readonly property var win: applicationWindow()
     readonly property bool isGroup: thread.kind === "group"
+    // The topic of a forum, else null. Its members, and blocking or joining, belong to the group.
+    readonly property var topic: thread.topic || null
+    readonly property string groupId: isGroup ? thread.parent || threadId : ""
+    readonly property string forumTitle: topic ? forum.title || "" : ""
+    property var forum: ({})
+    onTopicChanged: forum = topic ? Teleling.thread(thread.parent) : {}
     readonly property bool isChannel: thread.kind === "channel"
     readonly property bool isSelf: thread.kind === "self"
     readonly property string displayTitle: thread.title || ""
@@ -541,6 +547,7 @@ Kirigami.Page {
                     kind: page.thread.kind || "contact"
                     path: page.thread.avatar || ""
                     name: page.displayTitle
+                    topic: page.topic
                 }
                 ColumnLayout {
                     Layout.fillWidth: true
@@ -571,8 +578,10 @@ Kirigami.Page {
                         }
                     }
                     QQC2.Label {
+                        objectName: "chatSubtitle"
                         Layout.fillWidth: true
                         visible: text.length > 0
+                        textFormat: Text.PlainText
                         elide: Text.ElideRight
                         maximumLineCount: 1
                         font.pointSize: Style.smallPt
@@ -584,6 +593,8 @@ Kirigami.Page {
                             if (t.length > 1)
                                 return i18n("%1 people are typing…", t.length);
                             const t0 = page.thread;
+                            if (page.topic)
+                                return page.forumTitle;
                             if (page.isGroup)
                                 return t0.member_count > 0 ? i18np("%1 member", "%1 members", t0.member_count) : "";
                             if (page.isChannel)
@@ -616,7 +627,7 @@ Kirigami.Page {
         id: messages
         thread: page.threadId
         onModelReset: {
-            Qt.callLater(() => list.toNewest());
+            Qt.callLater(() => list && list.toNewest());
             settleTimer.restart();
         }
         // The one place that follows new messages: our own (whatever was sent: text, voice note, a reply) always brings the list to it, also when scrolled up or opened at an
@@ -773,13 +784,13 @@ Kirigami.Page {
             onHeld: page.toggleSelected(index)
             onReactionsTapped: page.openMenu(index, true)
             onReply: if (page.canWrite) composer.startReply(messages.get(index))
-            onAuthorClicked: page.win.openPerson(author, page.threadId)
+            onAuthorClicked: page.win.openPerson(author, page.groupId || page.threadId)
             onReplyClicked: page.openReplied(replyTo)
             onMediaClicked: attachment => page.openMedia(attachment, canSave)
             onDownloadRequested: attachment => Teleling.downloadAttachment(page.threadId, attachment.message_id, attachment.index)
             onCancelRequested: attachment => Teleling.cancelDownload(page.threadId, attachment.message_id, attachment.index)
             onPlayed: Teleling.markOpened(page.threadId, messageId)
-            onMentionClicked: user => page.win.openPerson(user, page.isGroup ? page.threadId : "")
+            onMentionClicked: user => page.win.openPerson(user, page.groupId)
             onUsernameClicked: name => page.win.openTelegramLink("https://t.me/" + name)
             onContactClicked: user => page.win.openPerson(user)
             onPollVote: options => Teleling.votePoll(page.threadId, messageId, options)
@@ -933,6 +944,7 @@ Kirigami.Page {
             id: composer
             Layout.fillWidth: true
             isGroup: page.isGroup
+            groupId: page.groupId
             isChannel: page.isChannel
             ownChat: page.isSelf
             chatTitle: page.displayTitle
@@ -979,6 +991,7 @@ Kirigami.Page {
                     wrapMode: Text.Wrap
                     text: page.thread.blocked ? i18n("You blocked this person. You will not receive messages from them until you unblock them.")
                         : page.isChannel ? ""
+                        : page.isMember && page.topic && page.topic.closed ? i18n("This topic is closed.")
                         : page.isMember ? i18n("You cannot write in this chat.")
                         : i18n("You are not a member of this group.")
                 }
@@ -999,7 +1012,7 @@ Kirigami.Page {
                     enabled: !joinCommand.busy
                     icon.name: "list-add-user"
                     text: page.isChannel ? i18nc("@action:button", "Join channel") : i18nc("@action:button", "Join group")
-                    onClicked: joinCommand.run(Teleling.joinThread(page.threadId))
+                    onClicked: joinCommand.run(Teleling.joinThread(page.groupId || page.threadId))
                     PendingCommand {
                         id: joinCommand
                     }
@@ -1251,7 +1264,7 @@ Kirigami.Page {
                       && messageMenu.m.status !== "failed"
             onReact: emoji => page.reactWith(emoji)
             onMoreReactions: reactionPicker.open()
-            onPersonClicked: user => page.win.openPerson(user, page.isGroup ? page.threadId : "")
+            onPersonClicked: user => page.win.openPerson(user, page.groupId)
             actions: [
                 Kirigami.Action {
                     icon.name: "view-refresh"

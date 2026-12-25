@@ -66,6 +66,7 @@ qt_add_qml_module(teleling_qml
         components/SystemBack.qml
         components/ThreadAvatar.qml
         components/ThreadDelegate.qml
+        components/TopicList.qml
         components/TouchCheckBox.qml
         components/TouchField.qml
         components/TypingDots.qml

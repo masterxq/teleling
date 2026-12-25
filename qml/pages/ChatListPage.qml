@@ -16,6 +16,36 @@ Kirigami.Page {
     property bool searching: false
     property bool showArchive: false
 
+    // Shows the topics of this group instead of the chats ("" for none), see Main.openForum. Archive and search wait below.
+    property string forum
+    readonly property bool inForum: forum.length > 0
+    property var group: ({})
+    onForumChanged: {
+        group = forum ? Teleling.thread(forum) : {};
+        if (forum)
+            topicList.active = true;
+        if (topicList.item)
+            topicList.item.closePopups();
+    }
+    // For the preview program: opens the menu of a topic.
+    function previewTopicMenu(row) {
+        if (!inForum || !topicList.item)
+            return false;
+        topicList.item.openMenu(row);
+        return true;
+    }
+    readonly property TopicListModel topics: TopicListModel {
+        forum: page.forum
+    }
+    Connections {
+        target: Teleling
+        enabled: page.inForum
+        function onCoreEvent(type, payload) {
+            if (type === "thread_updated" && payload.thread && payload.thread.id === page.forum)
+                page.group = Teleling.thread(page.forum);
+        }
+    }
+
     title: showArchive ? i18nc("@title", "Archived chats") : i18nc("@title", "Chats")
     padding: 0
     globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
@@ -36,9 +66,11 @@ Kirigami.Page {
     // A closed search starts empty the next time.
     onSearchingChanged: if (!searching) searchField.text = ""
 
-    // Back (header button; back key or Escape in the search field): first the search, then the archive.
+    // Back (header button; back key or Escape in the search field): first the topics, then the search, then the archive.
     function goBack() {
-        if (searching)
+        if (inForum)
+            win.closeForum();
+        else if (searching)
             searching = false;
         else if (showArchive)
             showArchive = false;
@@ -49,7 +81,7 @@ Kirigami.Page {
     // The system back (navigation bar of the shell) closes the search and the archive like the header's back arrow.
     SystemBack {
         objectName: "listSystemBack"
-        active: (page.searching || page.showArchive) && page.isCurrentPage
+        active: (page.inForum || page.searching || page.showArchive) && page.isCurrentPage
         onTriggered: page.goBack()
     }
 
@@ -127,7 +159,7 @@ Kirigami.Page {
                 objectName: "listBackButton"
                 implicitWidth: Style.touchTarget
                 implicitHeight: Style.touchTarget
-                visible: page.showArchive || page.searching
+                visible: page.inForum || page.showArchive || page.searching
                 icon.name: "go-previous"
                 display: QQC2.AbstractButton.IconOnly
                 text: i18nc("@action:button", "Back")
@@ -136,7 +168,7 @@ Kirigami.Page {
 
             // Own profile picture leads to the profile.
             QQC2.AbstractButton {
-                visible: !page.showArchive && !page.searching
+                visible: !page.inForum && !page.showArchive && !page.searching
                 // touch area of a finger, picture a bit smaller
                 implicitWidth: Style.touchTarget
                 implicitHeight: implicitWidth
@@ -150,8 +182,50 @@ Kirigami.Page {
                 }
             }
 
+            // The forum whose topics are shown; leads to its details.
+            QQC2.AbstractButton {
+                objectName: "forumTitle"
+                visible: page.inForum
+                Layout.fillWidth: true
+                implicitHeight: Style.touchTarget
+                text: page.group.title || ""
+                Accessible.name: text
+                Accessible.description: i18nc("@action:button", "Chat details")
+                onClicked: page.win.openDetails(page.forum)
+                contentItem: RowLayout {
+                    spacing: Kirigami.Units.largeSpacing
+                    ThreadAvatar {
+                        Layout.preferredWidth: Math.round(Kirigami.Units.gridUnit * 2)
+                        Layout.preferredHeight: Layout.preferredWidth
+                        key: page.forum
+                        kind: "group"
+                        path: page.group.avatar || ""
+                        name: page.group.title || ""
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 0
+                        QQC2.Label {
+                            Layout.fillWidth: true
+                            text: page.group.title || ""
+                            textFormat: Text.PlainText
+                            font.weight: Font.DemiBold
+                            elide: Text.ElideRight
+                        }
+                        QQC2.Label {
+                            Layout.fillWidth: true
+                            visible: page.group.member_count > 0
+                            text: i18np("%1 member", "%1 members", page.group.member_count || 0)
+                            font.pointSize: Style.smallPt
+                            color: Kirigami.Theme.disabledTextColor
+                            elide: Text.ElideRight
+                        }
+                    }
+                }
+            }
+
             Kirigami.Heading {
-                visible: !page.searching
+                visible: !page.inForum && !page.searching
                 Layout.fillWidth: true
                 Layout.leftMargin: Kirigami.Units.smallSpacing
                 level: 1
@@ -163,7 +237,7 @@ Kirigami.Page {
             Kirigami.SearchField {
                 id: searchField
                 objectName: "listSearchField"
-                visible: page.searching
+                visible: page.searching && !page.inForum
                 Layout.fillWidth: true
                 onVisibleChanged: if (visible) forceActiveFocus()
                 Keys.onEscapePressed: page.goBack()
@@ -174,7 +248,7 @@ Kirigami.Page {
 
             QQC2.ToolButton {
                 objectName: "listSearchButton"
-                visible: !page.searching
+                visible: !page.inForum && !page.searching
                 implicitWidth: Style.touchTarget
                 implicitHeight: Style.touchTarget
                 icon.name: "search"
@@ -198,6 +272,7 @@ Kirigami.Page {
             }
 
             QQC2.ToolButton {
+                visible: !page.inForum
                 implicitWidth: Style.touchTarget
                 implicitHeight: Style.touchTarget
                 icon.name: "overflow-menu"
@@ -347,11 +422,25 @@ Kirigami.Page {
             }
         }
 
+        // ---- topics of a forum
+        Loader {
+            id: topicList
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            // Built with the first forum, then kept.
+            active: false
+            visible: page.inForum && !page.rail
+            sourceComponent: TopicList {
+                topics: page.topics
+                group: page.group
+            }
+        }
+
         // ---- full list
         QQC2.ScrollView {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            visible: !page.rail
+            visible: !page.rail && !page.inForum
             QQC2.ScrollBar.horizontal.policy: QQC2.ScrollBar.AlwaysOff
 
             ListView {
@@ -385,7 +474,7 @@ Kirigami.Page {
                     }
                 }
                 delegate: ThreadDelegate {
-                    current: Teleling.activeThread === threadId && win.twoColumns
+                    current: win.twoColumns && (Teleling.activeThread === threadId || win.openTopicOf === threadId)
                     onClicked: applicationWindow().openThread(threadId)
                     onLongPressed: page.threadMenu(index)
                 }
@@ -531,7 +620,7 @@ Kirigami.Page {
             Layout.fillWidth: true
             Layout.fillHeight: true
             visible: page.rail
-            model: page.rail ? threads : null
+            model: !page.rail ? null : page.inForum ? page.topics : threads
             clip: true
             topMargin: Kirigami.Units.smallSpacing
             header: Item {
@@ -557,6 +646,7 @@ Kirigami.Page {
                 required property string avatar
                 required property int unread
                 required property bool muted
+                required property var topic
                 width: ListView.view.width
                 height: Math.round(Kirigami.Units.gridUnit * 3.4)
                 Accessible.name: title
@@ -570,11 +660,11 @@ Kirigami.Page {
                     anchors.centerIn: avatarItem
                     width: avatarItem.width + 6
                     height: width
-                    radius: width / 2
+                    radius: railItem.topic ? width * 0.3 : width / 2
                     color: "transparent"
                     border.width: 2
                     border.color: Style.accentText
-                    visible: Teleling.activeThread === railItem.threadId
+                    visible: Teleling.activeThread === railItem.threadId || win.openTopicOf === railItem.threadId
                 }
                 ThreadAvatar {
                     id: avatarItem
@@ -585,6 +675,7 @@ Kirigami.Page {
                     kind: railItem.kind
                     path: railItem.avatar
                     name: railItem.title
+                    topic: railItem.topic
                 }
                 UnreadBadge {
                     anchors.right: avatarItem.right
@@ -615,7 +706,7 @@ Kirigami.Page {
     }
 
     FloatingActionButton {
-        visible: !page.rail && !page.showArchive && !page.searching && Teleling.registered
+        visible: !page.rail && !page.inForum && !page.showArchive && !page.searching && Teleling.registered
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         anchors.margins: Kirigami.Units.largeSpacing * 2

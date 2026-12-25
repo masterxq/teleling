@@ -12,6 +12,7 @@
 #include "PerfDiagnostics.h"
 #include "TelelingApi.h"
 #include "TelelingModels.h"
+#include "bridge/CoreBackend.h"
 #include "demo/DemoSession.h"
 #include "platform/Settings.h"
 
@@ -25,6 +26,8 @@
 #include <QGuiApplication>
 #include <QIcon>
 #include <QImage>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QLinearGradient>
 #include <QPainter>
 #include <QQmlApplicationEngine>
@@ -215,9 +218,27 @@ int main(int argc, char **argv)
         return 1;
     window->setProperty("previewHooks", true);
 
-    // A thread id for "chat:<title>" style arguments.
+    // A thread id for "chat:<title>" style arguments; "<group>/<title>" is a topic of a forum.
     auto threadByTitle = [&session](const QString &title) {
-        const QString thread = session.threadByTitle(title);
+        const QString topic = title.section(QLatin1Char('/'), 1);
+        const QString chat = title.section(QLatin1Char('/'), 0, 0);
+        QString thread = session.threadByTitle(chat);
+        // Further down in the list
+        for (int i = 0; i < 5 && thread.isEmpty(); ++i) {
+            session.core()->command({{QStringLiteral("cmd"), QStringLiteral("threads_load")}, {QStringLiteral("limit"), 50}});
+            wait(400);
+            thread = session.threadByTitle(chat);
+        }
+        for (int i = 0; i < 20 && !thread.isEmpty() && !topic.isEmpty(); ++i) {
+            if (i == 0)
+                session.core()->command({{QStringLiteral("cmd"), QStringLiteral("topics_load")}, {QStringLiteral("thread"), thread}, {QStringLiteral("limit"), 100}});
+            wait(100);
+            const auto topics = session.core()->query({{QStringLiteral("q"), QStringLiteral("topics")}, {QStringLiteral("thread"), thread}}).toArray();
+            for (const auto &t : topics) {
+                if (t.toObject().value(QStringLiteral("title")).toString() == topic)
+                    return t.toObject().value(QStringLiteral("id")).toString();
+            }
+        }
         return thread.isEmpty() ? title : thread;
     };
 
@@ -248,6 +269,8 @@ int main(int argc, char **argv)
                           QStringLiteral("sendmenu:Mia"), QStringLiteral("attachmenu:Hiking"), QStringLiteral("location:Mia"), QStringLiteral("schedule:Mia"),
                           QStringLiteral("scheduled:Mia"), QStringLiteral("newpoll:Hiking"), QStringLiteral("stickerset:tuxling_demo"),
                           QStringLiteral("ad:Tuxling"), QStringLiteral("admenu:Tuxling"), QStringLiteral("ad:Notepad"), QStringLiteral("listsearch:demo"),
+                          QStringLiteral("chat:Tuxling Forum"), QStringLiteral("chat:Tuxling Forum/Help"), QStringLiteral("topicmenu:Tuxling Forum"),
+                          QStringLiteral("details:Tuxling Forum/Hardware"), QStringLiteral("forwardforum:Tuxling Forum"),
                           // last: another device logs this one out
                           QStringLiteral("sessionended")};
         sizes = {QStringLiteral("415x920"), QStringLiteral("1280x800")};

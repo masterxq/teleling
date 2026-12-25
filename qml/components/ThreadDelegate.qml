@@ -31,6 +31,8 @@ QQC2.ItemDelegate {
     required property bool markedUnread
     // Delivery state of our own last message (empty for others' messages).
     required property string lastStatus
+    // The topic of a forum, else null.
+    required property var topic
 
     property bool current: false
     // Search text to mark in the snippet (a message hit in the search).
@@ -68,6 +70,7 @@ QQC2.ItemDelegate {
             kind: root.kind
             path: root.avatar
             name: root.title
+            topic: root.topic
             Layout.preferredWidth: Math.round(Kirigami.Units.gridUnit * 2.8)
             Layout.preferredHeight: Layout.preferredWidth
             Rectangle {
@@ -101,6 +104,15 @@ QQC2.ItemDelegate {
                 }
                 VerifiedBadge {
                     visible: root.verified
+                }
+                Kirigami.Icon {
+                    objectName: "closedMark"
+                    visible: !!root.topic && !!root.topic.closed
+                    source: "object-locked"
+                    implicitWidth: Kirigami.Units.iconSizes.small
+                    implicitHeight: implicitWidth
+                    color: Kirigami.Theme.disabledTextColor
+                    Accessible.name: i18nc("topic of a forum", "Closed")
                 }
                 Item {
                     Layout.fillWidth: true

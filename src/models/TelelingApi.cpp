@@ -48,6 +48,7 @@ bool showsOwnErrors(const QString &cmd)
 {
     static const QSet<QString> quiet{QStringLiteral("typing"),       QStringLiteral("set_draft"),          QStringLiteral("thread_open"),
                                      QStringLiteral("thread_close"), QStringLiteral("threads_load"),       QStringLiteral("group_load"),
+                                     QStringLiteral("topics_load"),
                                      QStringLiteral("user_load"),    QStringLiteral("message_properties"), QStringLiteral("history_load"),
                                      QStringLiteral("mark_read"),    QStringLiteral("content_open"),       QStringLiteral("download_cancel")};
     return quiet.contains(cmd) || cmd.startsWith(QLatin1String("auth_"));

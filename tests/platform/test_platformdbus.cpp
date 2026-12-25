@@ -578,6 +578,47 @@ private Q_SLOTS:
         bus.unregisterObject(u"/org/freedesktop/Notifications"_s);
     }
 
+    // Topics of a forum: named after group and topic, a tap opens the topic. The group itself on screen (its topics) or
+    // another topic does not keep one back.
+    void notifierTopics()
+    {
+        FakeNotifications server;
+        QDBusConnection bus = fakeBus();
+        QVERIFY(bus.registerObject(u"/org/freedesktop/Notifications"_s, &server, QDBusConnection::ExportScriptableContents));
+        QVERIFY(bus.registerService(u"org.freedesktop.Notifications"_s));
+        QStringList log;
+        FakeCore core(&log);
+        core.queryReply = QJsonObject{{u"id"_s, u"-1001:5"_s}, {u"kind"_s, u"group"_s}};
+        Notifier notifier(&core);
+        notifier.setPreview(Settings::Preview::Full);
+        QSignalSpy open(&notifier, &Notifier::openThread);
+        const auto notify = [&](const QString &thread, qint64 id, const QString &topic) {
+            core.emitEvent(u"notify"_s,
+                           QJsonObject{{u"thread"_s, thread}, {u"message_id"_s, id}, {u"title"_s, u"Friends"_s}, {u"topic"_s, topic},
+                                       {u"body"_s, u"Yo"_s}, {u"author"_s, u"7"_s}, {u"sender_name"_s, u"Bob"_s}, {u"avatar"_s, QString()}});
+        };
+        notifier.setWindowActive(true);
+        notifier.setActiveThread(u"-1001"_s);
+        notify(u"-1001:5"_s, 1, u"Hiking"_s);
+        QTRY_COMPARE(server.shown.size(), 1);
+        QCOMPARE(server.shown[0].summary, u"Friends › Hiking"_s);
+        QCOMPARE(server.shown[0].body, u"Bob: Yo"_s);
+
+        notifier.setActiveThread(u"-1001:6"_s);
+        QCOMPARE(notifier.activeThreads(), QStringList{u"-1001:5"_s});
+        notify(u"-1001:6"_s, 2, u"Music"_s);
+        notify(u"-1001:7"_s, 3, u"Food"_s);
+        QTRY_COMPARE(server.shown.size(), 2);
+        QCOMPARE(server.shown[1].summary, u"Friends › Food"_s);
+        server.invoke(server.shown[1].id, u"default"_s);
+        QTRY_COMPARE(open.size(), 1);
+        QCOMPARE(open[0][0].toString(), u"-1001:7"_s);
+        core.emitEvent(u"notify_clear"_s, QJsonObject{{u"thread"_s, u"-1001:5"_s}});
+        QTRY_VERIFY(!notifier.activeThreads().contains(u"-1001:5"_s));
+        bus.unregisterService(u"org.freedesktop.Notifications"_s);
+        bus.unregisterObject(u"/org/freedesktop/Notifications"_s);
+    }
+
     // Hidden preview: the shared notification counts several chats; reading one chat elsewhere keeps the others,
     // "Mark as Read" reads every chat it counts.
     void notifierHiddenPreview()

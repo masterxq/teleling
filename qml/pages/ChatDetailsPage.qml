@@ -20,6 +20,9 @@ FormCard.FormCardPage {
     property var thread: Teleling.thread(threadId)
     readonly property bool hasThread: thread.id !== undefined
     readonly property bool isGroup: thread.kind === "group"
+    // Topic of a forum: only what concerns the topic itself; members, link and leaving are in the details of the group.
+    readonly property var topic: thread.topic || null
+    readonly property var forum: topic ? Teleling.thread(thread.parent) : ({})
     readonly property bool isChannel: thread.kind === "channel"
     readonly property bool shared: isGroup || isChannel
     readonly property bool isSelf: thread.kind === "self"
@@ -34,13 +37,13 @@ FormCard.FormCardPage {
     // Entry of the person in groupId ({} when not known).
     readonly property var membership: isPerson && groupId ? ((Teleling.group(groupId) || {}).members || []).find(m => m.user === user) || {} : {}
 
-    title: isGroup ? i18nc("@title", "Group details") : isChannel ? i18nc("@title", "Channel details") : isPerson && !hasThread ? i18nc("@title", "Contact details") : i18nc("@title", "Chat details")
+    title: topic ? i18nc("@title", "Topic details") : isGroup ? i18nc("@title", "Group details") : isChannel ? i18nc("@title", "Channel details") : isPerson && !hasThread ? i18nc("@title", "Contact details") : i18nc("@title", "Chat details")
 
     Component.onCompleted: if (user) Teleling.loadUser(user)
 
     GroupMemberModel {
         id: info
-        group: page.shared ? page.threadId : ""
+        group: page.shared && !page.topic ? page.threadId : ""
     }
 
     Connections {
@@ -65,8 +68,18 @@ FormCard.FormCardPage {
         Layout.topMargin: Kirigami.Units.gridUnit
         spacing: Kirigami.Units.smallSpacing
 
+        ThreadAvatar {
+            Layout.alignment: Qt.AlignHCenter
+            Layout.preferredWidth: Kirigami.Units.gridUnit * 6
+            Layout.preferredHeight: Layout.preferredWidth
+            visible: !!page.topic
+            key: page.threadId
+            name: page.name
+            topic: page.topic
+        }
         AvatarPicker {
             id: picture
+            visible: !page.topic
             Layout.alignment: Qt.AlignHCenter
             key: page.user || page.threadId
             path: page.avatar
@@ -106,7 +119,8 @@ FormCard.FormCardPage {
             wrapMode: Text.Wrap
             visible: text.length > 0
             color: Kirigami.Theme.disabledTextColor
-            text: page.isGroup ? i18np("Group with %1 member", "Group with %1 members", info.memberCount || page.thread.member_count || 0)
+            text: page.topic ? (page.topic.closed ? i18nc("topic of a forum", "Closed topic") : i18nc("part of a forum", "Topic"))
+                : page.isGroup ? i18np("Group with %1 member", "Group with %1 members", info.memberCount || page.thread.member_count || 0)
                 : page.isChannel ? i18np("Channel with %1 subscriber", "Channel with %1 subscribers", info.memberCount || page.thread.member_count || 0)
                 : page.contact.bot || page.thread.kind === "bot" ? i18nc("kind of chat", "Bot")
                 : page.isSelf ? "" : Teleling.formatLastSeen(page.hasThread ? page.thread : page.contact)
@@ -190,6 +204,19 @@ FormCard.FormCardPage {
         }
     }
 
+    // ---- the group of a topic
+    FormCard.FormCard {
+        Layout.topMargin: Kirigami.Units.largeSpacing
+        visible: !!page.topic
+        FormCard.FormButtonDelegate {
+            objectName: "topicGroupButton"
+            icon.name: "group"
+            text: page.forum.title || ""
+            description: i18nc("@action", "Group details")
+            onClicked: applicationWindow().openDetails(page.thread.parent)
+        }
+    }
+
     // ---- notifications
     FormCard.FormHeader {
         visible: page.hasThread && !page.isSelf
@@ -208,7 +235,7 @@ FormCard.FormCardPage {
     // ---- members
     FormCard.FormCard {
         Layout.topMargin: Kirigami.Units.largeSpacing
-        visible: page.shared && info.canGetMembers
+        visible: page.shared && !page.topic && info.canGetMembers
         FormCard.FormButtonDelegate {
             icon.name: "group"
             text: page.isChannel ? i18ncp("@action", "%1 subscriber", "%1 subscribers", info.memberCount) : i18ncp("@action", "%1 member", "%1 members", info.memberCount)
@@ -218,9 +245,11 @@ FormCard.FormCardPage {
 
     // ---- danger zone
     FormCard.FormHeader {
+        visible: !page.topic
         title: page.hasThread ? i18nc("@title:group", "Chat") : i18nc("@title:group", "Contact")
     }
     FormCard.FormCard {
+        visible: !page.topic
         FormCard.FormButtonDelegate {
             visible: page.hasThread
             icon.name: page.thread.archived ? "archive-extract" : "archive-insert"

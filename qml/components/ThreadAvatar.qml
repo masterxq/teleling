@@ -16,23 +16,30 @@ Item {
     property string name
     // Kind of the thread: "contact" (people), "group", "channel", "bot" or "self".
     property string kind: "contact"
+    // Topic of a forum (thread.topic): its letter in its color, not the picture of the group.
+    property var topic: null
+    readonly property color topicColor: topic && topic.color ? topic.color : "transparent"
+    readonly property color letterColor: topic && Kirigami.ColorUtils.brightnessForColor(topicColor) === Kirigami.ColorUtils.Light ? Qt.rgba(0, 0, 0, 0.75) : "white"
     // Letters stand for people and bots, symbols for the other kinds.
-    readonly property bool person: kind === "contact" || kind === "bot" || kind === ""
+    readonly property bool person: !!topic || kind === "contact" || kind === "bot" || kind === ""
 
     readonly property string initials: {
         // Words starting with a letter (letters have distinct upper and lower case, or are CJK etc. above U+3000).
         const isLetter = c => c.toUpperCase() !== c.toLowerCase() || c.charCodeAt(0) >= 0x3000;
-        const words = name.trim().split(/\s+/).filter(w => w.length > 0 && isLetter(w[0]));
+        // "Group › Topic" in the hits of a search
+        const words = (topic ? name.split(" › ").pop() : name).trim().split(/\s+/).filter(w => w.length > 0 && isLetter(w[0]));
+        if (topic && topic.general)
+            return "#";
         if (words.length === 0)
-            return "";
+            return topic ? String.fromCodePoint(name.trim().codePointAt(0) || 35) : "";
         const first = String.fromCodePoint(words[0].codePointAt(0));
-        if (words.length === 1 || !person)
+        if (words.length === 1 || !person || topic)
             return first.toUpperCase();
         return (first + String.fromCodePoint(words[words.length - 1].codePointAt(0))).toUpperCase();
     }
 
     // A picture the core has not loaded yet.
-    readonly property string wanted: visible && path.length === 0 ? key : ""
+    readonly property string wanted: visible && path.length === 0 && !topic ? key : ""
     onWantedChanged: if (wanted.length > 0) Teleling.wantAvatar(wanted)
     Component.onCompleted: if (wanted.length > 0) Teleling.wantAvatar(wanted)
 
@@ -43,9 +50,12 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        radius: width / 2
+        radius: root.topic ? width * 0.3 : width / 2
         visible: image.status !== Image.Ready
-        gradient: Gradient {
+        color: root.topicColor
+        gradient: root.topic ? null : shades
+        Gradient {
+            id: shades
             GradientStop { position: 0; color: Qt.lighter(Teleling.avatarColor(root.key), 1.15) }
             GradientStop { position: 1; color: Teleling.avatarColor(root.key) }
         }
@@ -54,7 +64,7 @@ Item {
             anchors.centerIn: parent
             visible: root.person && root.initials.length > 0
             text: root.initials
-            color: "white"
+            color: root.letterColor
             font.weight: Font.DemiBold
             font.pixelSize: Math.round(root.height * (root.initials.length > 1 ? 0.38 : 0.44))
         }
@@ -75,7 +85,7 @@ Item {
         visible: status === Image.Ready
         readonly property bool provided: root.path.startsWith("image:")
         // No pictures with TELELING_PERF_OFF=avatars (diagnostics).
-        source: !root.path || Teleling.perfOff("avatars") ? "" : provided ? root.path : Teleling.fileUrl(root.path)
+        source: !root.path || root.topic || Teleling.perfOff("avatars") ? "" : provided ? root.path : Teleling.fileUrl(root.path)
         sourceSize.width: Math.round(root.width * 2)
         sourceSize.height: Math.round(root.height * 2)
         fillMode: Image.PreserveAspectCrop

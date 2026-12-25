@@ -121,6 +121,18 @@ QString MessageText::systemText(const QString &body, bool self, const QString &a
         return self ? i18n("You left") : named ? i18nc("%1 a person", "%1 left", actor) : i18n("A member left");
     if (code == "message_pinned"_L1)
         return self ? i18n("You pinned a message") : named ? i18nc("%1 a person", "%1 pinned a message", actor) : i18n("Message pinned");
+    if (code == "topic_created"_L1)
+        return self ? i18n("You created the topic") : named ? i18nc("%1 a person", "%1 created the topic", actor) : i18n("Topic created");
+    if (code == "topic_edited"_L1)
+        return arg.isEmpty() ? i18n("The topic has a new icon") : i18nc("%1 the new name", "New name of the topic: “%1”", arg);
+    if (code == "topic_closed"_L1)
+        return i18n("Topic closed");
+    if (code == "topic_reopened"_L1)
+        return i18n("Topic reopened");
+    if (code == "topic_hidden"_L1)
+        return i18n("Topic hidden");
+    if (code == "topic_shown"_L1)
+        return i18n("Topic shown again");
     if (code == "auto_delete"_L1) {
         return seconds > 0 ? i18nc("%1 a duration", "Messages are deleted automatically after %1", duration(seconds))
                            : i18n("Messages are no longer deleted automatically");

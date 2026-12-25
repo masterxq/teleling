@@ -2,183 +2,37 @@
 #include "ThreadListModel.h"
 
 #include "TelelingApi.h"
-#include "TelelingModels.h"
 #include "bridge/CoreBackend.h"
-#include "platform/ContactDirectory.h"
 
-#include <QDateTime>
 #include <QJsonArray>
-
-#include <KLocalizedString>
-
-#include <algorithm>
 
 namespace
 {
 constexpr int PageSize = 50;
-
-qint64 lastTs(const QVariantMap &t)
-{
-    return t.value(QStringLiteral("last_ts")).toLongLong();
-}
-
-QString idOf(const QVariantMap &t)
-{
-    return t.value(QStringLiteral("id")).toString();
-}
 }
 
 ThreadListModel::ThreadListModel(QObject *parent)
-    : QAbstractListModel(parent)
+    : ThreadRowsModel(parent)
 {
     if (auto *api = TelelingApi::instance()) {
         connect(api, &TelelingApi::coreEvent, this, &ThreadListModel::onEvent);
-        connect(api, &TelelingApi::typingChanged, this, [this](const QString &thread) {
-            const int row = indexOf(thread);
-            if (row >= 0)
-                Q_EMIT dataChanged(index(row), index(row), {TypingRole});
-        });
         connect(api, &TelelingApi::accountChanged, this, [this, api] {
             if (api->registered() != m_registered)
                 reload();
         });
         connect(api, &TelelingApi::commandFinished, this,
                 [this](qint64 id, bool ok, const QString &, const QVariantMap &data) { onCommandFinished(id, ok, data); });
-        // Names and pictures from the phone book; contacts carry the numbers they are matched by.
-        auto refreshNames = [this] {
-            if (m_filter.isEmpty()) {
-                if (!m_rows.isEmpty())
-                    Q_EMIT dataChanged(index(0), index(int(m_rows.size()) - 1), {TitleRole, AvatarRole, LastAuthorRole, LastSnippetRole, ThreadRole});
-            } else {
-                reload();
-            }
-        };
-        connect(api, &TelelingApi::contactsChanged, this, refreshNames);
     }
     reload();
 }
 
-void ThreadListModel::classBegin()
+void ThreadListModel::refreshNames()
 {
-    TelelingModels::ensureImageProviders(this);
-}
-
-int ThreadListModel::rowCount(const QModelIndex &parent) const
-{
-    return parent.isValid() ? 0 : int(m_rows.size());
-}
-
-QVariant ThreadListModel::data(const QModelIndex &index, int role) const
-{
-    if (!index.isValid() || index.row() >= m_rows.size())
-        return {};
-    const auto &t = m_rows.at(index.row());
-    auto *api = TelelingApi::instance();
-    switch (role) {
-    case ThreadIdRole:
-        return t.value(QStringLiteral("id"));
-    case KindRole:
-        return t.value(QStringLiteral("kind"));
-    case TitleRole:
-        return api ? api->resolveThread(t).value(QStringLiteral("title")) : t.value(QStringLiteral("title"));
-    case AvatarRole:
-        return api ? api->resolveThread(t).value(QStringLiteral("avatar")) : t.value(QStringLiteral("avatar"));
-    case LastTimestampRole:
-        return t.value(QStringLiteral("last_ts"));
-    case LastSnippetRole: {
-        const QString text = t.value(QStringLiteral("last_snippet")).toString();
-        const QString kind = t.value(QStringLiteral("last_kind")).toString();
-        if (!api)
-            return text;
-        if (kind == QLatin1String("system")) {
-            // The sentence names the person itself (LastAuthorRole stays empty).
-            const QString user = t.value(QStringLiteral("last_author_user")).toString();
-            const QString name = t.value(QStringLiteral("last_author")).toString();
-            return api->systemText(text, t.value(QStringLiteral("last_outgoing")).toBool(), user.isEmpty() ? QString() : api->contactName(user, name));
-        }
-        return api->formatSnippet(text, kind);
-    }
-    case LastAuthorRole: {
-        // Display name of the author of the last message; "You" for own messages.
-        const QString user = t.value(QStringLiteral("last_author_user")).toString();
-        const QString name = t.value(QStringLiteral("last_author")).toString();
-        if (!api || lastTs(t) <= 0)
-            return name;
-        if (t.value(QStringLiteral("last_kind")).toString() == QLatin1String("system"))
-            return QString();
-        if (t.value(QStringLiteral("last_outgoing")).toBool())
-            return i18nc("author of the last message in the chat list is the user", "You");
-        return user.isEmpty() ? name : api->contactName(user, name);
-    }
-    case LastKindRole:
-        return t.value(QStringLiteral("last_kind")).toString();
-    case LastAuthorUserRole:
-        return t.value(QStringLiteral("last_author_user")).toString();
-    case LastFromSelfRole:
-        return t.value(QStringLiteral("last_outgoing")).toBool();
-    case LastStatusRole:
-        return t.value(QStringLiteral("last_status")).toString();
-    case PinnedRole:
-        return t.value(QStringLiteral("pinned")).toBool();
-    case UnreadMentionsRole:
-        return t.value(QStringLiteral("unread_mentions")).toInt();
-    case UnreadReactionsRole:
-        return t.value(QStringLiteral("unread_reactions")).toInt();
-    case MarkedUnreadRole:
-        return t.value(QStringLiteral("marked_unread")).toBool();
-    case VerifiedRole:
-        return t.value(QStringLiteral("verified")).toBool();
-    case OnlineRole:
-        return t.value(QStringLiteral("online")).toBool();
-    case UnreadRole:
-        return t.value(QStringLiteral("unread"));
-    case MutedUntilRole:
-        return t.value(QStringLiteral("muted_until"));
-    case MutedRole:
-        return TelelingApi::isMuted(t);
-    case ArchivedRole:
-        return t.value(QStringLiteral("archived"));
-    case DraftRole:
-        return t.value(QStringLiteral("draft"));
-    case TypingRole:
-        return api ? api->typingNames(t.value(QStringLiteral("id")).toString()) : QStringList();
-    case BlockedRole:
-        return t.value(QStringLiteral("blocked"));
-    case JoinedRole:
-        return t.value(QStringLiteral("joined"), true).toBool();
-    case CanSendRole:
-        return t.value(QStringLiteral("can_send"), true).toBool();
-    case MemberCountRole:
-        return t.value(QStringLiteral("member_count"));
-    case TimeTextRole:
-        return api ? api->formatListTime(lastTs(t)) : QString();
-    case ColorRole:
-        return api ? api->avatarColor(t.value(QStringLiteral("id")).toString()) : QColor();
-    case ThreadRole:
-        return api ? api->resolveThread(t) : t;
-    }
-    return {};
-}
-
-QHash<int, QByteArray> ThreadListModel::roleNames() const
-{
-    return {
-        {ThreadIdRole, "threadId"},   {KindRole, "kind"},
-        {TitleRole, "title"},         {AvatarRole, "avatar"},
-        {LastTimestampRole, "lastTimestamp"}, {LastSnippetRole, "lastSnippet"},
-        {LastAuthorRole, "lastAuthor"}, {UnreadRole, "unread"},
-        {MutedUntilRole, "mutedUntil"}, {MutedRole, "muted"},
-        {ArchivedRole, "archived"},   {DraftRole, "draft"},
-        {TypingRole, "typing"},       {BlockedRole, "blocked"},
-        {JoinedRole, "joined"},       {CanSendRole, "canSend"},
-        {MemberCountRole, "memberCount"}, {TimeTextRole, "timeText"},
-        {ColorRole, "avatarColor"},   {ThreadRole, "thread"},
-        {LastKindRole, "lastKind"},   {LastAuthorUserRole, "lastAuthorUser"},
-        {LastFromSelfRole, "lastFromSelf"}, {LastStatusRole, "lastStatus"},
-        {PinnedRole, "pinned"},       {UnreadMentionsRole, "unreadMentions"},
-        {UnreadReactionsRole, "unreadReactions"}, {MarkedUnreadRole, "markedUnread"},
-        {VerifiedRole, "verified"},   {OnlineRole, "online"},
-    };
+    // A search goes by them.
+    if (m_filter.isEmpty())
+        ThreadRowsModel::refreshNames();
+    else
+        reload();
 }
 
 void ThreadListModel::setArchived(bool archived)
@@ -233,8 +87,7 @@ void ThreadListModel::reload()
         m_loadId = 0;
         m_otherAsked = false;
     }
-    beginResetModel();
-    m_rows.clear();
+    QList<QVariantMap> found;
     m_otherIds.clear();
     if (m_registered && api->core()) {
         for (const auto &v : api->core()->query({{QStringLiteral("q"), QStringLiteral("threads")}}).toArray()) {
@@ -242,17 +95,15 @@ void ThreadListModel::reload()
             if (t.value(QStringLiteral("listed"), true).toBool() && t.value(QStringLiteral("archived")).toBool() != m_archived)
                 m_otherIds.insert(idOf(t));
             if (accepts(t))
-                m_rows.append(t);
+                found.append(t);
         }
-        std::stable_sort(m_rows.begin(), m_rows.end(), [this](const auto &a, const auto &b) { return before(a, b); });
     }
-    endResetModel();
-    Q_EMIT countChanged();
+    reset(found);
     Q_EMIT otherCountChanged();
     // The first page of a list the core has not looked at yet.
     if (!m_registered || !m_filter.isEmpty())
         return;
-    if (m_rows.size() < PageSize)
+    if (count() < PageSize)
         loadMore();
     if (m_otherIds.isEmpty() && !m_otherAsked) {
         m_otherAsked = true;
@@ -314,68 +165,12 @@ void ThreadListModel::noteOther(const QString &id, bool inOther)
 QStringList ThreadListModel::users() const
 {
     QStringList list;
-    for (const auto &t : m_rows) {
+    for (const auto &t : rows()) {
         const QString user = t.value(QStringLiteral("user")).toString();
         if (!user.isEmpty())
             list << user;
     }
     return list;
-}
-
-int ThreadListModel::indexOf(const QString &threadId) const
-{
-    for (int i = 0; i < m_rows.size(); ++i) {
-        if (m_rows.at(i).value(QStringLiteral("id")).toString() == threadId)
-            return i;
-    }
-    return -1;
-}
-
-QVariantMap ThreadListModel::get(int row) const
-{
-    return row >= 0 && row < m_rows.size() ? m_rows.at(row) : QVariantMap();
-}
-
-void ThreadListModel::upsert(const QVariantMap &t)
-{
-    const QString id = idOf(t);
-    const int old = indexOf(id);
-    if (!accepts(t)) {
-        if (old >= 0)
-            removeThread(id);
-        return;
-    }
-    // Target position in the order of the list.
-    int target = 0;
-    while (target < m_rows.size() && (target == old || before(m_rows.at(target), t)))
-        ++target;
-    if (old < 0) {
-        beginInsertRows({}, target, target);
-        m_rows.insert(target, t);
-        endInsertRows();
-        Q_EMIT countChanged();
-        return;
-    }
-    // target counts positions in the list without the old row.
-    const int dest = target > old ? target - 1 : target;
-    if (dest != old) {
-        beginMoveRows({}, old, old, {}, dest > old ? dest + 1 : dest);
-        m_rows.move(old, dest);
-        endMoveRows();
-    }
-    m_rows[dest] = t;
-    Q_EMIT dataChanged(index(dest), index(dest));
-}
-
-void ThreadListModel::removeThread(const QString &id)
-{
-    const int row = indexOf(id);
-    if (row < 0)
-        return;
-    beginRemoveRows({}, row, row);
-    m_rows.removeAt(row);
-    endRemoveRows();
-    Q_EMIT countChanged();
 }
 
 void ThreadListModel::onEvent(const QString &type, const QJsonObject &p)
@@ -392,7 +187,7 @@ void ThreadListModel::onEvent(const QString &type, const QJsonObject &p)
         noteOther(id, false);
     } else if (type == QLatin1String("connection")) {
         // A load that failed for want of a connection.
-        if (p.value(QStringLiteral("state")).toString() == QLatin1String("online") && m_filter.isEmpty() && m_rows.size() < PageSize)
+        if (p.value(QStringLiteral("state")).toString() == QLatin1String("online") && m_filter.isEmpty() && count() < PageSize)
             loadMore();
     }
 }

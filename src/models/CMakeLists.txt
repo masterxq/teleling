@@ -3,7 +3,9 @@
 add_library(teleling_models STATIC
     TelelingModels.cpp TelelingModels.h
     TelelingApi.cpp TelelingApi.h
+    ThreadRowsModel.cpp ThreadRowsModel.h
     ThreadListModel.cpp ThreadListModel.h
+    TopicListModel.cpp TopicListModel.h
     MessageModel.cpp MessageModel.h
     MessageSearchModel.cpp MessageSearchModel.h
     CameraCapture.cpp CameraCapture.h

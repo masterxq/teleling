@@ -15,6 +15,8 @@ QQC2.Control {
     id: root
 
     property string threadId
+    // Group whose members can be mentioned: for the topic of a forum not the chat itself.
+    property string groupId: threadId
     // {id, author, author_name, kind, body} of the message being answered, or null
     property var replyTo: null
     // {id, body} of the own message being edited, or null
@@ -98,7 +100,7 @@ QQC2.Control {
         if (!mentionQuery || !isGroup)
             return [];
         const q = mentionQuery.query.toLowerCase();
-        const group = Teleling.group(threadId);
+        const group = Teleling.group(groupId);
         return (group.members || [])
             .filter(m => m.user !== Teleling.user)
             .map(m => ({ user: m.user, name: Teleling.contactName(m.user, m.name || "") }))

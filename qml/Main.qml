@@ -46,6 +46,12 @@ Kirigami.ApplicationWindow {
     }
     property alias uiSettings: uiSettings
 
+    // The forum whose topics the list shows instead of the chats, "" for none. While none of its topics is open it is the
+    // active thread: the core then keeps the numbers of the topics right.
+    readonly property string shownForum: chatListPage ? chatListPage.forum : ""
+    // The forum the open topic belongs to.
+    readonly property string openTopicOf: chatPage ? chatPage.thread.parent || "" : ""
+
     pageStack.globalToolBar.style: Kirigami.ApplicationHeaderStyle.ToolBar
     // Kirigami sizes its page headers for Breeze desktop buttons (40 px); ours are finger-sized (avatar and buttons
     // in the chat header), so every page header is as tall as the chat list's own one.
@@ -85,7 +91,7 @@ Kirigami.ApplicationWindow {
                 return;
             if (root.pageStack.currentIndex === 0) {
                 navTiming.begin("back to list");
-                Teleling.activeThread = "";
+                Teleling.activeThread = root.shownForum;
                 leaveAfterBack.restart();
             } else {
                 leaveAfterBack.stop();
@@ -335,6 +341,14 @@ Kirigami.ApplicationWindow {
     function openThread(thread) {
         if (!Teleling.registered || !thread)
             return;
+        const info = Teleling.thread(thread);
+        if (info.forum) {
+            openForum(thread);
+            return;
+        }
+        // Back leads from a topic to the topics of its forum.
+        if (chatListPage)
+            chatListPage.forum = info.parent || "";
         navTiming.begin(pageStack.depth < 2 || pageStack.get(1) !== chatPage ? "open chat" : "switch chat");
         pageStack.layers.clear();
         Teleling.activeThread = thread;
@@ -371,13 +385,73 @@ Kirigami.ApplicationWindow {
     // Opens a chat at one of its messages (a search hit).
     function openMessage(thread, id) {
         openThread(thread);
-        if (chatPage)
+        if (chatPage && chatPage.threadId === thread)
             chatPage.showMessage(id);
+    }
+
+    // Shows the topics of a group instead of the chats.
+    function openForum(thread) {
+        if (!chatListPage)
+            return;
+        // In two columns a topic of it stays open.
+        if (chatPage && !(twoColumns && openTopicOf === thread))
+            closeThread();
+        pageStack.layers.clear();
+        chatListPage.forum = thread;
+        listMode = "full";
+        if (!chatPage)
+            Teleling.activeThread = thread;
+    }
+    // Back to the chats; in two columns an open topic stays.
+    function closeForum() {
+        const forum = shownForum;
+        if (chatListPage)
+            chatListPage.forum = "";
+        if (forum && Teleling.activeThread === forum)
+            Teleling.activeThread = "";
+    }
+    // A topic was deleted, or its group is no forum any more or was left: what showed it goes.
+    Connections {
+        target: Teleling
+        function onCoreEvent(type, payload) {
+            if (type === "thread_removed") {
+                if (root.openTopicOf && [root.chatPage.threadId, root.openTopicOf].includes(payload.thread))
+                    root.closeThread();
+                if (root.shownForum && root.shownForum === payload.thread)
+                    root.closeForum();
+            } else if (type === "thread_updated" && payload.thread) {
+                root.forumChanged(payload.thread);
+            }
+        }
+    }
+    // The shown forum or that of the open topic, once the user is a member of it.
+    property string memberOf
+    onShownForumChanged: noteMember(shownForum)
+    onOpenTopicOfChanged: noteMember(openTopicOf)
+    function noteMember(forum) {
+        if (forum && Teleling.thread(forum).joined !== false)
+            memberOf = forum;
+    }
+    function forumChanged(group) {
+        if (group.id === shownForum || group.id === openTopicOf) {
+            // The topics of a public group can also be read without joining it.
+            if (!group.forum || (group.joined === false && memberOf === group.id)) {
+                memberOf = "";
+                if (openTopicOf === group.id)
+                    closeThread();
+                if (shownForum === group.id)
+                    closeForum();
+            } else if (group.joined !== false) {
+                memberOf = group.id;
+            }
+        } else if (group.forum && Teleling.activeThread === group.id) {
+            openForum(group.id);
+        }
     }
 
     function closeThread() {
         pageStack.layers.clear();
-        Teleling.activeThread = "";
+        Teleling.activeThread = shownForum;
         while (pageStack.depth > 1)
             pageStack.pop();
         chatPage = null;
@@ -401,8 +475,10 @@ Kirigami.ApplicationWindow {
         readonly property bool person: thread.kind === "contact"
         function run(everyone) {
             close();
-            if (Teleling.activeThread === thread.id)
+            if (Teleling.activeThread === thread.id || root.openTopicOf === thread.id)
                 root.closeThread();
+            if (root.shownForum === thread.id)
+                root.closeForum();
             Teleling.deleteThread(thread.id, everyone);
         }
         title: !leaves ? i18nc("@title:dialog", "Delete chat?") : channel ? i18nc("@title:dialog", "Leave channel?") : i18nc("@title:dialog", "Leave group?")
@@ -712,6 +788,8 @@ Kirigami.ApplicationWindow {
             resetStack();
         if (Teleling.registered) {
             if (chatListPage) {
+                if (state !== "back")
+                    closeForum();
                 chatListPage.showArchive = state === "archive";
                 chatListPage.previewSearch(state === "listsearch" ? arg : "");
             }
@@ -780,6 +858,14 @@ Kirigami.ApplicationWindow {
         case "forward":
             openThread(arg);
             return chatPage ? chatPage.previewForward() : false;
+        case "topicmenu":
+            // The menu of the second topic of the forum arg.
+            openThread(arg);
+            return chatListPage.previewTopicMenu(1);
+        case "forwardforum":
+            // Choosing one of the topics of the forum arg.
+            openLayer("pages/ForwardPage.qml", { forum: arg });
+            return true;
         case "join":
             joinDialog.invitation = { title: "Sunshine allotments", member_count: 48, url: "https://t.me/+demo" };
             joinDialog.open();

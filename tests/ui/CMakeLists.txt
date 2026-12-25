@@ -100,6 +100,15 @@ add_test(NAME ui-bots COMMAND ${TELELING_ON_TEST_BUS} $<TARGET_FILE:tst_bots>)
 set_tests_properties(ui-bots PROPERTIES ENVIRONMENT
     "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_MOBILE=1;PULSE_SERVER=unix:/nonexistent;PIPEWIRE_REMOTE=nonexistent" TIMEOUT 600)
 
+# Forums: the topics of a group, the way back, forwarding, topics that go away, hundreds of them.
+add_executable(tst_forum tst_forum.cpp)
+target_link_libraries(tst_forum PRIVATE
+    teleling_demo teleling_models teleling_platform teleling_qmlplugin
+    Qt6::Quick Qt6::QuickControls2 Qt6::Test KF6::I18n KF6::I18nQml)
+add_test(NAME ui-forum COMMAND ${TELELING_ON_TEST_BUS} $<TARGET_FILE:tst_forum>)
+set_tests_properties(ui-forum PROPERTIES ENVIRONMENT
+    "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_MOBILE=1;PULSE_SERVER=unix:/nonexistent;PIPEWIRE_REMOTE=nonexistent" TIMEOUT 600)
+
 # Animated stickers: playing, limits, broken files.
 add_executable(tst_sticker tst_sticker.cpp)
 target_link_libraries(tst_sticker PRIVATE teleling_models Qt6::Quick Qt6::Test)
