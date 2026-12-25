@@ -178,7 +178,13 @@ used: it only says that something is waiting, the messages come with `connect`/`
 
 - `push_state` (event) and `{"q":"push"}`: `state` `off`/`pending`/`registered`/`rejected`, `error` (code, only for
   `rejected`), `since` (ms, of the last successful registration, else 0). The event comes with every change.
-- The registration is renewed after 24 h, at the next `online`: Telegram may drop it without telling.
+- Both commands answer at once, the outcome comes with `push_state`. `push_clear` reports `off` right away.
+- `rejected`: `invalid_endpoint` (address or keys unusable, also a direct error of `push_set`) and `not_supported` (kind of
+  token unknown) stay until the next `push_set`, the same values will do. After `rate_limited:N` the core tries again after
+  N s, after other errors after 15 min, at the next `online` or `keepalive`.
+- The registration is renewed after 24 h, at the next `online` or `keepalive`: Telegram may drop it without telling. Only
+  a `push_state` with a new `since` tells of it.
+- In a `drain` the registration comes after `queue_empty` and before `offline` (20 s at most).
 - The endpoint is a secret, whoever knows it can wake the phone: it is never logged and not part of any event or query.
 - Muted chats cause no push.
 - Demo: `push_set` ends in `registered`; the demo action `push` (`error` optional) decides what the next one ends in.
@@ -348,7 +354,7 @@ is the kind (`story`, `game`, `invoice`, `gift`, `checklist`, `paid_media`, `oth
 `invalid_phone`, `phone_banned`, `wrong_code`, `code_expired`, `wrong_password`, `invalid_email`, `rate_limited:<s>`
 (also without seconds), `offline`, `not_found`, `forbidden`, `too_long`, `not_registered`, `not_supported`,
 `not_connected`, `too_far`, `timeout`, `core_stopped`, `unknown_command`, `invalid_command`, `invalid_name`,
-`invalid_username`, `username_taken`, `phone_occupied`, `invalid_link`, `link_expired`, `link_used`, `password_required`
+`invalid_username`, `username_taken`, `phone_occupied`, `invalid_link`, `invalid_endpoint`, `link_expired`, `link_used`, `password_required`
 (`account_delete`), `fresh_session` (this device signed in too recently for it), otherwise `telegram:<code> <TEXT>`.
 Start: `no_api_credentials`, `tdlib_missing` (both never with "start over"), `wrong_key`, `db_corrupt`, `storage_full`,
 `io`, `core_running`.
