@@ -75,6 +75,16 @@ QQC2.Control {
         const match = editing ? null : /^\/([^\s@]*)$/.exec(field.text);
         return match ? commands.filter(c => c.command.toLowerCase().startsWith(match[1].toLowerCase())) : [];
     }
+    // A tap sends the command; it is only written (to add something) on a long press or when files wait to be sent.
+    function runCommand(command) {
+        if (attachments.length > 0) {
+            pickCommand(command);
+            return;
+        }
+        Qt.inputMethod.commit();
+        field.text = "/" + command;
+        send();
+    }
     function pickCommand(command) {
         // What the on-screen keyboard still composes belongs to the text that goes.
         Qt.inputMethod.commit();
@@ -606,7 +616,8 @@ QQC2.Control {
                 implicitHeight: Style.touchTarget
                 focusPolicy: Qt.TabFocus
                 text: "/" + modelData.command
-                onClicked: root.pickCommand(modelData.command)
+                onClicked: root.runCommand(modelData.command)
+                onPressAndHold: root.pickCommand(modelData.command)
                 contentItem: RowLayout {
                     spacing: Kirigami.Units.largeSpacing
                     QQC2.Label {

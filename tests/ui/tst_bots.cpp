@@ -684,7 +684,7 @@ private Q_SLOTS:
         QVERIFY(!takesBack());
     }
 
-    // "/" lists the commands, more letters narrow them down, a tap writes one.
+    // "/" lists the commands, more letters narrow them down, a tap sends one, a long press only writes it.
     void commandList()
     {
         chat(thread(Bot));
@@ -695,10 +695,30 @@ private Q_SLOTS:
         QTRY_COMPARE(items("botCommand").size(), 4);
         QTest::keyClick(window, Qt::Key_N);
         QTRY_COMPARE(items("botCommand").size(), 1);
+        QQuickItem *note = button(u"/note"_s, "botCommand");
+        QVERIFY(note);
+        const QPoint at = onScreen(note).center().toPoint();
+        QTest::touchEvent(window, touch).press(0, at, window);
+        QTRY_COMPARE(text("composerField"), u"/note "_s);
+        QTest::touchEvent(window, touch).release(0, at, window);
+        QVERIFY(items("botCommand").isEmpty());
+        QTest::qWait(300);
+        QVERIFY(core->all(u"send"_s).isEmpty());
+
+        composer()->setProperty("text", u"/no"_s);
+        tap(button(u"/note"_s, "botCommand"));
+        QTRY_COMPARE(core->all(u"send"_s).size(), 1);
+        QCOMPARE(core->all(u"send"_s).first().value(u"body"_s).toString(), u"/note"_s);
+        QCOMPARE(text("composerField"), QString());
+        QVERIFY(items("botCommand").isEmpty());
+
+        // Files that wait are not sent along by accident.
+        composer()->setProperty("attachments", QStringList{u"/nonexistent/a.pdf"_s});
+        composer()->setProperty("text", u"/no"_s);
         tap(button(u"/note"_s, "botCommand"));
         QTRY_COMPARE(text("composerField"), u"/note "_s);
-        QVERIFY(items("botCommand").isEmpty());
-        QVERIFY(core->all(u"send"_s).isEmpty());
+        QCOMPARE(core->all(u"send"_s).size(), 1);
+        composer()->setProperty("attachments", QStringList());
         composer()->setProperty("text", QString());
 
         chat(thread(Group));
