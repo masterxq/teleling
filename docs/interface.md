@@ -134,15 +134,18 @@ Telegram requires them in channels, in chats with bots and in the search. Advert
 | `bot_load` | `thread` (`kind:"bot"`) | `data {description, commands:[{command, description}]}`, commands without `/` |
 | `bot_start` | `thread`, `parameter` (optional) | the button "Start", also for links with a start parameter (`link_resolve` `start`) |
 | `button_press` | `thread`, `id`, `row`, `column` | a button of `message.buttons` with `kind:"callback"`; `data {text, alert, url}`: `alert` false = short notice, true = dialog, all empty = nothing to show. `timeout` when the bot does not answer |
-| `keyboard_press` | `thread`, `message_id`, `row`, `column` | a button of `thread.keyboard` with `kind` `text` or `phone`; sends the text or the own contact, in groups as a reply. `not_found` when the keyboard is no longer the same |
-| `keyboard_hide` | `thread`, `message_id` | drops the keyboard of the chat for good |
+| `keyboard_press` | `thread`, `message_id`, `row`, `column` | a button of `thread.keyboard` with `kind` `text` or `phone`; sends the text or the own contact, in groups as a reply. `data {ids}`; `not_found` when the keyboard is no longer the same |
+| `keyboard_hide` | `thread`, `message_id` | drops the keyboard of the chat for good, also after a restart; ok as well when another one has replaced it |
 
 - Only the user interface opens links, never the core. Buttons hide their address: `url` (also from `button_press`) goes
   through `link_resolve` first and opens outside Telegram only after the user has seen the address and agreed.
 - `kind:"phone"` gives the bot the own phone number, `location` the position: both only after asking, every time.
   `location` is sent with `send`, `reply_to` = `message_id` in groups.
 - `kind:"unsupported"` (web apps, payments, games, password) stays visible; a tap says that Teleling cannot do it yet.
-- A `one_time` keyboard goes away after a press; the core does that and sends `thread_updated`.
+- A `one_time` keyboard goes away after a press or the location it asked for, `force_reply` after an answer to its message;
+  the core does that and sends `thread_updated`.
+- Login buttons come as `url`: the page opens without a login. `bot_load` and `bot_start` give `not_supported` for a chat
+  that is not a bot, `button_press` for a button of another kind.
 - What a button does (callback data, answers of bots) is never in the log.
 
 ### Own account
@@ -354,6 +357,11 @@ number ending in 8 is occupied. More `demo` actions: `new_session`, `terms`, `se
 Collection: three sets (`webp`, `tgs`, `webm`), one of them only through `https://t.me/addstickers/tuxling_demo`, plus
 favorites, recently used ones and GIFs. Mia has a scheduled message, "Text only" is a group without media. `demo` action
 `send_scheduled {thread}`: the time of the next one has come.
+
+Bots: "Notepad" has a message with buttons of every kind, among them "No answer" (`timeout`), "Change this message" and
+"Weather bot" (link with a start parameter). It answers `/start` with a keyboard, `/note` with `force_reply`, `/confirm`
+with a `one_time` keyboard; `/close` removes it. "Sample weather" (`@sample_weather_bot`) is not started and in no list,
+only reached by the button, the link or the search.
 
 Sponsored messages, all of them made up: "Tuxling News" (picture, photo of the sponsor, `trusted` link,
 `sponsor_info` and `additional_info`, `can_report`), "View-only pictures" (text only, link to another website, not
