@@ -9,6 +9,7 @@ sink)`, `CoreHandle::command(json) -> u64` (asynchronous, exactly one event `res
 
 ## Identifiers
 - `thread`: chat ID of TDLib as a decimal string (`"-1001234"`). Own chat: `kind:"self"`.
+- Topic of a forum: `"<chat>:<topic>"` (`"-1001234:17"`), used as `thread` like any other. Never read a `thread` as a number.
 - `user`: user ID as a string. `author`: user ID or, when a chat/channel sends, `"chat:<thread>"`.
 - `message id`: integer (below 2^53), unique only together with `thread`. Sorting is by `id`, not by time.
   A sent message gets a new ID once it has been sent (`message_id_changed`).
@@ -44,6 +45,7 @@ sink)`, `CoreHandle::command(json) -> u64` (asynchronous, exactly one event `res
 | `network` | `metered`, `type` `none`/`wifi`/`mobile`/`roaming`/`other`, `auto_download_max_bytes` (0 = never), `reconnect` (bool) | run-time state, from the platform at start and on change. The connection is rebuilt only when `type` changes or with `reconnect:true` (change of route). `metered`: only voice messages load automatically |
 | `app_active` | `active` | user interface visible (controls the online status) |
 | `threads_load` | `archived`, `limit` | load more chats; `data {end}` |
+| `topics_load` | `thread` (forum), `limit` (100 at most), `restart` (bool) | load more topics from the server into the mirror, `restart` from the top; `data {count, end}`. `offline` without a network |
 | `thread_open` / `thread_close` | `thread` | chat visible / no longer visible; the mirror of its messages may be emptied afterwards |
 | `history_load` | `thread`, `before_id` (0 = newest), `limit`, `until_id` (optional) | loads older ones into the mirror (100 at most), repeats internally until there is at least one new one or `end:true`; no `message_new`; `data {count, end}`. With `until_id` up to and including that message (2000 at most), otherwise error `too_far`. Also works without `thread_open` |
 | `send` | `thread`, `body`, `styles`, `mentions`, `reply_to` (id), `attachments` `[{path, voice_note, as_file, duration_ms, thumb}]` or exactly one of `sticker`, `gif`, `location`, `poll`; `silent`, `send_at` / `when_online` | `message_new` (`pending`), then `message_id_changed`; `data {ids}`. Several pictures/videos become albums of 10 at most, `body` is on the first part. `as_file`: name and content unchanged as a file, also as an album; `thumb` (optional): image file as preview for videos, for pictures the core makes it itself. See Sending, scheduled messages |
@@ -148,6 +150,23 @@ Telegram requires them in channels, in chats with bots and in the search. Advert
   that is not a bot, `button_press` for a button of another kind.
 - What a button does (callback data, answers of bots) is never in the log.
 
+### Forums
+- A group with `forum:true` only holds topics. Show the list of topics (`topics_load`, query `topics`) instead of a chat.
+  Its own `can_send` is false; `send`, `forward` to it, `history_load`, `set_draft` and `typing` give `not_supported`.
+- A topic is a `thread` object with `parent` (ID of the group), `topic` and `listed:false`; `kind` stays `group`.
+  Messages always carry the ID of the topic, never that of the group.
+- Not for topics (`not_supported`): `thread_archive`, `thread_delete`, `thread_mark_unread`, `thread_join`. `group_load`,
+  `block` and the ads take the ID of the group. `thread_pin` needs the right to manage topics, otherwise `forbidden`.
+- `mark_read` with the group reads its unread topics (100 at most per call, needs a network; `up_to_id` is ignored).
+- `search` with the group searches all topics; the hits carry the ID of their topic.
+- `unread_total` already contains the topics: never add them up. The numbers of a topic may be corrected shortly after a
+  message.
+- `topic.closed`: `can_send` is false unless the user may still write. `topic.hidden`: leave it out of the list.
+- The history of a topic comes from the server: offline only what is in the mirror.
+- A group can become a forum or a normal group at any time: `thread_updated` with the new `forum` and `history_reset` for
+  the group; when it stops being a forum also `thread_removed` for every topic.
+- Topics cannot be created, edited, closed or deleted here.
+
 ### Own account
 Answers come in the `result`, the core does not mirror these settings: load them again when the page opens. Without a
 connection: `offline`.
@@ -208,7 +227,7 @@ connection: `offline`.
 | `unread_total` | `count` (without muted ones) |
 | `contacts_changed`, `profile_updated {profile}`, `group_updated {thread}` (thread ID) | |
 | `user_updated` | `user` (object); on a change of name, picture, username, block |
-| `notify` | `thread`, `message_id`, `title`, `body`, `kind`, `author`, `sender_name`, `avatar`; TDLib does not tell in time whether the sender sent it silently, so there is no field for it |
+| `notify` | `thread`, `message_id`, `title`, `body`, `kind`, `author`, `sender_name`, `avatar`, `topic` (name of the topic, empty outside forums; `title` stays the group, `thread` is the topic); TDLib does not tell in time whether the sender sent it silently, so there is no field for it |
 | `scheduled_changed` | `thread`: load the scheduled messages again |
 | `stickers_changed` | `list` `installed`/`recent`/`favorite`/`gifs` |
 | `file_ready` | `id`, `path`; empty = failed |
@@ -216,12 +235,12 @@ connection: `offline`.
 | `sessions_changed` | load the list of devices again |
 | `terms` | `id`, `body`, `styles`, `min_age`: changed terms of service, then `terms_accept` |
 | `service_notice` | `body`, `styles`: notice from Telegram |
-| `notify_clear` | `thread` |
+| `notify_clear` | `thread`; in forums once per topic |
 | `error` | `scope`, `message` |
 
 ## Queries
 `account`, `auth` (last `auth` event or null), `user {user}` (every known person), `threads {archived}`,
-`thread {thread}`, `messages {thread, before_id, limit}` (mirror only: the section without gaps from the newest message
+`topics {thread}` (mirror only: pinned ones first, then by `order`), `thread {thread}`, `messages {thread, before_id, limit}` (mirror only: the section without gaps from the newest message
 on, oldest first; empty or short means: `history_load`), `message {thread, id}`, `unread_total`, `contacts {filter}`,
 `profile`, `group {thread}`, `limits`, `paths`, `storage`.
 
@@ -232,7 +251,7 @@ thread = {"id":"…","kind":"contact|group|channel|bot|self","user":"","joined":
   "last_read_inbox_id":0,"last_read_outbox_id":0,"muted_until":0,"archived":false,"draft":"","typing":[],"blocked":false,
   "member_count":0,"can_send":true,"username":"","verified":false,"scam":false,"forum":false,
   "listed":true,"can_react":true,"unread_reactions":0,"online":false,"last_seen":0,"last_seen_kind":"|recently|week|month",
-  "scheduled":false,"keyboard":null,"can":{"text":true,"image":true,"video":true,"audio":true,"voice":true,"file":true,"sticker":true,"gif":true,"poll":true,"location":true,"when_online":false}}
+  "scheduled":false,"keyboard":null,"parent":"","topic":null,"can":{"text":true,"image":true,"video":true,"audio":true,"voice":true,"file":true,"sticker":true,"gif":true,"poll":true,"location":true,"when_online":false}}
 message = {"id":0,"thread":"","author":"","author_name":"","outgoing":false,"ts":0,"status":"pending|sent|read|failed|scheduled|''",
   "kind":"text|system|sticker|poll|location|contact|unsupported","body":"","styles":[{"start":0,"length":0,"style":"bold|italic|strikethrough|monospace|spoiler|underline|quote|link|mention","url":""}],
   "mentions":[{"start":0,"length":0,"user":""}],"edited":false,"reply_to":{"id":0,"thread":"","author":"","author_name":"","kind":"","body":""},
@@ -268,6 +287,7 @@ password = {"set":false,"hint":"","has_email":false,"email_pending":"","code_len
 privacy = {"key":"phone|phone_lookup|last_seen|avatar|bio|forwards|invites|calls","value":"all|contacts|nobody|custom",
   "allow":["user or chat:<thread>"],"deny":[]}
 code = {"phone":"","code_type":"","code_length":0,"resend_in":0,"next_type":"","hint":"","url":""}
+topic = {"color":"#6fb9f0","emoji":"","general":false,"closed":false,"hidden":false}
 button = {"text":"","kind":"callback|url|user|copy|unsupported","style":"|primary|success|danger","url":"","user":"","copy":""}
 keyboard = {"message_id":0,"rows":[[{"text":"","kind":"text|phone|location|unsupported"}]],"one_time":false,"persistent":false,"force_reply":false,"placeholder":""}
 self_destruct = {"once":false,"seconds":0}
@@ -294,6 +314,7 @@ message.contact = {"name":"","number":"","user":""}
   is set.
 - `message.buttons` are below the message, rows as the bot sent them; empty = none. `thread.keyboard` is `null` without one;
   `force_reply` has no `rows`, the message field then answers `message_id`.
+- `topic.color`: background of the symbol; `topic.emoji`: ID of a custom emoji, empty = first letter of the title.
 - `thread.can`: what the user may send here; `can_send` means text. `poll.correct` is known only after the own vote.
 - `message_new` only for new and own pending messages, never when loading older ones.
 
@@ -362,6 +383,9 @@ Bots: "Notepad" has a message with buttons of every kind, among them "No answer"
 "Weather bot" (link with a start parameter). It answers `/start` with a keyboard, `/note` with `force_reply`, `/confirm`
 with a `one_time` keyboard; `/close` removes it. "Sample weather" (`@sample_weather_bot`) is not started and in no list,
 only reached by the button, the link or the search.
+
+Forum: "Tuxling Forum" with five topics (pinned and closed, long history, muted, unread with a mention, general); action
+`forum {thread, on}` turns a group into a forum and back.
 
 Sponsored messages, all of them made up: "Tuxling News" (picture, photo of the sponsor, `trusted` link,
 `sponsor_info` and `additional_info`, `can_report`), "View-only pictures" (text only, link to another website, not
