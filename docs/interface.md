@@ -381,9 +381,10 @@ A phone book with several thousand entries is the normal case; on Telegram itsel
   the database is open, otherwise with a start error. The log of TDLib is off.
 - Before the first `connect` the network is off; without an account the core turns it on itself for signing in
   (`connect`: `not_registered`).
-- `connect`: `connecting`, then `online` (or `draining`), then exactly one `queue_empty`. `drain` disconnects by itself
-  afterwards (pending sends 20 s at most). `disconnect`: pending sends 2 s at most, then exactly one `offline`, even when
-  already disconnected.
+- `connect`: `connecting`, then `online` (or `draining`), then exactly one `queue_empty`: in both modes once everything
+  that was missed has arrived, 0.4 s after `online` at the earliest. `drain` disconnects by itself afterwards (pending
+  sends 20 s at most). `disconnect`: pending sends 2 s at most, then exactly one `offline`, even when already
+  disconnected.
 - When the connection breaks, TDLib reconnects by itself: `connecting`, `online`, `queue_empty`. `offline` comes only
   after `disconnect`/`drain`.
 - Only the platform sends `app_active` and `network`, only the user interface sends

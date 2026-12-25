@@ -448,16 +448,22 @@ fn draining_waits_for_messages() {
 
 /// TDLib may call itself ready before it has what was missed.
 #[test]
-fn draining_fetches_what_was_missed() {
-    for time in [50, 700] {
-        let mut rig = start("");
-        rig.ok(json!({"cmd": "demo", "action": "incoming", "thread": MIA, "text": "late", "late_ms": time}));
-        rig.take();
-        rig.ok(json!({"cmd": "connect", "mode": "drain"}));
-        let events = rig.until("offline", |e| e["state"] == "offline");
-        assert_eq!(states(&events), ["connecting", "draining", "queue_empty", "offline"]);
-        let notified = events.iter().position(|e| e["ev"] == "notify" && e["body"] == "late").expect("a notification");
-        assert!(notified < events.iter().position(queue_empty).unwrap());
+fn connecting_fetches_what_was_missed() {
+    for (mode, last, expected) in [
+        ("drain", "offline", vec!["connecting", "draining", "queue_empty", "offline"]),
+        ("persistent", "queue_empty", vec!["connecting", "online", "queue_empty"]),
+    ] {
+        for time in [50, 700] {
+            let mut rig = start("");
+            rig.ok(json!({"cmd": "demo", "action": "incoming", "thread": MIA, "text": "late", "late_ms": time}));
+            rig.take();
+            rig.ok(json!({"cmd": "connect", "mode": mode}));
+            let mut events = rig.until(last, |e| e["ev"] == last || e["state"] == last);
+            events.extend(rig.settle(500));
+            assert_eq!(states(&events), expected, "{mode}, {time} ms");
+            let notified = events.iter().position(|e| e["ev"] == "notify" && e["body"] == "late").expect("a notification");
+            assert!(notified < events.iter().position(queue_empty).unwrap(), "{mode}, {time} ms");
+        }
     }
 }
 

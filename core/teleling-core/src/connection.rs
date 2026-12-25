@@ -43,6 +43,8 @@ pub struct Connection {
     generation: Cell<u64>,
     /// Counts how often the connection was established; what belongs to an earlier time ends.
     round: Cell<u64>,
+    /// The `round` that is asking for what was missed, 0 without one.
+    fetching: Cell<u64>,
     /// Signalled when `caught_up`, `generation` or `round` changed.
     moved: tokio::sync::Notify,
     /// `connect`, `disconnect` and the end of fetching take turns.
@@ -59,6 +61,7 @@ impl Default for Connection {
             network: RefCell::new("other".into()),
             generation: Cell::new(0),
             round: Cell::new(0),
+            fetching: Cell::new(0),
             moved: tokio::sync::Notify::new(),
             turn: tokio::sync::Mutex::new(()),
             fetched_people: Cell::new(false),
@@ -125,7 +128,9 @@ pub fn on_state(core: &Rc<Core>, state: &str) {
         established(core);
     } else {
         // Closing it is reported by who closes it.
-        let fetching = c.mode.get() == Mode::Drain && state == "connectionStateUpdating";
+        let own = c.mode.get() == Mode::Drain || c.fetching.get() == c.round.get();
+        // That it is getting what we asked for is no new connection.
+        let fetching = own && state == "connectionStateUpdating";
         if c.mode.get() != Mode::Off && !fetching && matches!(c.reported.get(), "online" | "draining") {
             report(core, "connecting");
         }
@@ -151,8 +156,11 @@ fn established(core: &Rc<Core>) {
     tokio::task::spawn_local(async move {
         let c = &core.connection;
         let current = || c.generation.get() == generation && c.round.get() == round;
-        if drain {
-            fetch_missed(&core, current).await;
+        // In every mode: a phone woken by a push opens a connection to stay, and sleeps again after `queue_empty`.
+        c.fetching.set(round);
+        fetch_missed(&core, current).await;
+        if c.fetching.get() == round {
+            c.fetching.set(0);
         }
         if !current() || !c.caught_up.get() {
             return;
