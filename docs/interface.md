@@ -167,6 +167,22 @@ Telegram requires them in channels, in chats with bots and in the search. Advert
   the group; when it stops being a forum also `thread_removed` for every topic.
 - Topics cannot be created, edited, closed or deleted here.
 
+### Push
+Telegram can wake the app through a push service while it has no connection of its own. The push carries nothing that is
+used: it only says that something is waiting, the messages come with `connect`/`drain` as always.
+
+| Command | Fields | Effect |
+|---|---|---|
+| `push_set` | `endpoint`, `p256dh`, `auth` (base64url without padding, Web Push) | registers this device with Telegram for the endpoint. Remembered; the same values again are cheap. Needs a connection: without one it is done at the next `online` |
+| `push_clear` | | takes the registration back, also remembered until the next `online`. Signing out does it by itself |
+
+- `push_state` (event) and `{"q":"push"}`: `state` `off`/`pending`/`registered`/`rejected`, `error` (code, only for
+  `rejected`), `since` (ms, of the last successful registration, else 0). The event comes with every change.
+- The registration is renewed after 24 h, at the next `online`: Telegram may drop it without telling.
+- The endpoint is a secret, whoever knows it can wake the phone: it is never logged and not part of any event or query.
+- Muted chats cause no push.
+- Demo: `push_set` ends in `registered`; the demo action `push` (`error` optional) decides what the next one ends in.
+
 ### Own account
 Answers come in the `result`, the core does not mirror these settings: load them again when the page opens. Without a
 connection: `offline`.
