@@ -5,8 +5,17 @@ Native, unofficial Telegram client for Linux phones (Plasma Mobile), built with 
 
 Teleling uses the Telegram API and is part of the Telegram ecosystem. It is not affiliated with Telegram.
 
-**Status: early stage of development.** So far tested only against its built-in demo mode, not yet with a real account
-or in daily use. Expect bugs and missing features, and do not rely on it as your only Telegram client.
+<p>
+  <img src="docs/screenshots/chats.png" width="24%" alt="Chat list, dark">
+  <img src="docs/screenshots/chat.png" width="24%" alt="Chat with an album, a link preview and a voice message, dark">
+  <img src="docs/screenshots/group.png" width="24%" alt="Group with a poll, a picture with reactions and a location, light">
+  <img src="docs/screenshots/attachments.png" width="24%" alt="Pictures and a file ready to be sent, light">
+</p>
+
+The pictures show the built-in demo mode (`teleling --demo`); people and messages are made up.
+
+**Status: early stage of development.** Only just used with a real account for the first time. Expect
+bugs and missing features, and do not rely on it as your only Telegram client.
 Not supported yet, among others: advertisements in videos, forum topics and bot buttons.
 
 Teleling was built with the help of AI. User interface and platform code are based on
