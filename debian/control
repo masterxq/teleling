@@ -30,6 +30,7 @@ Build-Depends:
  libkf6windowsystem-dev (>= 6.10),
  libkirigami-dev (>= 6.10),
  librlottie-dev,
+ libkunifiedpush-dev (>= 25.12),
  libsecret-1-dev,
  libtdjson1 (>= 1.8.66) <!nocheck>,
  locales-all <!nocheck>,
@@ -91,6 +92,7 @@ Recommends:
  ca-certificates,
  gstreamer1.0-plugins-bad,
  gstreamer1.0-plugins-good,
+ kunifiedpush,
  kwallet6 (>= 6.18) | gnome-keyring,
  xdg-desktop-portal,
 Description: unofficial messenger for Linux phones, uses the Telegram API
@@ -101,5 +103,7 @@ Description: unofficial messenger for Linux phones, uses the Telegram API
  Teleling starts in the background at login and receives messages without an
  open window. The database key is kept in the Secret Service
  (org.freedesktop.secrets: ksecretd, gnome-keyring or another provider).
+ With a UnifiedPush service such as kunifiedpush, new messages can wake a
+ sleeping phone without a connection of Teleling's own.
  .
  Teleling is not made, supported or endorsed by Telegram.

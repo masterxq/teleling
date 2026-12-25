@@ -3,6 +3,7 @@ teleling (0.1.0) UNRELEASED; urgency=medium
   * First version. debian/build.sh puts the version of each build on top of
     this entry.
   * The tests run during the package build.
+  * Push messages over UnifiedPush.
   * TUXLING=OFF builds a package for any Debian system.
 
  -- masterxq <masterxq@users.noreply.github.com>  Wed, 23 Dec 2026 22:00:00 +0100
