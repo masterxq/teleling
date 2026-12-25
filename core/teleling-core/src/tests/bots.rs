@@ -60,7 +60,7 @@ fn last_request(rig: &Rig, name: &str) -> Value {
 
 /// Every command once; also feeds the schema check.
 pub fn everything(rig: &mut Rig) {
-    rig.settle(50);
+    rig.take();
     let info = rig.ok(json!({"cmd": "bot_load", "thread": BOT}));
     assert!(text(&info["description"]).starts_with("Write something"));
     assert_eq!((list(&info["commands"]).len(), &info["commands"][0]), (4, &json!({"command": "start", "description": "Show the keyboard"})));
@@ -119,7 +119,7 @@ pub fn everything(rig: &mut Rig) {
     assert_eq!(rig.error(key(&json!(1), 0, 0)), "not_found");
     assert_eq!(rig.thread(BOT)["keyboard"]["message_id"], id);
     // TDLib refuses to delete this kind.
-    rig.settle(20);
+    rig.take();
     rig.ok(json!({"cmd": "keyboard_hide", "thread": BOT, "message_id": id}));
     rig.wait("gone", |e| e["ev"] == "thread_updated" && e["thread"]["id"] == BOT && e["thread"]["keyboard"].is_null());
     rig.ok(json!({"cmd": "keyboard_hide", "thread": BOT, "message_id": id}));

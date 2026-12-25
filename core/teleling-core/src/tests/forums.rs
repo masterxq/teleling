@@ -175,8 +175,7 @@ fn notifications_of_unknown_topics() {
     let mut rig = with_forum();
     // The ids of the topics, without the core having asked for them.
     let ids: Vec<(String, String)> = {
-        let mut other = with_topics();
-        other.settle(0);
+        let other = with_topics();
         ["Hardware", "Off-topic", "Help", "General"].iter().map(|n| ((*n).to_owned(), id_of(&other, n))).collect()
     };
     let id = |name: &str| ids.iter().find(|(n, _)| n == name).unwrap().1.clone();

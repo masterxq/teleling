@@ -129,7 +129,30 @@ impl Rig {
         self.seen.iter().map(|e| format!("{}:{}", text(&e["ev"]), text(&e["state"]))).collect()
     }
 
-    /// Takes everything that arrives within `ms` and returns all events not waited for.
+    /// All events not waited for up to the first that fits, in their order.
+    fn until(&mut self, what: &str, fits: impl Fn(&Value) -> bool) -> Vec<Value> {
+        let mut next = 0;
+        let end = Instant::now() + Duration::from_secs(10);
+        loop {
+            if let Some(i) = self.seen.iter().skip(next).position(&fits) {
+                return self.seen.drain(..=next + i).collect();
+            }
+            next = self.seen.len();
+            match self.events.recv_timeout(end.saturating_duration_since(Instant::now())) {
+                Ok(v) => self.seen.push(v),
+                Err(_) => panic!("no {what}; seen: {:?}", self.names()),
+            }
+        }
+    }
+
+    /// Takes all events not waited for that are here already; those of a command are when its result is.
+    fn take(&mut self) -> Vec<Value> {
+        self.seen.extend(self.events.try_iter());
+        std::mem::take(&mut self.seen)
+    }
+
+    /// Only to see that something does not come: takes everything that arrives within `ms` and returns all events not
+    /// waited for. What is expected is waited for, however long it takes.
     fn settle(&mut self, ms: u64) -> Vec<Value> {
         let end = Instant::now() + Duration::from_millis(ms);
         while let Ok(v) = self.events.recv_timeout(end.saturating_duration_since(Instant::now())) {
@@ -272,7 +295,7 @@ fn sign_in() {
     rig.ok(json!({"cmd": "auth_code", "code": "12345"}));
     step(&mut rig, "code");
     // Back, then a password
-    rig.settle(30);
+    rig.take();
     rig.ok(json!({"cmd": "auth_start"}));
     step(&mut rig, "phone");
     rig.ok(json!({"cmd": "auth_phone", "phone": "+49 151 2"}));
@@ -295,7 +318,7 @@ fn sign_in() {
     let account = rig.wait("account", |e| e["ev"] == "account_state" && e["state"] == "unregistered" && e["reason"] != Value::Null);
     assert_eq!(account["reason"], "logout");
     assert_eq!(rig.query(json!({"q": "threads"})), json!([]));
-    rig.settle(30);
+    step(&mut rig, "phone");
     rig.ok(json!({"cmd": "auth_qr"}));
     assert!(text(&step(&mut rig, "qr")["url"]).starts_with("tg://login"));
     rig.ok(json!({"cmd": "auth_start"}));
@@ -339,7 +362,6 @@ fn code_only_in_the_application() {
 #[test]
 fn session_ended_elsewhere() {
     let mut rig = connected();
-    rig.settle(50);
     rig.ok(json!({"cmd": "demo", "action": "session_ended"}));
     let account = rig.wait("account", |e| e["ev"] == "account_state" && e["state"] == "unregistered");
     assert_eq!(account["reason"], "session_ended");
@@ -353,31 +375,35 @@ fn states(events: &[Value]) -> Vec<&str> {
     shown.map(|e| if e["ev"] == "queue_empty" { "queue_empty" } else { text(&e["state"]) }).collect()
 }
 
+fn queue_empty(e: &Value) -> bool {
+    e["ev"] == "queue_empty"
+}
+
 #[test]
 fn connection_states() {
     let mut rig = start("");
-    rig.settle(20);
     rig.ok(json!({"cmd": "connect"}));
-    assert_eq!(states(&rig.settle(300)), ["connecting", "online", "queue_empty"]);
+    assert_eq!(states(&rig.until("queue_empty", queue_empty)), ["connecting", "online", "queue_empty"]);
     let pong = rig.ok(json!({"cmd": "keepalive"}));
     assert!(pong["rtt_ms"].is_u64());
     rig.ok(json!({"cmd": "keepalive", "ping": false}));
     // Again on an open connection
     rig.ok(json!({"cmd": "connect"}));
-    assert_eq!(states(&rig.settle(300)), ["connecting", "online", "queue_empty"]);
+    assert_eq!(states(&rig.until("queue_empty", queue_empty)), ["connecting", "online", "queue_empty"]);
     rig.ok(json!({"cmd": "demo", "action": "drop_connection"}));
-    assert_eq!(states(&rig.settle(300)), ["connecting", "online", "queue_empty"]);
+    assert_eq!(states(&rig.until("queue_empty", queue_empty)), ["connecting", "online", "queue_empty"]);
     rig.ok(json!({"cmd": "network", "type": "wifi", "metered": false}));
-    assert_eq!(states(&rig.settle(300)), ["connecting", "online", "queue_empty"]);
+    assert_eq!(states(&rig.until("queue_empty", queue_empty)), ["connecting", "online", "queue_empty"]);
     rig.ok(json!({"cmd": "network", "type": "wifi", "metered": true}));
     assert!(states(&rig.settle(100)).is_empty());
     rig.ok(json!({"cmd": "network", "reconnect": true}));
-    assert_eq!(states(&rig.settle(300)), ["connecting", "online", "queue_empty"]);
+    assert_eq!(states(&rig.until("queue_empty", queue_empty)), ["connecting", "online", "queue_empty"]);
     rig.ok(json!({"cmd": "disconnect"}));
     rig.ok(json!({"cmd": "disconnect"}));
-    assert_eq!(states(&rig.settle(100)), ["offline", "offline"]);
+    assert_eq!(states(&rig.take()), ["offline", "offline"]);
     rig.ok(json!({"cmd": "connect", "mode": "drain"}));
-    assert_eq!(states(&rig.settle(400)), ["connecting", "draining", "queue_empty", "offline"]);
+    assert_eq!(states(&rig.until("offline", |e| e["state"] == "offline")), ["connecting", "draining", "queue_empty", "offline"]);
+    assert!(states(&rig.settle(100)).is_empty());
 }
 
 #[test]
@@ -385,11 +411,13 @@ fn connecting_while_draining_stays_online() {
     // At every moment of the draining, also while it closes.
     for delay in (0..60).step_by(3) {
         let mut rig = start("");
-        rig.settle(5);
         rig.ok(json!({"cmd": "connect", "mode": "drain"}));
         std::thread::sleep(Duration::from_millis(delay));
         rig.ok(json!({"cmd": "connect", "mode": "persistent"}));
-        let events = rig.settle(200);
+        let mut events = rig.until("online", |e| e["state"] == "online");
+        events.extend(rig.until("queue_empty", queue_empty));
+        // Nothing of the first one may close it any more.
+        events.extend(rig.settle(100));
         let states = states(&events);
         let last = states.iter().rposition(|s| *s == "connecting").unwrap();
         assert_eq!(states[last..], ["connecting", "online", "queue_empty"], "{delay} ms: {states:?}");
@@ -401,7 +429,6 @@ fn draining_waits_for_messages() {
     let mut rig = start("");
     let old = int(&rig.ok(json!({"cmd": "send", "thread": MIA, "body": "on the way"}))["ids"][0]);
     assert_eq!(rig.message(MIA, old)["status"], "pending");
-    rig.settle(20);
     rig.ok(json!({"cmd": "connect", "mode": "drain"}));
     rig.wait("offline", |e| e["state"] == "offline");
     assert_eq!(rig.message(MIA, old), Value::Null);
@@ -416,7 +443,8 @@ fn notifications_wait_for_the_connection() {
     }
     assert!(!rig.settle(30).iter().any(|e| e["ev"] == "message_new" || e["ev"] == "notify"));
     rig.ok(json!({"cmd": "connect"}));
-    let events = rig.settle(300);
+    let mut events = rig.until("queue_empty", queue_empty);
+    events.extend(rig.settle(50));
     let at = |name: &str| events.iter().position(|e| e["ev"] == name).unwrap();
     let online = events.iter().position(|e| e["state"] == "online").unwrap();
     assert!(at("message_new") < online && online < at("notify") && at("notify") < at("queue_empty"));
@@ -430,10 +458,12 @@ fn notifications_wait_for_the_connection() {
 fn sending_changes_the_id() {
     let mut rig = connected();
     rig.ok(json!({"cmd": "thread_open", "thread": MIA}));
-    rig.settle(50);
+    rig.take();
     let id = rig.core.command(&json!({"cmd": "send", "thread": MIA, "body": "Hello 👋 you",
         "styles": [{"start": 9, "length": 3, "style": "bold"}]}).to_string());
-    let events = rig.settle(300);
+    let events = rig.until("the message as read", |e| {
+        e["ev"] == "thread_updated" && e["thread"]["last_snippet"] == "Hello 👋 you" && e["thread"]["last_status"] == "read"
+    });
     let new = events.iter().position(|e| e["ev"] == "message_new").unwrap();
     let result = events.iter().position(|e| e["ev"] == "result" && int(&e["id"]) as u64 == id).unwrap();
     let changed = events.iter().position(|e| e["ev"] == "message_id_changed").unwrap();
@@ -506,7 +536,6 @@ fn files_and_albums() {
 fn loading_older_messages() {
     let mut rig = connected();
     rig.ok(json!({"cmd": "thread_open", "thread": HIKERS}));
-    rig.settle(50);
     let mut before = int(&rig.messages(HIKERS)[0]["id"]);
     let mut pages = 0;
     loop {
@@ -558,7 +587,6 @@ fn older_messages_without_a_connection() {
 #[test]
 fn others_act() {
     let mut rig = connected();
-    rig.settle(50);
     rig.ok(json!({"cmd": "demo", "action": "typing", "thread": MIA, "started": true}));
     assert_eq!(rig.event("typing")["started"], true);
     assert_eq!(list(&rig.thread(MIA)["typing"]).len(), 1);
@@ -783,7 +811,9 @@ fn a_gap_empties_the_window() {
 #[test]
 fn large_accounts() {
     let mut rig = start(r#"{"people": 1000, "chats": 300}"#);
-    let events = rig.settle(500);
+    let mut events = rig.until("contacts_changed", |e| e["ev"] == "contacts_changed");
+    // Neither again nor one by one
+    events.extend(rig.settle(400));
     let count = |name: &str| events.iter().filter(|e| e["ev"] == name).count();
     assert_eq!(count("contacts_changed"), 1);
     // Each of the first chats once; again only when something was missing at the first time.

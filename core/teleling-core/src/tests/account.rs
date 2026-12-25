@@ -25,7 +25,7 @@ pub fn own_account(rig: &mut Rig) {
     let end = &r["session"]["id"];
     rig.ok(json!({"cmd": "session_end", "id": end}));
     assert_eq!(sessions(rig).len(), 3);
-    rig.settle(20);
+    rig.take();
     rig.ok(json!({"cmd": "demo", "action": "new_session"}));
     let new = rig.wait("session_unconfirmed", |e| e["ev"] == "session_unconfirmed" && e["count"] == 1);
     assert_eq!((&new["device"], &new["location"]), (&json!("Strange device"), &json!("Hamburg, Germany")));
@@ -119,9 +119,8 @@ pub fn own_account(rig: &mut Rig) {
     assert_eq!((&r["code"]["phone"], &r["code"]["code_type"], &r["code"]["next_type"]), (&json!("+491520001"), &json!("sms"), &json!("call")));
     rig.ok(json!({"cmd": "phone_change_resend"}));
     assert_eq!(rig.error(json!({"cmd": "phone_change_code", "code": "1"})), "wrong_code");
-    rig.settle(20);
     rig.ok(json!({"cmd": "phone_change_code", "code": "12345"}));
-    assert_eq!(rig.event("account_state")["number"], "+491520001");
+    rig.wait("number", |e| e["ev"] == "account_state" && e["number"] == "+491520001");
     assert_eq!(rig.query(json!({"q": "profile"}))["number"], "+491520001");
     let days = int(&rig.ok(json!({"cmd": "account_ttl_load"}))["days"]);
     assert_eq!(days, 540);
@@ -167,7 +166,6 @@ fn deleting_the_account() {
     rig.event("queue_empty");
     assert_eq!(rig.error(json!({"cmd": "account_delete"})), "password_required");
     assert_eq!(rig.error(json!({"cmd": "account_delete", "password": "x"})), "wrong_password");
-    rig.settle(20);
     rig.ok(json!({"cmd": "account_delete", "password": "demo"}));
     let account = rig.wait("account", |e| e["ev"] == "account_state" && e["state"] == "unregistered");
     assert_eq!(account["reason"], "deleted");

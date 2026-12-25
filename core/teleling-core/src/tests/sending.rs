@@ -70,7 +70,7 @@ fn scheduling(rig: &mut Rig) {
     assert_eq!((sample.len(), &rig.thread(MIA)["scheduled"], &rig.thread(LENA)["scheduled"]), (1, &json!(true), &json!(false)));
     assert_eq!(sample[0]["scheduled"]["when_online"], false);
     let (last, unread) = (rig.thread(LENA)["last_id"].clone(), rig.thread(LENA)["unread"].clone());
-    rig.settle(50);
+    rig.take();
     let at = now_ms() + HOUR;
     let send = |body: &str, at: i64| json!({"cmd": "send", "thread": LENA, "body": body, "silent": true, "send_at": at});
     rig.ok(send("later", at + HOUR));
@@ -82,7 +82,13 @@ fn scheduling(rig: &mut Rig) {
     assert_eq!((&options["disable_notification"], int(&options["scheduling_state"]["send_date"])), (&json!(true), at / 1000));
     // Nowhere else.
     let events = rig.settle(50);
-    assert!(!events.iter().any(|e| text(&e["ev"]).starts_with("message_") || e["ev"] == "notify"), "{events:?}");
+    // Earlier messages may still be reported as read.
+    let wrong = |e: &&Value| match text(&e["ev"]) {
+        "message_updated" => matches!(text(&e["message"]["body"]), "earlier" | "later"),
+        "notify" => e["thread"] == LENA,
+        name => name.starts_with("message_") && (e["thread"] == LENA || e["message"]["thread"] == LENA),
+    };
+    assert_eq!(events.iter().find(wrong), None);
     assert!(!rig.messages(LENA).iter().any(|m| !m["scheduled"].is_null()));
     assert_eq!((&rig.thread(LENA)["last_id"], &rig.thread(LENA)["unread"]), (&last, &unread));
     assert_eq!(rig.thread(LENA)["scheduled"], true);
@@ -97,7 +103,7 @@ fn scheduling(rig: &mut Rig) {
     assert_eq!(found.iter().map(|m| text(&m["body"])).collect::<Vec<_>>(), ["later", "changed"]);
     assert_eq!(rig.error(json!({"cmd": "scheduled_move", "thread": LENA, "id": id})), "invalid_command");
     // Deleting, sending now
-    rig.settle(20);
+    rig.take();
     rig.ok(json!({"cmd": "delete", "thread": LENA, "ids": [found[0]["id"]], "scope": "me"}));
     rig.ok(json!({"cmd": "scheduled_send", "thread": LENA, "ids": [found[1]["id"]]}));
     let new = rig.event("message_new")["message"].clone();
@@ -125,7 +131,7 @@ fn scheduling(rig: &mut Rig) {
     assert_eq!((&options["disable_notification"], kind(&options["scheduling_state"])), (&json!(true), "messageSchedulingStateSendWhenOnline"));
     let found = stored(rig, MIA);
     assert_eq!((found.len(), &found[1]["scheduled"]["when_online"]), (2, &json!(true)));
-    rig.settle(20);
+    rig.take();
     rig.ok(json!({"cmd": "demo", "action": "send_scheduled", "thread": MIA}));
     assert_eq!(rig.event("message_new")["message"]["body"], sample[0]["body"]);
     assert_eq!(scheduled(rig, MIA).len(), 1);
@@ -163,7 +169,7 @@ fn collection(rig: &mut Rig) {
     assert_eq!((text(&link["type"]), text(&link["title"])), ("sticker_set", "tuxling_demo"));
     let set = rig.ok(json!({"cmd": "sticker_set_load", "name": link["title"]}));
     assert_eq!((&set["set"]["installed"], text(&set["stickers"][0]["format"])), (&json!(false), "webm"));
-    rig.settle(20);
+    rig.take();
     for (installed, total) in [(true, 3), (false, 2)] {
         rig.ok(json!({"cmd": "sticker_set_install", "set": set["set"]["id"], "installed": installed}));
         assert_eq!(rig.event("stickers_changed")["list"], "installed");
@@ -289,7 +295,6 @@ fn draining_waits_for_scheduled_messages() {
     let mut rig = start("");
     rig.ok(json!({"cmd": "send", "thread": LENA, "body": "later", "send_at": now_ms() + HOUR}));
     assert_eq!(scheduled(&mut rig, LENA)[0]["status"], "pending");
-    rig.settle(20);
     rig.ok(json!({"cmd": "connect", "mode": "drain"}));
     rig.wait("offline", |e| e["state"] == "offline");
     assert_eq!(scheduled(&mut rig, LENA)[0]["status"], "scheduled");

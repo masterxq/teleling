@@ -26,7 +26,7 @@ pub fn everything(rig: &mut Rig) {
     // Everything it shows is there, also where nothing else loads by itself.
     rig.ok(json!({"cmd": "network", "metered": true, "auto_download_max_bytes": 0}));
     let before = rig.thread(NEWS);
-    rig.settle(50);
+    rig.take();
     let ad = load(rig, NEWS);
     let media = &ad["media"];
     assert_eq!((text(&media["kind"]), text(&media["state"])), ("image", "ready"));
@@ -47,7 +47,13 @@ pub fn everything(rig: &mut Rig) {
     assert_eq!(asked(rig, "clickChatSponsoredMessage")[0]["is_media_click"], true);
     // It is no message.
     let events = rig.settle(50);
-    assert!(!events.iter().any(|e| text(&e["ev"]).starts_with("message_") || e["ev"] == "notify"), "{events:?}");
+    // Pictures of real messages may still be loading.
+    let wrong = |e: &&Value| match text(&e["ev"]) {
+        "message_updated" => int(&e["message"]["id"]) == int(&id),
+        "notify" => e["thread"] == NEWS,
+        name => name.starts_with("message_") && (e["thread"] == NEWS || e["message"]["thread"] == NEWS),
+    };
+    assert_eq!(events.iter().find(wrong), None);
     let after = rig.thread(NEWS);
     for field in ["last_id", "last_snippet", "unread", "order", "last_read_inbox_id"] {
         assert_eq!(before[field], after[field], "{field}");
