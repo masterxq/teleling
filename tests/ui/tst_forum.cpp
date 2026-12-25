@@ -397,7 +397,8 @@ private Q_SLOTS:
         const QString hardware = topic(u"Hardware"_s);
         const int before = unread(help);
         const int group = unread(forum);
-        QVERIFY(before > 0 && group >= before);
+        // The group counts topics, not messages.
+        QVERIFY(before > 1 && group == 1);
         QCOMPARE(core->all(u"thread_open"_s).size(), 1);
         QCOMPARE(core->all(u"thread_open"_s).first().value(u"thread"_s).toString(), forum);
         QTest::qWait(1500);
