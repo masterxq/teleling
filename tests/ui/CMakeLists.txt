@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # teleling-ui-preview: the real QML in the demo mode (DemoSession), for screenshots (QT_QPA_PLATFORM=offscreen) and manual UI work.
-add_executable(teleling-ui-preview preview.cpp)
+add_executable(teleling-ui-preview preview.cpp PushStandIn.h)
 target_link_libraries(teleling-ui-preview PRIVATE
     teleling_demo teleling_models teleling_platform teleling_qmlplugin
     Qt6::Quick Qt6::QuickControls2 KF6::I18n KF6::I18nQml)
@@ -65,7 +65,7 @@ set_tests_properties(ui-voice PROPERTIES ENVIRONMENT
     TIMEOUT 120)
 
 # The account pages and the login against the demo core. A file stands in for the camera (raw pictures with a QR code).
-add_executable(tst_account tst_account.cpp)
+add_executable(tst_account tst_account.cpp PushStandIn.h)
 target_link_libraries(tst_account PRIVATE
     teleling_demo teleling_models teleling_platform teleling_qmlplugin
     Qt6::Quick Qt6::QuickControls2 Qt6::Test KF6::I18n KF6::I18nQml)

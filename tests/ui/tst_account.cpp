@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The account pages, the notices of Telegram and the login on the real QML in the demo mode. A code is linked through
 // the whole chain: pictures of a QR code from a file instead of the camera, the reader, the question, the command.
+#include "PushStandIn.h"
 #include "TelelingApi.h"
 #include "TelelingModels.h"
 #include "bridge/CoreBackend.h"
@@ -584,6 +585,65 @@ private Q_SLOTS:
 
     // The way chosen on the first page counts, whatever step an earlier attempt left behind: the phone number is asked for
     // also while the core still leaves the QR code, and a code already sent is not lost.
+    // How messages arrive while the phone sleeps: the choice, and what applies now, without words of the trade.
+    void pushSetting()
+    {
+        PushStandIn push;
+        open(u"SettingsPage"_s);
+        QTRY_VERIFY(item("pushSetting"));
+        QQuickItem *setting = item("pushSetting");
+        const auto text = [setting] { return setting->property("description").toString(); };
+        // The demo mode has no push service.
+        QVERIFY(!setting->isEnabled());
+        const auto note = [this] { return item("pushNote") ? item("pushNote")->property("text").toString() : QString(); };
+        QVERIFY(text().isEmpty());
+        QVERIFY(note().contains(u"no push service"_s));
+
+        QVERIFY(setting->setProperty("push", QVariant::fromValue<QObject *>(&push)));
+        QStringList seen;
+        const QString own = u"itself"_s;
+        for (const auto &[state, words, looks] : {std::tuple{u"active"_s, u"last on"_s, false}, {u"none"_s, u"not had to"_s, false}, {u"connecting"_s, u"not ready"_s, true},
+                                                  {u"fallback"_s, u"paused until"_s, true}, {u"rejected"_s, u"Telegram does not accept"_s, true}, {u"off"_s, u"wakes the phone"_s, true}}) {
+            push.show(state);
+            QTRY_VERIFY2(text().contains(words), qPrintable(state + u": "_s + text()));
+            QCOMPARE(text().contains(own), looks);
+            QVERIFY(setting->isEnabled());
+            QVERIFY(note().contains(u"Mozilla"_s));
+            for (const char *word : {"istributor", "ndpoint", "utopush", "UnifiedPush"})
+                QVERIFY(!text().contains(QLatin1String(word)));
+            seen << text();
+        }
+        QCOMPARE(seen.removeDuplicates(), 0);
+        push.show(u"unavailable"_s);
+        QTRY_VERIFY(!setting->isEnabled());
+        QVERIFY(note().contains(u"no push service"_s));
+
+        // The choice follows the setting and changes it.
+        push.show(u"active"_s);
+        QTRY_COMPARE(setting->property("currentIndex").toInt(), 0);
+        push.setMode(u"connection"_s);
+        QTRY_COMPARE(setting->property("currentIndex").toInt(), 2);
+        // A state that is still active for a moment is not told any more.
+        QVERIFY(!text().contains(u"push service"_s));
+        setting->setProperty("currentIndex", 1);
+        QVERIFY(QMetaObject::invokeMethod(setting, "activated", Q_ARG(int, 1)));
+        QCOMPARE(push.mode(), u"push"_s);
+
+        // Without a constant connection the interval is known.
+        QObject *settings = api()->settings();
+        const QVariant mode = settings->property("syncMode");
+        const QVariant interval = settings->property("wakeupInterval");
+        push.show(u"off"_s);
+        settings->setProperty("syncMode", u"economical"_s);
+        settings->setProperty("wakeupInterval", 15);
+        QTRY_VERIFY2(text().contains(u"15 minutes"_s), qPrintable(text()));
+        settings->setProperty("wakeupInterval", 0);
+        QTRY_VERIFY2(text().contains(u"when you use the phone"_s), qPrintable(text()));
+        settings->setProperty("wakeupInterval", interval);
+        settings->setProperty("syncMode", mode);
+        closeLayers();
+    }
+
     void loginWays()
     {
         const auto step = [this] { return api()->property("authStep").toString(); };

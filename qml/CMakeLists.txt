@@ -50,6 +50,7 @@ qt_add_qml_module(teleling_qml
         components/PendingCommand.qml
         components/PhoneNumberField.qml
         components/PollView.qml
+        components/PushSetting.qml
         components/ReactionPicker.qml
         components/ScheduleDialog.qml
         components/SecretField.qml

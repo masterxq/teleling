@@ -10,6 +10,7 @@
 //                                     time until each navigation step is on screen
 //   teleling-ui-preview                  interactive window with live simulation
 #include "PerfDiagnostics.h"
+#include "PushStandIn.h"
 #include "TelelingApi.h"
 #include "TelelingModels.h"
 #include "bridge/CoreBackend.h"
@@ -39,6 +40,8 @@
 #include <QQuickWindow>
 #include <QStandardPaths>
 #include <QTimer>
+
+#include <algorithm>
 
 Q_IMPORT_QML_PLUGIN(org_teleling_uiPlugin)
 
@@ -218,6 +221,8 @@ int main(int argc, char **argv)
         return 1;
     window->setProperty("previewHooks", true);
 
+    PushStandIn push;
+
     // A thread id for "chat:<title>" style arguments; "<group>/<title>" is a topic of a forum.
     auto threadByTitle = [&session](const QString &title) {
         const QString topic = title.section(QLatin1Char('/'), 1);
@@ -257,7 +262,9 @@ int main(int argc, char **argv)
                           QStringLiteral("whoreacted:Hiking"), QStringLiteral("select:Hiking"), QStringLiteral("forward:Mia"),
                           QStringLiteral("chat:Robert"), QStringLiteral("chat:Lena"), QStringLiteral("chat:Tuxling"), QStringLiteral("details:Tuxling"),
                           QStringLiteral("details:Hiking"), QStringLiteral("details:Mia"), QStringLiteral("person:Hiking"), QStringLiteral("members:Hiking"),
-                          QStringLiteral("profile"), QStringLiteral("settings"), QStringLiteral("newchat"), QStringLiteral("newchat:end"),
+                          QStringLiteral("profile"), QStringLiteral("settings"), QStringLiteral("push:active"), QStringLiteral("push:none"),
+                          QStringLiteral("push:connecting"), QStringLiteral("push:fallback"), QStringLiteral("push:rejected"), QStringLiteral("push:off"),
+                          QStringLiteral("push:unavailable"), QStringLiteral("newchat"), QStringLiteral("newchat:end"),
                           QStringLiteral("newchat:@unknown"), QStringLiteral("archive"), QStringLiteral("dberror"), QStringLiteral("keyerror"),
                           QStringLiteral("search:Hiking"), QStringLiteral("listsearch:a"), QStringLiteral("mention:Hiking"), QStringLiteral("join"),
                           QStringLiteral("page:Devices"), QStringLiteral("page:LinkDevice"), QStringLiteral("page:Password"),
@@ -315,7 +322,7 @@ int main(int argc, char **argv)
             QString arg = state.section(QLatin1Char(':'), 1);
             if (!arg.isEmpty() && name != QLatin1String("login") && name != QLatin1String("page") && name != QLatin1String("privacy")
                 && name != QLatin1String("notice") && name != QLatin1String("say") && name != QLatin1String("botbutton") && name != QLatin1String("stickerset")
-                && name != QLatin1String("newchat") && name != QLatin1String("listsearch"))
+                && name != QLatin1String("push") && name != QLatin1String("newchat") && name != QLatin1String("listsearch"))
                 arg = threadByTitle(arg);
             if (name == QLatin1String("sessionended")) {
                 session.endSession();
@@ -335,6 +342,28 @@ int main(int argc, char **argv)
             if (name == QLatin1String("typing")) {
                 session.typing(arg);
                 QMetaObject::invokeMethod(window, "preview", Q_ARG(QVariant, QStringLiteral("chat")), Q_ARG(QVariant, arg));
+            } else if (name == QLatin1String("push")) {
+                // The settings, scrolled to the choice for messages while asleep, in the state arg (see PushStandIn).
+                push.show(arg);
+                QMetaObject::invokeMethod(window, "preview", Q_ARG(QVariant, QStringLiteral("settings")), Q_ARG(QVariant, QString()));
+                wait(500);
+                QQuickItem *setting = nullptr;
+                for (auto *o : window->findChildren<QQuickItem *>(QStringLiteral("pushSetting"))) {
+                    if (o->isVisible())
+                        setting = o;
+                }
+                QQuickItem *view = setting ? setting->parentItem() : nullptr;
+                while (view && !view->inherits("QQuickFlickable"))
+                    view = view->parentItem();
+                if (view) {
+                    setting->setProperty("push", QVariant::fromValue<QObject *>(&push));
+                    wait(200);
+                    const qreal y = setting->mapToScene(QPointF()).y() - window->height() / 2.0;
+                    view->setProperty("contentY", std::max(0.0, view->property("contentY").toReal() + y));
+                } else {
+                    qWarning("preview state %s failed", qPrintable(state));
+                    ++failures;
+                }
             } else if (name == QLatin1String("attach") || name == QLatin1String("attachfile")) {
                 // Files chosen to send in the chat arg: a picture across, one upright, a document; attachfile: as original files.
                 QMetaObject::invokeMethod(window, "preview", Q_ARG(QVariant, QStringLiteral("chat")), Q_ARG(QVariant, arg));

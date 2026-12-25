@@ -135,6 +135,16 @@ FormCard.FormCardPage {
             enabled: notifySwitch.checked
             text: i18nc("@option:check", "Reply from notifications")
         }
+        FormCard.FormDelegateSeparator { visible: pushSetting.visible }
+        PushSetting {
+            id: pushSetting
+            objectName: "pushSetting"
+        }
+    }
+    FormCard.FormSectionText {
+        objectName: "pushNote"
+        visible: pushSetting.visible
+        text: !pushSetting.enabled ? pushSetting.statusText : i18n("The push service, Mozilla's unless you chose another one, only learns that and when something arrives for you, not what.")
     }
 
     // ---- contacts
