@@ -3,6 +3,9 @@
 //! what the application shows. Knows nothing about Qt; the C++ side talks to it through JSON commands, queries and
 //! events.
 
+// The larger objects of the interface are written with one `json!` each.
+#![recursion_limit = "256"]
+
 mod account;
 mod ads;
 mod commands;

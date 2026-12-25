@@ -507,6 +507,14 @@ impl Core {
                     let _ = core.request_with(request, hook).await;
                 });
             }
+            Effect::FetchKeyboard(chat, id) => {
+                let core = self.clone();
+                tokio::task::spawn_local(async move {
+                    let request = json!({"@type": "getMessage", "chat_id": chat, "message_id": id});
+                    let hook: Hook = Box::new(move |m, message| m.add_keyboard(chat, message));
+                    let _ = core.request_with(request, hook).await;
+                });
+            }
             Effect::Reload(chat) => {
                 let core = self.clone();
                 tokio::task::spawn_local(async move {

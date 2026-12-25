@@ -4,6 +4,7 @@
 
 mod account;
 mod ads;
+mod bots;
 mod fixtures;
 mod media;
 mod requests;
@@ -162,6 +163,8 @@ struct Server {
     /// Counts the steps of the sign-in, so an outdated QR code does nothing.
     auth_generation: u64,
     simulated: u32,
+    /// Of the last request to start a bot.
+    start_parameter: String,
     closed: bool,
     account: account::Account,
 }
@@ -183,6 +186,7 @@ impl Server {
             phone: "4915100000000".into(),
             auth_generation: 0,
             simulated: 0,
+            start_parameter: String::new(),
             closed: false,
         }
     }
@@ -465,17 +469,28 @@ impl Server {
     // ----------------------------------------------------------------------------------------- what others do
 
     fn incoming(&mut self, chat: i64, sender: i64, content: Value) {
+        self.incoming_with(chat, sender, content, Value::Null);
+    }
+
+    fn incoming_with(&mut self, chat: i64, sender: i64, content: Value, markup: Value) {
         self.announce(chat);
         let Some(c) = self.w.chats.get_mut(&chat) else { return };
         c.archived.get_or_insert(false);
         let id = c.next_id();
-        let m = self.w.message(chat, id, sender, now(), content);
+        let mut m = self.w.message(chat, id, sender, now(), content);
+        let keyboard = markup.is_object() && kind(&markup) != "replyMarkupInlineKeyboard";
+        if markup.is_object() {
+            m["reply_markup"] = markup;
+        }
         if let Some(c) = self.w.chats.get_mut(&chat) {
             c.messages.insert(id, m);
         }
         self.show_action(chat, sender, false);
         let m = self.w.message_value(chat, id);
         self.emit(json!({"@type": "updateNewMessage", "message": m}));
+        if keyboard {
+            self.show_keyboard(chat, id);
+        }
         self.show_last(chat);
         self.show_read(chat);
     }
@@ -498,7 +513,11 @@ impl Server {
         });
         let Some(m) = self.w.message_value(chat, id) else { return };
         self.emit(json!({"@type": "updateMessageContent", "chat_id": chat, "message_id": id, "new_content": m["content"]}));
-        self.emit(json!({"@type": "updateMessageEdited", "chat_id": chat, "message_id": id, "edit_date": m["edit_date"]}));
+        let mut edited = json!({"@type": "updateMessageEdited", "chat_id": chat, "message_id": id, "edit_date": m["edit_date"]});
+        if m["reply_markup"].is_object() {
+            edited["reply_markup"] = m["reply_markup"].clone();
+        }
+        self.emit(edited);
     }
 
     fn remove_messages(&mut self, chat: i64, ids: &[i64]) {
@@ -513,6 +532,9 @@ impl Server {
             "from_cache": false}));
         if last_gone {
             self.show_last(chat);
+        }
+        if ids.contains(&int(&self.w.chats[&chat].raw["reply_markup_message_id"])) {
+            self.show_keyboard(chat, 0);
         }
         self.show_scheduled(chat);
         self.show_read(chat);
@@ -656,7 +678,7 @@ impl Server {
         if self.w.is_bot(chat) {
             self.after(self.options.delay, move |s| {
                 s.others_read(chat);
-                s.incoming(chat, chat, world::text_content(world::formatted("I made a note of that.")));
+                s.bot_answers(chat, &m["content"]);
             });
         } else if chat > 0 {
             self.after(self.options.delay * 4, move |s| s.happens(move |s| s.others_read(chat)));

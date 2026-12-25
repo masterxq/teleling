@@ -106,6 +106,8 @@ pub struct Group {
 pub struct World {
     pub users: BTreeMap<i64, Value>,
     pub bios: BTreeMap<i64, String>,
+    /// `botInfo` by user.
+    pub bots: BTreeMap<i64, Value>,
     pub groups: BTreeMap<i64, Group>,
     pub chats: BTreeMap<i64, Chat>,
     pub files: BTreeMap<i64, File>,
@@ -207,6 +209,7 @@ impl World {
         Self {
             users: BTreeMap::new(),
             bios: BTreeMap::new(),
+            bots: BTreeMap::new(),
             groups: BTreeMap::new(),
             chats: BTreeMap::new(),
             files: BTreeMap::new(),
@@ -332,6 +335,9 @@ impl World {
         if let Some(list) = self.chats.get(&id).map(|c| &c.raw["block_list"]).filter(|l| l.is_object()) {
             full["block_list"] = list.clone();
         }
+        if let Some(info) = self.bots.get(&id) {
+            full["bot_info"] = info.clone();
+        }
         full
     }
 
@@ -349,7 +355,7 @@ impl World {
             "unread_mention_count": 0, "unread_reaction_count": 0,
             "notification_settings": {"@type": "chatNotificationSettings", "use_default_mute_for": true, "mute_for": 0},
             "available_reactions": {"@type": "chatAvailableReactionsAll", "max_reaction_count": 11},
-            "message_auto_delete_time": 0, "has_scheduled_messages": false});
+            "message_auto_delete_time": 0, "has_scheduled_messages": false, "reply_markup_message_id": 0, "client_data": ""});
         if photo.is_object() {
             raw["photo"] = photo;
         }
@@ -632,6 +638,7 @@ impl World {
                 });
                 json!({"@type": "messageSticker", "sticker": sticker, "is_premium": false})
             }
+            "inputMessageContact" => json!({"@type": "messageContact", "contact": input["contact"]}),
             "inputMessageLocation" => json!({"@type": "messageLocation", "location": input["location"]}),
             "inputMessagePoll" => {
                 let options: Vec<Value> = crate::json::list(&input["options"]).iter().map(|o| json!({"@type": "pollOption",

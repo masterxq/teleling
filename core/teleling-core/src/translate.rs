@@ -641,6 +641,70 @@ pub fn number(phone: &str) -> String {
     if phone.is_empty() || phone.starts_with('+') { phone.to_owned() } else { format!("+{phone}") }
 }
 
+/// Rows of `message.buttons`.
+fn buttons(markup: &Value) -> Vec<Value> {
+    if kind(markup) != "replyMarkupInlineKeyboard" {
+        return Vec::new();
+    }
+    let button = |b: &Value| {
+        let t = &b["type"];
+        let mut out = json!({"text": text(&b["text"]), "kind": inline_kind(t), "url": "", "user": "", "copy": "",
+            "style": match kind(&b["style"]) {
+                "buttonStylePrimary" => "primary",
+                "buttonStyleSuccess" => "success",
+                "buttonStyleDanger" => "danger",
+                _ => "",
+            }});
+        match inline_kind(t) {
+            "url" => out["url"] = json!(text(&t["url"])),
+            "user" => out["user"] = json!(int(&t["user_id"]).to_string()),
+            "copy" => out["copy"] = json!(text(&t["text"])),
+            _ => {}
+        }
+        out
+    };
+    list(&markup["rows"]).iter().map(|row| list(row).iter().map(button).collect()).collect()
+}
+
+/// `kind` of a button below a message.
+pub fn inline_kind(button_type: &Value) -> &'static str {
+    match kind(button_type) {
+        "inlineKeyboardButtonTypeCallback" => "callback",
+        // The website is opened without signing in to it.
+        "inlineKeyboardButtonTypeUrl" | "inlineKeyboardButtonTypeLoginUrl" => "url",
+        "inlineKeyboardButtonTypeUser" => "user",
+        "inlineKeyboardButtonTypeCopyText" => "copy",
+        _ => "unsupported",
+    }
+}
+
+/// `kind` of a button of a keyboard.
+pub fn key_kind(button_type: &Value) -> &'static str {
+    match kind(button_type) {
+        "keyboardButtonTypeText" => "text",
+        "keyboardButtonTypeRequestPhoneNumber" => "phone",
+        "keyboardButtonTypeRequestLocation" => "location",
+        _ => "unsupported",
+    }
+}
+
+/// `thread.keyboard`: null without one or when it is not meant for the user.
+fn keyboard(m: &Mirror, c: &Chat) -> Value {
+    let (id, markup) = (c.keyboard_message(), &c.keyboard);
+    if id == 0 || !(flag(&markup["is_personal"]) || m.private_user(c).is_some()) {
+        return NULL;
+    }
+    let force_reply = match kind(markup) {
+        "replyMarkupShowKeyboard" => false,
+        "replyMarkupForceReply" => true,
+        _ => return NULL,
+    };
+    let button = |b: &Value| json!({"text": text(&b["text"]), "kind": key_kind(&b["type"])});
+    let rows: Vec<Value> = list(&markup["rows"]).iter().map(|row| list(row).iter().map(button).collect()).collect();
+    json!({"message_id": id, "rows": rows, "one_time": flag(&markup["one_time"]), "persistent": flag(&markup["is_persistent"]),
+        "force_reply": force_reply, "placeholder": text(&markup["input_field_placeholder"])})
+}
+
 pub fn message(m: &Mirror, v: &Value) -> Value {
     let chat_id = int(&v["chat_id"]);
     let chat = m.chat(chat_id);
@@ -706,6 +770,7 @@ pub fn message(m: &Mirror, v: &Value) -> Value {
         "contact": shared_contact(content),
         "poll": poll(content),
         "scheduled": scheduled(&v["scheduling_state"]),
+        "buttons": buttons(&v["reply_markup"]),
     })
 }
 
@@ -780,6 +845,7 @@ pub fn thread(m: &Mirror, id: i64, c: &Chat) -> Value {
         "can_send": m.allowed(c, "can_send_basic_messages"),
         "can": can,
         "scheduled": flag(&raw["has_scheduled_messages"]),
+        "keyboard": keyboard(m, c),
         "can_react": kind(&raw["available_reactions"]) == "chatAvailableReactionsAll"
             || !list(&raw["available_reactions"]["reactions"]).is_empty(),
         "username": match user { 0 => first_username(group), user => m.username(user) },

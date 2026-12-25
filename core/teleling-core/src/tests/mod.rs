@@ -3,6 +3,7 @@
 
 mod account;
 mod ads;
+mod bots;
 mod robustness;
 mod schema;
 mod sending;

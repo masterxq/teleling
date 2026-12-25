@@ -38,7 +38,7 @@ pub fn needs_server(s: &Server, r: &Value) -> bool {
         | "getMessageLinkInfo" | "checkChatInviteLink" | "joinChatByInviteLink" | "joinChat" | "leaveChat"
         | "editMessageText" | "editMessageCaption" | "setPollAnswer" | "setMessageSenderBlockList" | "setName" | "setBio"
         | "setProfilePhoto" | "deleteProfilePhoto" | "stopPoll" | "editMessageSchedulingState" | "searchStickerSets"
-        | "searchStickerSet" | "searchStickers" | "changeStickerSet" => true,
+        | "searchStickerSet" | "searchStickers" | "changeStickerSet" | "getCallbackQueryAnswer" => true,
         _ => false,
     }
 }
@@ -422,7 +422,9 @@ impl Server {
                 return Ok(chats(&found));
             }
             "searchPublicChats" => {
-                let found = self.chats_like(text(&r["query"]), |c| c.archived.is_none() && int(&c.raw["id"]) < 0);
+                let bots: Vec<i64> = self.w.bots.keys().copied().collect();
+                let public = |id: i64| id < 0 || bots.contains(&id);
+                let found = self.chats_like(text(&r["query"]), |c| c.archived.is_none() && public(int(&c.raw["id"])));
                 return Ok(chats(&found));
             }
             "searchPublicChat" => {
@@ -520,6 +522,7 @@ impl Server {
                 me.as_object_mut().map(|o| o.remove("profile_photo"));
             }),
             name if super::ads::REQUESTS.contains(&name) => return self.perform_ads(chat, r),
+            name if super::bots::REQUESTS.contains(&name) => return self.perform_bots(chat, r),
             name if super::stickers::REQUESTS.contains(&name) => return self.perform_stickers(r),
             other => return fail(400, &format!("Demo: no answer to {other}")),
         }
@@ -700,6 +703,9 @@ fn link_type(link: &str) -> Value {
     let Some(path) = path.strip_prefix("t.me/") else {
         return json!({"@type": "internalLinkTypeUnknownDeepLink", "link": link});
     };
+    if let Some((name, parameter)) = path.split_once("?start=") {
+        return json!({"@type": "internalLinkTypeBotStart", "bot_username": name, "start_parameter": parameter, "autostart": false});
+    }
     match path.trim_end_matches('/').split_once('/') {
         Some(("addstickers", name)) => {
             json!({"@type": "internalLinkTypeStickerSet", "sticker_set_name": name, "expect_custom_emoji": false})

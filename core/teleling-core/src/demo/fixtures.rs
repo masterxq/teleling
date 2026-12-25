@@ -13,6 +13,8 @@ pub const PAPA: i64 = 1004;
 const MAMA: i64 = 1005;
 const JONAS: i64 = 1006;
 pub const BOT: i64 = 1050;
+/// A bot that was not started yet.
+pub const WEATHER: i64 = 1051;
 const HIKERS: i64 = -1_000_000_002_001;
 pub const FAMILY: i64 = -3001;
 pub const NEWS: i64 = -1_000_000_002_002;
@@ -59,6 +61,7 @@ pub fn fill(w: &mut World, more_people: u64, more_chats: u64) {
     small_chats(w);
     collection(w);
     super::ads::fill(w);
+    super::bots::fill(w);
     for i in 0..(more_people + more_chats) as i64 {
         let id = 100_000 + i;
         let name = FIRST[i as usize % FIRST.len()];
@@ -87,9 +90,12 @@ fn people(w: &mut World) {
         w.person(p);
     }
     w.person(Person { contact: false, ..person(BOT, "Notepad", "", "merkzettel_bot", "", "Remembers what you write.", None) });
-    if let Some(bot) = w.users.get_mut(&BOT) {
-        bot["type"] = json!({"@type": "userTypeBot", "can_join_groups": false});
-        bot["status"] = json!({"@type": "userStatusEmpty"});
+    w.person(Person { contact: false, ..person(WEATHER, "Sample weather", "", "sample_weather_bot", "", "Made-up weather.", None) });
+    for bot in [BOT, WEATHER] {
+        if let Some(bot) = w.users.get_mut(&bot) {
+            bot["type"] = json!({"@type": "userTypeBot", "can_join_groups": false});
+            bot["status"] = json!({"@type": "userStatusEmpty"});
+        }
     }
     if let Some(mia) = w.users.get_mut(&MIA) {
         mia["status"] = json!({"@type": "userStatusOnline", "expires": super::world::now() + 86_400});
@@ -169,6 +175,7 @@ fn private_chats(w: &mut World) {
     let chat = w.private_chat(JONAS);
     chat.archived = Some(true);
 
+    super::bots::say_buttons(w);
     w.say(BOT, BOT, 6000, t("Write me something, I'll remember it."));
 }
 

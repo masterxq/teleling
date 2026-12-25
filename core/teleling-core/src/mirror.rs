@@ -48,6 +48,8 @@ pub enum Effect {
     Download(i64, i64),
     /// A replied message that is not known: chat and id of the reply.
     FetchReply(i64, i64),
+    /// The message with the keyboard of a chat is not known: chat and id.
+    FetchKeyboard(i64, i64),
     /// The loaded messages do not reach the newest one any more.
     Reload(i64),
     /// A message was sent, failed or was removed: disconnecting waits for that.
@@ -90,6 +92,8 @@ pub struct Chat {
     /// Scheduled messages as far as they are known; never part of the window.
     pub scheduled: BTreeMap<i64, Value>,
     pub members: Option<Members>,
+    /// `reply_markup` of the message named by `reply_markup_message_id`, null until it is known.
+    pub keyboard: Value,
     pub open: bool,
 }
 
@@ -113,6 +117,12 @@ impl Chat {
 
     pub fn listed(&self) -> bool {
         self.position().1 != 0
+    }
+
+    /// The message whose keyboard belongs to the chat, 0 for none or when the user has dropped it.
+    pub fn keyboard_message(&self) -> i64 {
+        let id = int(&self.raw["reply_markup_message_id"]);
+        if text(&self.raw["client_data"]) == dropped_keyboard(id) { 0 } else { id }
     }
 }
 
@@ -196,6 +206,11 @@ impl Default for Mirror {
             auth_at: std::time::Instant::now(),
         }
     }
+}
+
+/// The note about a dropped keyboard that TDLib keeps with the chat. It has no such state itself.
+pub fn dropped_keyboard(message: i64) -> String {
+    format!("dropped_keyboard:{message}")
 }
 
 /// A part of the collection of stickers and GIFs changed.
@@ -596,6 +611,9 @@ impl Mirror {
     /// A chat is shown: requests what its loaded messages need.
     pub fn want_for_chat(&mut self, chat: i64) -> Vec<Effect> {
         let mut effects = Vec::new();
+        if let Some(c) = self.chat(chat).filter(|c| c.keyboard_message() != 0 && c.keyboard.is_null()) {
+            effects.push(Effect::FetchKeyboard(chat, c.keyboard_message()));
+        }
         let messages: Vec<Value> = match self.chat(chat).and_then(|c| c.window.as_ref()) {
             Some(w) => w.messages.values().rev().cloned().collect(),
             None => return effects,
@@ -778,6 +796,12 @@ impl Mirror {
             (kind(state) == "messageSchedulingStateSendWhenOnline", int(&state["send_date"]), int(&m["id"]))
         });
         found.into_iter().map(|m| translate::message(self, m)).collect()
+    }
+
+    /// The message with the keyboard of a chat; it may have been replaced while it was loaded.
+    pub fn add_keyboard(&mut self, chat: i64, m: &Value) -> Vec<Effect> {
+        let known = self.chat(chat).is_some_and(|c| int(&c.raw["reply_markup_message_id"]) == int(&m["id"]));
+        if known { self.change_chat(chat, |c| c.keyboard = m["reply_markup"].clone()) } else { Vec::new() }
     }
 
     pub fn add_reply(&mut self, chat: i64, id: i64, original: Value) -> Vec<Effect> {
@@ -1177,7 +1201,15 @@ impl Mirror {
                 effects
             }
             "updateMessageContent" => self.patch(chat, id, |m| set(m, "content", u["new_content"].clone())),
-            "updateMessageEdited" => self.patch(chat, id, |m| set(m, "edit_date", u["edit_date"].clone())),
+            "updateMessageEdited" => self.patch(chat, id, |m| {
+                set(m, "edit_date", u["edit_date"].clone());
+                set(m, "reply_markup", u["reply_markup"].clone());
+            }),
+            "updateChatReplyMarkup" => self.change_chat(chat, |c| {
+                let m = &u["reply_markup_message"];
+                set(&mut c.raw, "reply_markup_message_id", json!(int(&m["id"])));
+                c.keyboard = m["reply_markup"].clone();
+            }),
             "updateMessageInteractionInfo" => {
                 self.patch(chat, id, |m| set(m, "interaction_info", u["interaction_info"].clone()))
             }
@@ -1223,6 +1255,7 @@ impl Mirror {
             window: None,
             scheduled: BTreeMap::new(),
             members: None,
+            keyboard: Value::Null,
             open: false,
         };
         if let Some(user) = self.private_user(&chat).filter(|_| kind(&raw["type"]) == "chatTypePrivate") {
