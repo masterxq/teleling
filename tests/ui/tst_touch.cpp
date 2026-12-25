@@ -1195,10 +1195,14 @@ private Q_SLOTS:
         QCOMPARE(list->property("contentY").toReal(), start);
         const QImage after = shot();
         QCOMPARE(after.size(), before.size());
+        // Text drawn anew may differ by one step of a colour, which nobody sees; the mark drawn twice differs by far more.
+        const auto differ = [](QRgb a, QRgb b) {
+            return qAbs(qRed(a) - qRed(b)) > 2 || qAbs(qGreen(a) - qGreen(b)) > 2 || qAbs(qBlue(a) - qBlue(b)) > 2;
+        };
         QRect changed;
         for (int y = 0; y < before.height(); ++y) {
             for (int x = 0; x < before.width(); ++x) {
-                if (before.pixel(x, y) != after.pixel(x, y))
+                if (differ(before.pixel(x, y), after.pixel(x, y)))
                     changed |= QRect(x, y, 1, 1);
             }
         }
