@@ -30,6 +30,7 @@ set(_env
 
 ecm_add_tests(
     test_syncscheduler.cpp
+    test_pushwatch.cpp
     test_backoff.cpp
     test_clockjump.cpp
     LINK_LIBRARIES teleling_sync teleling_platform teleling_test_corebackend Qt6::Test
@@ -42,7 +43,7 @@ ecm_add_test(test_platformutils.cpp
     LINK_LIBRARIES teleling_platform teleling_test_corebackend Qt6::Test Qt6::Gui KF6::ConfigCore
 )
 
-foreach(_t test_syncscheduler test_backoff test_clockjump test_platformutils)
+foreach(_t test_syncscheduler test_pushwatch test_backoff test_clockjump test_platformutils)
     set_tests_properties(platform-${_t} PROPERTIES ENVIRONMENT "${_env}")
 endforeach()
 

@@ -17,6 +17,8 @@ namespace
 {
 constexpr qint64 MinLeadMs = 1'000;
 constexpr qint64 PlannedWakeupMarginMs = 5'000;
+// The run for a push follows its message at once.
+constexpr qint64 PushRunMs = 5'000;
 }
 
 SyncScheduler::SyncScheduler(CoreBackend *core,
@@ -134,8 +136,10 @@ void SyncScheduler::start()
     }
     m_started = true;
     planNext();
-    if (m_accountReady && !wantPersistent()) {
-        // Background start in sparse mode: fetch once, then follow the interval.
+    if (m_accountReady && (!wantPersistent() || m_pushPending)) {
+        // Background start in sparse mode: fetch once, then follow the interval. A push that started the program is
+        // followed before the system may sleep again.
+        m_pushFetch = std::exchange(m_pushPending, false);
         startFetch();
     } else {
         reconcile();
@@ -171,6 +175,11 @@ void SyncScheduler::setAccountReady(bool ready)
         return;
     }
     m_accountReady = ready;
+    if (!ready) {
+        m_pushPending = false;
+        m_pushFetch = false;
+        m_catchUpAt = {};
+    }
     if (!ready && m_fetching) {
         // Withdraws the wakeup and reconciles.
         endFetch(false);
@@ -272,6 +281,62 @@ void SyncScheduler::fetchNow()
     startFetch();
 }
 
+void SyncScheduler::setPushCarries(bool carries)
+{
+    if (carries == m_pushCarries) {
+        return;
+    }
+    qCInfo(lcSync) << "pushes carry the sleep:" << carries;
+    m_pushCarries = carries;
+    // Also while asleep: without pushes the runs have to come more often again.
+    updateRunRequest();
+    if (m_started && !m_asleep && !m_suspending) {
+        planNext(true);
+    }
+}
+
+void SyncScheduler::pushReceived()
+{
+    qCInfo(lcSync) << "push received";
+    m_lastPushMs = m_clock->monotonicMs();
+    if (!m_started) {
+        m_pushPending = true;
+        return;
+    }
+    if (!m_accountReady) {
+        return;
+    }
+    if (m_suspending) {
+        // Too late to fetch before the sleep.
+        m_pushTries = 0;
+        catchUpLater();
+        planNext(true);
+        return;
+    }
+    if (m_asleep) {
+        // Like a run, a push can arrive before the notice of the resume.
+        m_pushFetch = true;
+        resumed();
+        return;
+    }
+    if (m_fetching || m_fetchAgain || m_keepaliveId) {
+        // What the core has not begun to fetch yet is covered.
+        m_pushPending = m_pushPending || coreOnline();
+        m_pushFetch = m_pushFetch || m_fetching;
+        return;
+    }
+    if (m_retryTimer->isActive()) {
+        networkChanged();
+        return;
+    }
+    if (m_commanded == Link::Persistent) {
+        checkLink();
+        return;
+    }
+    m_pushFetch = true;
+    startFetch();
+}
+
 void SyncScheduler::prepareForSleep()
 {
     if (m_suspending || m_asleep) {
@@ -279,6 +344,13 @@ void SyncScheduler::prepareForSleep()
     }
     qCDebug(lcSync) << "preparing for sleep";
     m_suspending = true;
+    if (m_pushPending || m_fetchAgain || (m_fetching && m_pushFetch)) {
+        catchUpLater();
+        planNext(true);
+    }
+    m_pushPending = false;
+    m_pushFetch = false;
+    m_fetchAgain = false;
     if (m_fetching) {
         m_fetching = false;
         m_waitingForNetwork = false;
@@ -336,6 +408,8 @@ void SyncScheduler::resumed()
     m_retryTimer->stop();
     if (kept && m_commanded == Link::Persistent) {
         // The connection was left open: see whether it still answers instead of fetching anew.
+        m_pushFetch = false;
+        m_catchUpAt = {};
         checkLink();
         updateState();
         return;
@@ -644,6 +718,8 @@ void SyncScheduler::onConnection(const QJsonObject &payload)
 {
     m_coreState = payload.value("state"_L1).toString();
     if (m_coreState == "connecting"_L1) {
+        // Whatever a push told of comes with it.
+        m_pushPending = false;
         setAwaitingQueue(true);
         return;
     }
@@ -664,6 +740,13 @@ void SyncScheduler::onConnection(const QJsonObject &payload)
     if (m_commanded == Link::None || expected) {
         // Our own disconnect; a connection asked for meanwhile announces itself with "connecting".
         updateState();
+        if (std::exchange(m_fetchAgain, false)) {
+            m_pushFetch = true;
+            startFetch();
+            if (!m_fetching) {
+                finishRun();
+            }
+        }
         return;
     }
     // Lost or failed while a connection was wanted.
@@ -695,8 +778,15 @@ void SyncScheduler::startFetch()
         planNext();
         return;
     }
+    m_fetchAgain = false;
+    if (m_catchUpAt.isValid()) {
+        // This one catches up for the push.
+        m_catchUpAt = {};
+        m_pushFetch = true;
+    }
     if (m_commanded == Link::Persistent && coreOnline()) {
         // A live connection delivers on its own; nothing to fetch.
+        m_pushFetch = false;
         markSynced();
         planNext();
         updateState();
@@ -735,13 +825,19 @@ void SyncScheduler::endFetch(bool complete)
     m_waitingForNetwork = false;
     m_fetchTimer->stop();
     m_fetchEndMs = 0;
+    const bool again = std::exchange(m_pushPending, false);
+    const bool forPush = std::exchange(m_pushFetch, false);
     if (complete) {
         markSynced();
         m_backoff.reset();
+        m_pushTries = 0;
         if (m_commanded == Link::Drain) {
             // The core closes a drain connection by itself after queue_empty.
             m_commanded = Link::None;
+            m_fetchAgain = again && m_accountReady;
         }
+    } else if ((again || forPush) && m_accountReady) {
+        catchUpLater();
     }
     // Plan the next wakeup before the system may sleep again.
     planNext();
@@ -749,7 +845,31 @@ void SyncScheduler::endFetch(bool complete)
     reconcile();
     qCInfo(lcSync) << "fetch finished, complete:" << complete;
     Q_EMIT fetchFinished(complete);
-    finishRun();
+    if (complete && again && m_commanded == Link::Persistent) {
+        checkLink();
+    }
+    if (!m_fetchAgain && !m_keepaliveId) {
+        finishRun();
+    }
+}
+
+void SyncScheduler::catchUpLater()
+{
+    if (m_pushTries >= m_timing.pushRetries) {
+        // Left to the next regular fetch.
+        m_pushTries = 0;
+        return;
+    }
+    ++m_pushTries;
+    m_catchUpAt = m_clock->now().addMSecs(m_timing.pushRetryMs);
+}
+
+QDateTime SyncScheduler::dueTime() const
+{
+    if (!m_accountReady) {
+        return {};
+    }
+    return m_catchUpAt.isValid() && (!m_deadline.isValid() || m_catchUpAt < m_deadline) ? m_catchUpAt : m_deadline;
 }
 
 void SyncScheduler::markSynced()
@@ -774,7 +894,7 @@ void SyncScheduler::planNext(bool keepBase)
             m_tickTimer->stop();
         }
         m_plannedAt = {};
-        const QDateTime deadline = m_accountReady ? m_deadline : QDateTime();
+        const QDateTime deadline = dueTime();
         m_runs->setTime(deadline);
         const qint64 interval = m_accountReady ? m_runs->intervalMs() : 0;
         QDateTime next = interval > 0 ? m_clock->now().addMSecs(interval) : QDateTime();
@@ -792,7 +912,7 @@ void SyncScheduler::planNext(bool keepBase)
     const qint64 interval = m_accountReady ? effectiveIntervalMs() : 0;
     const QDateTime now = m_clock->now();
     // A scheduled message is due before the next regular fetch: wake for it (the core sends it on connect).
-    const QDateTime deadline = m_accountReady ? m_deadline : QDateTime();
+    const QDateTime deadline = dueTime();
     if (interval <= 0 && !deadline.isValid()) {
         if (!m_nextSync.isValid() && !m_tickTimer->isActive()) {
             return;
@@ -861,7 +981,7 @@ bool SyncScheduler::runManaged() const
 
 bool SyncScheduler::keepLink() const
 {
-    if (!runManaged() || !wantPersistent()) {
+    if (!runManaged() || !wantPersistent() || m_pushCarries) {
         return false;
     }
     const qint64 interval = m_runs->intervalMs();
@@ -878,9 +998,10 @@ void SyncScheduler::updateRunRequest()
         const bool lowPower = m_power == Sync::Power::Low || m_power == Sync::Power::Critical;
         const bool persistent = m_mode == Sync::Mode::Persistent && !(m_lowBatteryStretch && lowPower);
         // Often enough to keep the connection open if the service grants it, else the fetch interval.
-        want = persistent ? m_timing.keepaliveMs : effectiveIntervalMs();
+        want = !persistent ? effectiveIntervalMs() : m_pushCarries ? m_timing.pushIntervalMs : m_timing.keepaliveMs;
     }
-    m_runs->request(want, want > 0);
+    // Without a connection through the sleep no data comes for us.
+    m_runs->request(want, want > 0 && !m_pushCarries);
 }
 
 void SyncScheduler::onRun(const SyncRun &run)
@@ -913,15 +1034,20 @@ void SyncScheduler::onRun(const SyncRun &run)
         finishRun();
         return;
     }
-    if (m_asleep) {
+    const bool push = run.reason == SyncRun::Reason::Push;
+    if (push && !m_asleep && m_lastPushMs >= 0 && m_clock->monotonicMs() - m_lastPushMs < PushRunMs) {
+        // The message was here first: this is only the time for what it started.
+    } else if (m_asleep) {
         // The run can arrive before the notice of the resume.
+        m_pushFetch = push;
         resumed();
     } else if (m_commanded == Link::Persistent) {
         checkLink();
     } else {
+        m_pushFetch = m_pushFetch || push;
         startFetch();
     }
-    if (!m_keepaliveId && !m_fetching && !m_awaitingQueue) {
+    if (!m_keepaliveId && !m_fetching && !m_fetchAgain && !m_awaitingQueue) {
         finishRun();
     }
 }
@@ -994,6 +1120,13 @@ void SyncScheduler::onKeepaliveResult(bool ok)
     if (ok) {
         m_backoff.reset();
         markSynced();
+        if (std::exchange(m_pushPending, false)) {
+            // A push that came after the question.
+            checkLink();
+            if (m_keepaliveId) {
+                return;
+            }
+        }
         finishRun();
         return;
     }

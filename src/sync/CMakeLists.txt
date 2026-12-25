@@ -2,6 +2,7 @@
 # Connection policy (SyncScheduler). Depends on Qt Core and the core interface only, tested with fakes.
 add_library(teleling_sync STATIC
     Backoff.cpp Backoff.h
+    PushWatch.cpp PushWatch.h
     SyncClock.cpp SyncClock.h
     SyncPorts.h
     SyncScheduler.cpp SyncScheduler.h

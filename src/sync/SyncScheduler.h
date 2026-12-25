@@ -38,6 +38,15 @@ class SyncTimer;
 //   run "network change"               a kept connection is opened anew over the network that is left
 //   scheduled wakeups, own timer       not used; the service runs us, also for a scheduled message
 //
+// While push messages stand in for the connection (setPushCarries, see PushWatch) only the sleep changes:
+//
+//   before sleep                       disconnect, whatever the interval; runs every 15 min as a safety net
+//   push while asleep                  as after a wakeup: connect and fetch until queue_empty
+//   push while awake                   ask the open connection for a keepalive, or fetch without one
+//   push during a fetch or keepalive   one more round afterwards, however many came
+//   push while going to sleep, or a    another fetch a minute later
+//   fetch for one that failed
+//
 // Every input is optional: without SleepControl no inhibitors are taken, without WakeupControl only the own timer
 // runs, without network information connecting is simply attempted (failures back off).
 class SyncScheduler : public QObject
@@ -73,6 +82,9 @@ public:
         qint64 keepLimitMs = 80'000; // granted intervals up to this keep it open
         qint64 runMarginMs = 300; // a run is answered this long before its time is over
         qint64 runExtendMs = 10'000; // more time asked for once when a run needs to connect anew
+        qint64 pushIntervalMs = 900'000; // interval asked of a run service while pushes carry
+        qint64 pushRetryMs = 60'000; // until a push that could not be followed is caught up
+        int pushRetries = 3; // fetches tried again in a row
         int nightFactor = 4;
         int lowBatteryFactor = 2;
         int criticalBatteryFactor = 4;
@@ -127,6 +139,11 @@ public Q_SLOTS:
     void wakeupFired();
     // The user asked for messages now: fetch (or note the live connection as current).
     void fetchNow();
+
+    // Pushes tell reliably that messages wait: no connection of our own through sleep.
+    void setPushCarries(bool carries);
+    // A push message: something waits on the server.
+    void pushReceived();
 
     // Connected to CoreBackend::event by the constructor when a core is given.
     void handleCoreEvent(const QString &type, const QJsonObject &payload);
@@ -186,6 +203,9 @@ private:
     void finishRun();
     void checkLink();
     void sendKeepalive(bool ping);
+    void catchUpLater();
+    // The earlier one of the scheduled message and the fetch to catch up.
+    QDateTime dueTime() const;
     void onKeepaliveResult(bool ok);
 
     QPointer<CoreBackend> m_core;
@@ -210,6 +230,16 @@ private:
     bool m_kept = false;
     // Command id of the keepalive in flight, 0 = none.
     qint64 m_keepaliveId = 0;
+    bool m_pushCarries = false;
+    // A push came during a fetch or keepalive that may not cover it.
+    bool m_pushPending = false;
+    // The fetch in progress follows a push.
+    bool m_pushFetch = false;
+    // Another fetch once the core has closed the connection of the last one.
+    bool m_fetchAgain = false;
+    int m_pushTries = 0;
+    qint64 m_lastPushMs = -1;
+    QDateTime m_catchUpAt;
     // A wakeup of our own (scheduled wakeup, own timer) is planned.
     bool m_ownWakeup = false;
 

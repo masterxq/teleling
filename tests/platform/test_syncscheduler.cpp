@@ -1056,6 +1056,207 @@ private Q_SLOTS:
         runs->set(true, 60'000);
         QVERIFY(log.contains(u"clear-wake"_s));
     }
+
+    // ---- push messages ----
+
+    // Pushes carry the sleep: connection closed although the runs would come often enough.
+    void pushesReplaceTheConnectionInTheSleep()
+    {
+        settleManaged(60'000);
+        sched->setPushCarries(true);
+        QCOMPARE(log, (QStringList{u"request:900"_s}));
+        QVERIFY(!runs->data);
+        QCOMPARE(sched->state(), State::Connected);
+        log.clear();
+        sched->prepareForSleep();
+        QCOMPARE(log, (QStringList{u"disconnect"_s}));
+        core->connection(u"offline"_s);
+        QCOMPARE(sched->state(), State::Asleep);
+        log.clear();
+        // Without them it is as before, asked for at once.
+        sched->setPushCarries(false);
+        QCOMPARE(log, (QStringList{u"request:85"_s}));
+        QVERIFY(runs->data);
+    }
+
+    void pushInTheSleep_data()
+    {
+        QTest::addColumn<bool>("runFirst");
+        QTest::newRow("message, run") << false;
+        QTest::newRow("run, message") << true;
+    }
+
+    void pushInTheSleep()
+    {
+        QFETCH(bool, runFirst);
+        settleManaged(15 * Minute);
+        sched->setPushCarries(true);
+        goToSleep();
+        clock->sleepFor(4 * Minute);
+        if (runFirst) {
+            runs->fire(SyncRun::Reason::Push, 15'000);
+            sched->pushReceived();
+        } else {
+            sched->pushReceived();
+            runs->fire(SyncRun::Reason::Push, 15'000);
+        }
+        QCOMPARE(log.filter(u"connect:"_s), (QStringList{u"connect:persistent"_s}));
+        QCOMPARE(sched->state(), State::Fetching);
+        QVERIFY(log.filter(u"done"_s).isEmpty());
+        core->connection(u"connecting"_s);
+        core->connection(u"online"_s);
+        core->emitEvent(u"queue_empty"_s);
+        QCOMPARE(log.filter(u"done"_s), (QStringList{u"done:1"_s}));
+        QVERIFY(log.filter(u"keepalive"_s).isEmpty());
+        QCOMPARE(sleep->activeBlockers, 0);
+        goToSleep();
+    }
+
+    // Any number of pushes during a fetch: one more round trip, and the run waits for it.
+    void pushesDuringAFetchInARun()
+    {
+        settleManaged(15 * Minute);
+        sched->setPushCarries(true);
+        goToSleep();
+        runs->fire(SyncRun::Reason::Window, 15'000);
+        core->connection(u"connecting"_s);
+        core->connection(u"online"_s);
+        log.clear();
+        for (int i = 0; i < 5; ++i) {
+            sched->pushReceived();
+        }
+        QVERIFY(log.isEmpty());
+        core->emitEvent(u"queue_empty"_s);
+        QCOMPARE(log.filter(u"keepalive"_s).size(), 1);
+        QVERIFY(log.filter(u"done"_s).isEmpty());
+        // One more in the meantime.
+        sched->pushReceived();
+        core->result(true);
+        QCOMPARE(log.filter(u"keepalive"_s).size(), 2);
+        QVERIFY(log.filter(u"done"_s).isEmpty());
+        core->result(true);
+        QCOMPARE(log.filter(u"keepalive"_s).size(), 2);
+        QCOMPARE(log.filter(u"done"_s), (QStringList{u"done:1"_s}));
+    }
+
+    void pushDuringASparseFetch()
+    {
+        settleSparse();
+        sched->fetchNow();
+        core->connection(u"connecting"_s);
+        core->connection(u"online"_s);
+        log.clear();
+        sched->pushReceived();
+        sched->pushReceived();
+        core->emitEvent(u"queue_empty"_s);
+        // The core closes the connection by itself; then once more.
+        QVERIFY(log.filter(u"connect:"_s).isEmpty());
+        core->connection(u"offline"_s);
+        QCOMPARE(log.filter(u"connect:"_s), (QStringList{u"connect:drain"_s}));
+        QCOMPARE(sched->state(), State::Fetching);
+        core->connection(u"connecting"_s);
+        core->connection(u"online"_s);
+        core->emitEvent(u"queue_empty"_s);
+        core->connection(u"offline"_s);
+        QCOMPARE(log.filter(u"connect:"_s).size(), 1);
+        QCOMPARE(sched->state(), State::Idle);
+        QCOMPARE(sleep->activeBlockers, 0);
+    }
+
+    void pushWhileAwake()
+    {
+        settlePersistent();
+        sched->pushReceived();
+        sched->pushReceived();
+        QCOMPARE(log, (QStringList{u"keepalive"_s}));
+        core->result(true);
+        core->result(true);
+        QCOMPARE(log.filter(u"keepalive"_s).size(), 2);
+        // A connection that does not answer is opened anew.
+        log.clear();
+        sched->pushReceived();
+        core->result(false);
+        QCOMPARE(log, (QStringList{u"keepalive"_s, u"disconnect"_s, u"connect:persistent"_s}));
+        // A push does not wait for the next try after a failure.
+        core->connection(u"offline"_s);
+        core->connection(u"offline"_s, u"network"_s);
+        QCOMPARE(sched->state(), State::Backoff);
+        log.clear();
+        sched->pushReceived();
+        QCOMPARE(log, (QStringList{u"connect:persistent"_s}));
+    }
+
+    void pushInSparseModeFetches()
+    {
+        settleSparse();
+        sched->pushReceived();
+        QCOMPARE(sched->state(), State::Fetching);
+        QVERIFY(log.contains(u"connect:drain"_s));
+    }
+
+    void pushWhileGoingToSleepIsCaughtUp()
+    {
+        settlePersistent();
+        sched->setPushCarries(true);
+        sched->prepareForSleep();
+        sched->pushReceived();
+        QCOMPARE(wakeup->scheduled, clock->now().addSecs(60));
+        core->connection(u"offline"_s);
+        QCOMPARE(sched->state(), State::Asleep);
+        QCOMPARE(wakeup->scheduled, clock->now().addSecs(60));
+        clock->sleepFor(Minute);
+        wakeup->fire();
+        core->connection(u"connecting"_s);
+        core->connection(u"online"_s);
+        core->emitEvent(u"queue_empty"_s);
+        QCOMPARE(wakeup->scheduled, clock->now().addSecs(15 * 60));
+    }
+
+    // A fetch for a push that fails is tried again a minute later, three times, then at the regular time.
+    void failedFetchForAPushIsCaughtUp()
+    {
+        settleManaged(15 * Minute);
+        sched->setPushCarries(true);
+        goToSleep();
+        sched->pushReceived();
+        for (int i = 0; i < 3; ++i) {
+            core->connection(u"connecting"_s);
+            clock->advance(45'000);
+            QCOMPARE(runs->time, clock->now().addSecs(60));
+            sched->prepareForSleep();
+            core->connection(u"offline"_s);
+            QCOMPARE(runs->time, clock->now().addSecs(60));
+            clock->sleepFor(Minute);
+            // Counts as following the push as long as it fails.
+            runs->fire(SyncRun::Reason::Time, 0);
+            QCOMPARE(sched->state(), State::Fetching);
+        }
+        core->connection(u"connecting"_s);
+        clock->advance(45'000);
+        QVERIFY(!runs->time.isValid());
+    }
+
+    void pushStartsTheProgram()
+    {
+        sched->setNetwork(Sync::Network::Online);
+        sched->pushReceived();
+        QVERIFY(log.isEmpty());
+        sched->setAccountReady(true);
+        sched->start();
+        // Awake until it is done, unlike a normal start.
+        QCOMPARE(sched->state(), State::Fetching);
+        QCOMPARE(sleep->activeBlockers, 1);
+        QVERIFY(log.contains(u"connect:persistent"_s));
+    }
+
+    void pushWithoutAnAccountDoesNothing()
+    {
+        settlePersistent();
+        sched->setAccountReady(false);
+        log.clear();
+        sched->pushReceived();
+        QVERIFY(log.isEmpty());
+    }
 };
 
 QTEST_GUILESS_MAIN(TestSyncScheduler)

@@ -83,6 +83,7 @@ struct SyncRun {
         Data, // data for us woke the system
         NetworkChange, // the system is about to sleep and the network a kept connection uses goes away
         Time, // the time set with RunControl::setTime()
+        Push, // a push message came; its delivery has its own way (SyncScheduler::pushReceived)
     };
     quint64 id = 0;
     Reason reason = Reason::Window;

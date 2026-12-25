@@ -10,7 +10,8 @@ namespace
 Lull::Options initialOptions()
 {
     Lull::Options options;
-    options.name = u"Teleling"_s;
+    // The name push services know us by: lull finds the registration by it when one of them asks for a run.
+    options.name = u"org.teleling.Teleling"_s;
     options.network = Lull::Options::Network::Required;
     return options;
 }
@@ -96,6 +97,8 @@ void LullRuns::onRun(const Lull::Run &run)
         sync.reason = SyncRun::Reason::NetworkChange;
     } else if (run.reason == u"exact"_s) {
         sync.reason = SyncRun::Reason::Time;
+    } else if (run.reason == u"push"_s) {
+        sync.reason = SyncRun::Reason::Push;
     }
     qCInfo(lcSync).noquote() << "run from lull:" << run.reason << "budget" << run.budgetMs << "ms";
     m_runs.insert(sync.id, run);

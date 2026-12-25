@@ -283,8 +283,9 @@ public:
     {
         return isManaged ? granted : 0;
     }
-    void request(qint64 intervalMs, bool) override
+    void request(qint64 intervalMs, bool wantsData) override
     {
+        data = wantsData;
         if (intervalMs != requested) {
             requested = intervalMs;
             m_log->append(QStringLiteral("request:%1").arg(intervalMs / 1000));
@@ -320,6 +321,7 @@ public:
     bool isManaged = true;
     qint64 granted = 60'000;
     qint64 requested = -1;
+    bool data = false;
     qint64 extension = 0;
     quint64 lastRun = 0;
     QDateTime time;
