@@ -13,6 +13,7 @@ use serde_json::{json, Value};
 use crate::commands::{fetch_file, simple};
 use crate::core::Core;
 use crate::json::{flag, int, kind, list, set, text};
+use crate::thread::Thread;
 use crate::translate;
 
 pub const COMMANDS: &[&str] = &["ads_load", "ads_search", "ad_viewed", "ad_clicked", "ad_report"];
@@ -53,7 +54,7 @@ impl Ads {
 }
 
 pub async fn dispatch(core: &Rc<Core>, name: &str, cmd: &Value) -> Result<Value> {
-    let (chat, id) = (int(&cmd["thread"]), int(&cmd["id"]));
+    let (chat, id) = (Thread::of(&cmd["thread"]).whole(), int(&cmd["id"]));
     match name {
         "ads_load" => Ok(json!({"ad": load(core, chat).await?})),
         "ads_search" => search(core, text(&cmd["text"]).trim()).await,

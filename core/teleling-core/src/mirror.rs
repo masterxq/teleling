@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use serde_json::{json, Value};
 
 use crate::json::{flag, int, kind, list, now_ms, set, text};
+use crate::thread::Thread;
 use crate::translate;
 
 static NULL: Value = Value::Null;
@@ -476,7 +477,7 @@ impl Mirror {
 
     /// Answers a query of docs/interface.md.
     pub fn query(&self, q: &Value) -> Result<Value, String> {
-        let thread = || int(&q["thread"]);
+        let thread = || Thread::of(&q["thread"]).whole();
         Ok(match text(&q["q"]) {
             "account" => self.account.clone(),
             "auth" => self.auth(),

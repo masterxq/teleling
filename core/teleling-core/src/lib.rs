@@ -24,6 +24,7 @@ mod session;
 mod stickers;
 mod tdjson;
 mod text;
+mod thread;
 mod translate;
 mod transport;
 

@@ -10,6 +10,7 @@ use serde_json::{json, Value};
 use crate::core::{Core, Hook};
 use crate::json::{int, list};
 use crate::mirror::CLOSED_WINDOW;
+use crate::thread::Thread;
 
 /// Most messages TDLib returns at once.
 const PAGE: i64 = 100;
@@ -80,7 +81,7 @@ pub async fn load_stored(core: &Rc<Core>, chat: i64) -> Result<()> {
 /// Command `history_load`.
 pub async fn load(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
     core.require_registered()?;
-    let (chat, before, until) = (int(&cmd["thread"]), int(&cmd["before_id"]), int(&cmd["until_id"]));
+    let (chat, before, until) = (Thread::of(&cmd["thread"]).whole(), int(&cmd["before_id"]), int(&cmd["until_id"]));
     let limit = match int(&cmd["limit"]) {
         l if l <= 0 => 50,
         l => l.min(PAGE),

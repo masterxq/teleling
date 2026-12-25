@@ -11,6 +11,7 @@ use crate::commands::simple;
 use crate::core::{td_code, Core};
 use crate::json::{flag, int, kind, list, set, text};
 use crate::mirror::dropped_keyboard;
+use crate::thread::Thread;
 use crate::{send, translate};
 
 pub const COMMANDS: &[&str] = &["bot_load", "bot_start", "button_press", "keyboard_press", "keyboard_hide"];
@@ -19,7 +20,7 @@ pub const COMMANDS: &[&str] = &["bot_load", "bot_start", "button_press", "keyboa
 const NO_ANSWER: i64 = 502;
 
 pub async fn dispatch(core: &Rc<Core>, name: &str, cmd: &Value) -> Result<Value> {
-    let chat = int(&cmd["thread"]);
+    let chat = Thread::of(&cmd["thread"]).whole();
     if core.mirror().chat(chat).is_none() {
         bail!("not_found");
     }

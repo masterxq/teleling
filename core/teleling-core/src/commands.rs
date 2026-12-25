@@ -9,6 +9,7 @@ use serde_json::{json, Value};
 
 use crate::core::{Core, Hook};
 use crate::json::{flag, int, kind, list, now_ms, text};
+use crate::thread::Thread;
 use crate::{account, ads, bots, connection, history, send, session, stickers, translate};
 
 const FOREVER: i64 = i32::MAX as i64;
@@ -97,7 +98,7 @@ pub async fn simple(core: &Rc<Core>, request: Value) -> Result<Value> {
 }
 
 async fn with_account(core: &Rc<Core>, name: &str, cmd: &Value) -> Result<Value> {
-    let (chat, id) = (int(&cmd["thread"]), int(&cmd["id"]));
+    let (chat, id) = (Thread::of(&cmd["thread"]).whole(), int(&cmd["id"]));
     match name {
         "keepalive" => connection::keepalive(core, cmd).await,
         "threads_load" => {
@@ -233,7 +234,7 @@ pub async fn fetch_file(core: &Core, file: i64, priority: i64, timeout: Duration
 /// The file a command means by `thread`, `id`, `index` and `thumbnail`.
 fn message_file(core: &Core, cmd: &Value) -> Result<i64> {
     let mirror = core.mirror();
-    let message = mirror.message(int(&cmd["thread"]), int(&cmd["id"]));
+    let message = mirror.message(Thread::of(&cmd["thread"]).whole(), int(&cmd["id"]));
     let parts = message.map(|m| translate::parts(&m["content"])).unwrap_or_default();
     let part = usize::try_from(int(&cmd["index"])).ok().and_then(|i| parts.get(i));
     let file = part.map_or(0, |p| int(&if flag(&cmd["thumbnail"]) { p.thumb } else { p.file }["id"]));
@@ -354,7 +355,7 @@ async fn message_properties(core: &Rc<Core>, chat: i64, id: i64) -> Result<Value
 
 async fn search(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
     let (query, from) = (text(&cmd["text"]).trim(), text(&cmd["from"]));
-    let chat = int(&cmd["thread"]);
+    let chat = Thread::of(&cmd["thread"]).whole();
     let limit = match int(&cmd["limit"]) {
         l if l <= 0 => 50,
         l => l.min(100),

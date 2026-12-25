@@ -10,6 +10,7 @@ use serde_json::{json, Value};
 use crate::core::{Core, Hook};
 use crate::json::{flag, int, kind, list, now_ms, text};
 use crate::mirror::{Effect, POLL_EXPLANATION, POLL_OPTION, POLL_QUESTION, SCHEDULE_DAYS};
+use crate::thread::Thread;
 use crate::{bots, preview};
 use crate::text::to_td;
 use crate::translate::SENDABLE;
@@ -275,7 +276,7 @@ fn options(core: &Core, chat: i64, cmd: &Value) -> Result<Value> {
 pub async fn send(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
     core.require_registered()?;
     let _turn = core.send_turn.lock().await;
-    let chat = int(&cmd["thread"]);
+    let chat = Thread::of(&cmd["thread"]).whole();
     let options = options(core, chat, cmd)?;
     let albums = contents(core, cmd).await?;
     let reply_to = int(&cmd["reply_to"]);
@@ -360,7 +361,7 @@ pub async fn scheduled_move(core: &Rc<Core>, chat: i64, id: i64, cmd: &Value) ->
 }
 
 pub async fn resend(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
-    let request = json!({"@type": "resendMessages", "chat_id": int(&cmd["thread"]), "message_ids": [int(&cmd["id"])],
+    let request = json!({"@type": "resendMessages", "chat_id": Thread::of(&cmd["thread"]).whole(), "message_ids": [int(&cmd["id"])],
         "paid_message_star_count": 0});
     let sent = ids(&core.request(request).await?);
     if sent.is_empty() {
@@ -370,7 +371,7 @@ pub async fn resend(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
 }
 
 pub async fn edit(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
-    let (chat, id) = (int(&cmd["thread"]), int(&cmd["id"]));
+    let (chat, id) = (Thread::of(&cmd["thread"]).whole(), int(&cmd["id"]));
     let is_text = {
         let mirror = core.mirror();
         mirror.message(chat, id).is_none_or(|m| kind(&m["content"]) == "messageText")
@@ -390,18 +391,18 @@ pub async fn edit(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
 pub async fn delete(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
     let ids: Vec<i64> = list(&cmd["ids"]).iter().map(int).collect();
     let everyone = text(&cmd["scope"]) == "everyone";
-    core.request(json!({"@type": "deleteMessages", "chat_id": int(&cmd["thread"]), "message_ids": ids, "revoke": everyone}))
+    core.request(json!({"@type": "deleteMessages", "chat_id": Thread::of(&cmd["thread"]).whole(), "message_ids": ids, "revoke": everyone}))
         .await?;
     Ok(json!({}))
 }
 
 pub async fn forward(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
     let _turn = core.send_turn.lock().await;
-    let options = options(core, int(&cmd["to"]), cmd)?;
+    let options = options(core, Thread::of(&cmd["to"]).whole(), cmd)?;
     let mut messages: Vec<i64> = list(&cmd["ids"]).iter().map(int).collect();
     // TDLib wants them in order.
     messages.sort_unstable();
-    let request = json!({"@type": "forwardMessages", "chat_id": int(&cmd["to"]), "from_chat_id": int(&cmd["thread"]),
+    let request = json!({"@type": "forwardMessages", "chat_id": Thread::of(&cmd["to"]).whole(), "from_chat_id": Thread::of(&cmd["thread"]).whole(),
         "message_ids": messages, "options": options, "send_copy": false, "remove_caption": false});
     let sent = ids(&core.request(request).await?);
     if sent.is_empty() {
@@ -411,7 +412,7 @@ pub async fn forward(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
 }
 
 pub async fn react(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
-    let mut request = json!({"chat_id": int(&cmd["thread"]), "message_id": int(&cmd["id"]),
+    let mut request = json!({"chat_id": Thread::of(&cmd["thread"]).whole(), "message_id": int(&cmd["id"]),
         "reaction_type": {"@type": "reactionTypeEmoji", "emoji": text(&cmd["emoji"])}});
     if flag(&cmd["remove"]) {
         request["@type"] = json!("removeMessageReaction");

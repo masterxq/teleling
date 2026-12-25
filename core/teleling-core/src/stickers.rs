@@ -11,6 +11,7 @@ use serde_json::{json, Value};
 use crate::commands::{fetch_file, simple};
 use crate::core::Core;
 use crate::json::{flag, int, list, text};
+use crate::thread::Thread;
 use crate::translate;
 
 pub const COMMANDS: &[&str] = &[
@@ -114,7 +115,7 @@ async fn search(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
     let (offset, limit) = page(cmd);
     if !flag(&cmd["online"]) {
         // TDLib wants a chat, and has no offset here.
-        let chat = match int(&cmd["thread"]) {
+        let chat = match Thread::of(&cmd["thread"]).whole() {
             0 => core.mirror().me(),
             chat => chat,
         };

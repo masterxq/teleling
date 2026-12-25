@@ -23,6 +23,7 @@ use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 
 use crate::core::Config;
 use crate::json::{flag, int, kind, list, set, text};
+use crate::thread::Thread;
 use crate::transport::{Connector, Opened, Transport};
 use world::{now, World, ME};
 
@@ -572,7 +573,7 @@ impl Server {
     }
 
     fn act_in_chat(&mut self, r: &Value, action: &str) -> Answer {
-        let chat = int(&r["thread"]);
+        let chat = Thread::of(&r["thread"]).whole();
         if !self.w.chats.contains_key(&chat) {
             return fail(400, "Chat not found");
         }
