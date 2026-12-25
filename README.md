@@ -16,7 +16,7 @@ The pictures show the built-in demo mode (`teleling --demo`); people and message
 
 **Status: early stage of development.** Only just used with a real account for the first time. Expect
 bugs and missing features, and do not rely on it as your only Telegram client.
-Not supported yet, among others: advertisements in videos, forum topics and bot buttons.
+Not supported yet, among others: advertisements in videos, forum topics and the web apps of bots.
 
 Teleling was built with the help of AI. User interface and platform code are based on
 [Sigmo](https://github.com/masterxq/sigmo).
