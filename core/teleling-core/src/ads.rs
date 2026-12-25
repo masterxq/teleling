@@ -174,7 +174,7 @@ async fn search(core: &Rc<Core>, query: &str) -> Result<Value> {
         let (id, chat) = (int(&ad["unique_id"]), int(&ad["chat_id"]));
         if let Some(c) = mirror.chat(chat) {
             core.ads.searched.borrow_mut().insert(id, false);
-            ads.push(json!({"id": id.to_string(), "thread": translate::thread(&mirror, chat, c),
+            ads.push(json!({"id": id.to_string(), "thread": translate::thread(&mirror, chat.into(), c),
                 "sponsor_info": text(&ad["sponsor_info"]), "additional_info": text(&ad["additional_info"])}));
         }
     }

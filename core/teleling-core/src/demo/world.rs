@@ -40,6 +40,8 @@ pub struct Chat {
     /// `chat` without the last message and the positions.
     pub raw: Value,
     pub messages: BTreeMap<i64, Value>,
+    /// Topics of a forum by their id.
+    pub topics: BTreeMap<i64, super::forums::Topic>,
     /// They have ids of their own.
     pub scheduled: BTreeMap<i64, Value>,
     /// `None`: in no list, else whether it is archived.
@@ -87,6 +89,9 @@ impl Chat {
     }
 
     pub fn count_unread(&mut self) {
+        if !self.topics.is_empty() {
+            return self.count_topics();
+        }
         let read = int(&self.raw["last_read_inbox_message_id"]);
         let new = |f: &dyn Fn(&Value) -> bool| self.messages.range(read + 1..).filter(|(_, m)| f(m)).count();
         let unread = new(&|m| !flag(&m["is_outgoing"]));
@@ -362,6 +367,7 @@ impl World {
         let chat = Chat {
             raw,
             messages: BTreeMap::new(),
+            topics: BTreeMap::new(),
             scheduled: BTreeMap::new(),
             archived: Some(false),
             pinned: false,

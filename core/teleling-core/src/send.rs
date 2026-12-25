@@ -318,7 +318,7 @@ async fn send_albums(core: &Rc<Core>, chat: i64, albums: Vec<Vec<Value>>, reply_
 pub async fn scheduled_load(core: &Rc<Core>, chat: i64) -> Result<Value> {
     let hook: Hook = Box::new(move |m, found| m.set_scheduled(chat, list(&found["messages"])));
     core.request_with(json!({"@type": "getChatScheduledMessages", "chat_id": chat}), hook).await?;
-    Ok(json!({"messages": core.mirror().scheduled_json(chat)}))
+    Ok(json!({"messages": core.mirror().scheduled_json(chat.into())}))
 }
 
 async fn set_schedule(core: &Rc<Core>, chat: i64, id: i64, state: Value) -> Result<()> {
@@ -331,7 +331,7 @@ async fn set_schedule(core: &Rc<Core>, chat: i64, id: i64, state: Value) -> Resu
 
 /// Reports a change even if TDLib has nothing to say about it.
 fn scheduled_changed(core: &Rc<Core>, chat: i64) {
-    core.update(|_| vec![Effect::Scheduled(chat)]);
+    core.update(|_| vec![Effect::Scheduled(chat.into())]);
 }
 
 pub async fn scheduled_send(core: &Rc<Core>, chat: i64, cmd: &Value) -> Result<Value> {

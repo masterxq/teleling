@@ -6,6 +6,7 @@ mod account;
 mod ads;
 mod bots;
 mod fixtures;
+mod forums;
 mod media;
 mod requests;
 mod stickers;
@@ -436,7 +437,9 @@ impl Server {
 
     fn show_unread(&self) {
         let (mut all, mut unmuted) = (0, 0);
-        for c in self.w.chats.values().filter(|c| c.archived == Some(false)) {
+        // The forum is so far down that its unread messages only count once it was loaded.
+        let counts = |c: &&world::Chat| c.archived == Some(false) && (c.announced || c.topics.is_empty());
+        for c in self.w.chats.values().filter(counts) {
             let count = int(&c.raw["unread_count"]);
             all += count;
             if int(&c.raw["notification_settings"]["mute_for"]) == 0 {
@@ -453,11 +456,17 @@ impl Server {
         }
     }
 
-    fn show_action(&mut self, chat: i64, sender: i64, started: bool) {
+    fn show_action(&mut self, chat: impl Into<Thread>, sender: i64, started: bool) {
+        let Thread { chat, topic } = chat.into();
         self.announce(chat);
         let action = if started { "chatActionTyping" } else { "chatActionCancel" };
-        self.emit(json!({"@type": "updateChatAction", "chat_id": chat, "sender_id": world::user_sender(sender),
-            "action": {"@type": action}}));
+        let mut update = json!({"@type": "updateChatAction", "chat_id": chat, "sender_id": world::user_sender(sender),
+            "action": {"@type": action}});
+        let topic = self.topic_for(chat, topic);
+        if topic.is_object() {
+            update["topic_id"] = topic;
+        }
+        self.emit(update);
     }
 
     fn show_reactions(&self, chat: i64, id: i64) {
@@ -469,16 +478,22 @@ impl Server {
 
     // ----------------------------------------------------------------------------------------- what others do
 
-    fn incoming(&mut self, chat: i64, sender: i64, content: Value) {
+    fn incoming(&mut self, chat: impl Into<Thread>, sender: i64, content: Value) {
         self.incoming_with(chat, sender, content, Value::Null);
     }
 
-    fn incoming_with(&mut self, chat: i64, sender: i64, content: Value, markup: Value) {
+    fn incoming_with(&mut self, thread: impl Into<Thread>, sender: i64, content: Value, markup: Value) {
+        let thread = thread.into();
+        let chat = thread.chat;
+        let topic = self.topic_for(chat, thread.topic);
         self.announce(chat);
         let Some(c) = self.w.chats.get_mut(&chat) else { return };
         c.archived.get_or_insert(false);
         let id = c.next_id();
         let mut m = self.w.message(chat, id, sender, now(), content);
+        if topic.is_object() {
+            m["topic_id"] = topic;
+        }
         let keyboard = markup.is_object() && kind(&markup) != "replyMarkupInlineKeyboard";
         if markup.is_object() {
             m["reply_markup"] = markup;
@@ -486,7 +501,7 @@ impl Server {
         if let Some(c) = self.w.chats.get_mut(&chat) {
             c.messages.insert(id, m);
         }
-        self.show_action(chat, sender, false);
+        self.show_action(thread, sender, false);
         let m = self.w.message_value(chat, id);
         self.emit(json!({"@type": "updateNewMessage", "message": m}));
         if keyboard {
@@ -496,8 +511,14 @@ impl Server {
         self.show_read(chat);
     }
 
-    fn others_read(&mut self, chat: i64) {
+    fn others_read(&mut self, thread: impl Into<Thread>) {
+        let Thread { chat, topic } = thread.into();
         let Some(c) = self.w.chats.get_mut(&chat) else { return };
+        if topic != 0 {
+            let own = c.messages.values().rev().find(|m| flag(&m["is_outgoing"]) && forums::topic_of(m) == topic);
+            let last = own.map_or(0, |m| int(&m["id"]));
+            return self.change_topic(chat, topic, "last_read_outbox_message_id", json!(last));
+        }
         let sent = |m: &&Value| flag(&m["is_outgoing"]) && m["sending_state"].is_null();
         let Some(last) = c.messages.values().rev().find(sent).map(|m| int(&m["id"])) else { return };
         if last > int(&c.raw["last_read_outbox_message_id"]) {
@@ -573,8 +594,9 @@ impl Server {
     }
 
     fn act_in_chat(&mut self, r: &Value, action: &str) -> Answer {
-        let chat = Thread::of(&r["thread"]).whole();
-        if !self.w.chats.contains_key(&chat) {
+        let thread = Thread::of(&r["thread"]);
+        let chat = thread.chat;
+        if !self.w.chats.get(&chat).is_some_and(|c| thread.topic == 0 || c.topics.contains_key(&thread.topic)) {
             return fail(400, "Chat not found");
         }
         let sender = match int(&r["from"]) {
@@ -591,9 +613,9 @@ impl Server {
         });
         let r = r.clone();
         match action {
-            "incoming" => self.happens(move |s| s.incoming(chat, sender, world::text_content(content))),
-            "typing" => self.happens(move |s| s.show_action(chat, sender, flag(&r["started"]))),
-            "read" => self.happens(move |s| s.others_read(chat)),
+            "incoming" => self.happens(move |s| s.incoming(thread, sender, world::text_content(content))),
+            "typing" => self.happens(move |s| s.show_action(thread, sender, flag(&r["started"]))),
+            "read" => self.happens(move |s| s.others_read(thread)),
             "react" => self.happens(move |s| {
                 let emoji = if text(&r["emoji"]).is_empty() { "👍" } else { text(&r["emoji"]) };
                 s.w.react(chat, id, sender, emoji, true);
@@ -602,6 +624,7 @@ impl Server {
             "edit" => self.happens(move |s| s.change_content(chat, id, &content)),
             "send_scheduled" => self.happens(move |s| s.send_next_scheduled(chat)),
             "delete" => self.happens(move |s| s.remove_messages(chat, &[id])),
+            "forum" => self.happens(move |s| s.set_forum(chat, flag(&r["on"]))),
             _ => return fail(400, "UNKNOWN_ACTION"),
         }
         Ok(ok())
@@ -624,7 +647,7 @@ impl Server {
             m["is_outgoing"] = json!(true);
             m["media_album_id"] = json!(album.to_string());
             m["sending_state"] = json!({"@type": "messageSendingStatePending", "sending_id": 0});
-            for field in ["reply_to", "forward_info"] {
+            for field in ["reply_to", "forward_info", "topic_id"] {
                 if options[field].is_object() {
                     m[field] = options[field].clone();
                 }

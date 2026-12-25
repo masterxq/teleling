@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::mirror::{Effect, Mirror};
+use crate::thread::Thread;
 use crate::translate;
 
 /// Every place in an object, as a path of keys.
@@ -26,7 +27,16 @@ fn look_at_everything(m: &mut Mirror, chat: i64) {
     for q in ["thread", "group", "messages"] {
         let _ = m.query(&json!({"q": q, "thread": chat.to_string()}));
     }
-    m.want_for_chat(chat);
+    let _ = m.query(&json!({"q": "topics", "thread": chat.to_string()}));
+    let topics: Vec<i64> = m.chat(chat).map_or(Vec::new(), |c| c.topics.keys().copied().collect());
+    for topic in topics {
+        let t = Thread { chat, topic };
+        for q in ["thread", "messages"] {
+            let _ = m.query(&json!({"q": q, "thread": t.to_string()}));
+        }
+        m.want_for_chat(t);
+    }
+    m.want_for_chat(chat.into());
     m.release_held();
 }
 
@@ -62,8 +72,9 @@ fn damaged_objects() {
         }
         mirror.apply(update);
         if let Some(m) = update.get("message") {
-            mirror.merge_newest(chat, std::slice::from_ref(m));
-            let _: Vec<Effect> = mirror.merge_older(chat, int(&m["id"]), &[json!(3), json!({"id": 5}), Value::Null]).1;
+            let t = mirror.thread_of(m);
+            mirror.merge_newest(t, std::slice::from_ref(m));
+            let _: Vec<Effect> = mirror.merge_older(t, int(&m["id"]), &[json!(3), json!({"id": 5}), Value::Null]).1;
         }
         look_at_everything(&mut mirror, chat);
     }

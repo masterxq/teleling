@@ -3,6 +3,8 @@
 //! TDLib's updates. Queries are answered from here. Nothing in this module waits or talks to TDLib: applying an
 //! update returns what has to be told or requested (`Effect`).
 
+mod topics;
+
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde_json::{json, Value};
@@ -10,6 +12,8 @@ use serde_json::{json, Value};
 use crate::json::{flag, int, kind, list, now_ms, set, text};
 use crate::thread::Thread;
 use crate::translate;
+pub use topics::GENERAL;
+use topics::{Paging, Topic};
 
 static NULL: Value = Value::Null;
 
@@ -23,6 +27,8 @@ pub const POLL_QUESTION: usize = 255;
 pub const POLL_OPTION: usize = 100;
 pub const POLL_EXPLANATION: usize = 200;
 pub const SCHEDULE_DAYS: i64 = 365;
+/// Ids of messages that are at the server are multiples of this; the topic has the id of its first message without it.
+const MESSAGE_STEP: i64 = 1 << 20;
 /// A mute time beyond this is "for ever".
 const FOREVER_SECONDS: i64 = 366 * 86400;
 
@@ -31,17 +37,19 @@ const FOREVER_SECONDS: i64 = 366 * 86400;
 pub enum Effect {
     /// An event for the application, complete.
     Emit(&'static str, Value),
-    /// Something of the chat list entry changed.
-    Thread(i64),
-    /// The chat left the chat lists.
-    ThreadGone(i64),
+    /// Something of the chat list entry or of a topic changed.
+    Thread(Thread),
+    /// The chat left the chat lists, or a topic is gone.
+    ThreadGone(Thread),
+    /// The notifications of a thread are out of date.
+    NotifyClear(Thread),
     UnreadTotal,
     Contacts,
     Profile,
     User(i64),
     Group(i64),
-    /// The scheduled messages of a chat changed.
-    Scheduled(i64),
+    /// The scheduled messages of a thread changed.
+    Scheduled(Thread),
     /// TDLib's authorization or connection state.
     Authorization(Value),
     Connection(String),
@@ -52,12 +60,14 @@ pub enum Effect {
     /// The message with the keyboard of a chat is not known: chat and id.
     FetchKeyboard(i64, i64),
     /// The loaded messages do not reach the newest one any more.
-    Reload(i64),
+    Reload(Thread),
+    /// Topics of a forum that is shown are uncertain.
+    RefreshTopics(i64),
     /// A message was sent, failed or was removed: disconnecting waits for that.
     SendingDone,
 }
 
-/// Loaded messages of a chat: without a gap up to the newest one.
+/// Loaded messages of a thread: without a gap up to the newest one.
 #[derive(Default)]
 pub struct Window {
     pub messages: BTreeMap<i64, Value>,
@@ -74,6 +84,20 @@ impl Window {
     fn newest_sent(&self) -> i64 {
         self.messages.iter().rev().find(|(_, m)| m["sending_state"].is_null()).map_or(0, |(id, _)| *id)
     }
+
+    /// `last`, the newest message, was never announced: some are missing in between.
+    fn misses(&self, last: &Value) -> bool {
+        last.is_object() && last["sending_state"].is_null() && int(&last["id"]) > self.newest_sent()
+    }
+}
+
+/// What there is to see of a thread.
+#[derive(Default)]
+pub struct View {
+    pub window: Option<Window>,
+    /// Who is doing something: author and kind.
+    pub typing: Vec<(String, &'static str)>,
+    pub open: bool,
 }
 
 /// Loaded members of a group.
@@ -87,15 +111,20 @@ pub struct Chat {
     pub raw: Value,
     /// Own mute setting: end in ms, 0 = not muted, -1 = for ever; `None` = that of the scope.
     mute: Option<i64>,
-    /// Who is doing something: author and kind.
-    pub typing: Vec<(String, &'static str)>,
-    pub window: Option<Window>,
-    /// Scheduled messages as far as they are known; never part of the window.
+    /// Empty in a forum, where each topic has one, except for `open`.
+    pub view: View,
+    /// Topics of a forum by their id.
+    pub topics: BTreeMap<i64, Topic>,
+    pub paging: Paging,
+    /// Newest message of a forum that has been announced.
+    seen: i64,
+    /// Scheduled messages as far as they are known; never part of a window.
     pub scheduled: BTreeMap<i64, Value>,
     pub members: Option<Members>,
     /// `reply_markup` of the message named by `reply_markup_message_id`, null until it is known.
     pub keyboard: Value,
-    pub open: bool,
+    /// The topic of that message in a forum.
+    keyboard_topic: i64,
 }
 
 impl Chat {
@@ -120,10 +149,15 @@ impl Chat {
         self.position().1 != 0
     }
 
-    /// The message whose keyboard belongs to the chat, 0 for none or when the user has dropped it.
-    pub fn keyboard_message(&self) -> i64 {
+    /// The message whose keyboard belongs to the thread, 0 for none or when the user has dropped it. There is one per
+    /// chat; in a forum it is only known where once it is loaded.
+    pub fn keyboard_message(&self, topic: i64) -> i64 {
         let id = int(&self.raw["reply_markup_message_id"]);
-        if text(&self.raw["client_data"]) == dropped_keyboard(id) { 0 } else { id }
+        if topic != self.keyboard_topic || text(&self.raw["client_data"]) == dropped_keyboard(id) {
+            0
+        } else {
+            id
+        }
     }
 }
 
@@ -448,8 +482,8 @@ impl Mirror {
     /// A message from the loaded ones, the scheduled ones, the newest of the chat or a replied one.
     pub fn message(&self, chat: i64, id: i64) -> Option<&Value> {
         let c = self.chats.get(&chat);
-        c.and_then(|c| c.window.as_ref().and_then(|w| w.messages.get(&id)).or_else(|| c.scheduled.get(&id)))
-            .or_else(|| c.map(|c| &c.raw["last_message"]).filter(|m| m.is_object() && int(&m["id"]) == id))
+        c.and_then(|c| c.windows().find_map(|w| w.messages.get(&id)).or_else(|| c.scheduled.get(&id)))
+            .or_else(|| c.and_then(|c| c.newest().find(|m| m.is_object() && int(&m["id"]) == id)))
             .or_else(|| self.replies.get(&(chat, id)).filter(|m| m.is_object()))
     }
 
@@ -477,7 +511,8 @@ impl Mirror {
 
     /// Answers a query of docs/interface.md.
     pub fn query(&self, q: &Value) -> Result<Value, String> {
-        let thread = || Thread::of(&q["thread"]).whole();
+        let thread = Thread::of(&q["thread"]);
+        let chat = thread.whole();
         Ok(match text(&q["q"]) {
             "account" => self.account.clone(),
             "auth" => self.auth(),
@@ -487,11 +522,12 @@ impl Mirror {
                     None => vec![false, true],
                 };
                 let ids = lists.into_iter().flat_map(|archived| self.listed(archived));
-                ids.filter_map(|id| self.chat(id).map(|c| translate::thread(self, id, c))).collect()
+                ids.filter_map(|id| self.chat(id).map(|c| translate::thread(self, id.into(), c))).collect()
             }
-            "thread" => self.chat(thread()).map_or(Value::Null, |c| translate::thread(self, thread(), c)),
-            "messages" => self.messages_json(thread(), int(&q["before_id"]), int(&q["limit"])),
-            "message" => self.message(thread(), int(&q["id"])).map_or(Value::Null, |m| translate::message(self, m)),
+            "thread" => self.chat(thread.chat).map_or(Value::Null, |c| translate::thread(self, thread, c)),
+            "topics" => self.topics_json(chat),
+            "messages" => self.messages_json(thread, int(&q["before_id"]), int(&q["limit"])),
+            "message" => self.message(thread.chat, int(&q["id"])).map_or(Value::Null, |m| translate::message(self, m)),
             "unread_total" => json!(self.unread),
             "limits" => json!({
                 "message_length": self.limit("message_text_length_max", 4096),
@@ -509,13 +545,13 @@ impl Mirror {
             },
             "profile" if self.me == 0 => Value::Null,
             "profile" => translate::profile(self),
-            "group" => self.chat(thread()).map_or(Value::Null, |c| translate::group(self, thread(), c)),
+            "group" => self.chat(chat).map_or(Value::Null, |c| translate::group(self, chat, c)),
             other => return Err(format!("unknown query: {other}")),
         })
     }
 
-    fn messages_json(&self, chat: i64, before: i64, limit: i64) -> Value {
-        let Some(window) = self.chat(chat).and_then(|c| c.window.as_ref()) else { return json!([]) };
+    fn messages_json(&self, t: Thread, before: i64, limit: i64) -> Value {
+        let Some(window) = self.window(t) else { return json!([]) };
         let limit = if limit <= 0 { 50 } else { limit.min(2000) } as usize;
         let end = if before > 0 { before } else { i64::MAX };
         let mut found: Vec<Value> =
@@ -548,7 +584,7 @@ impl Mirror {
 
     fn message_event(&self, name: &'static str, m: &Value) -> Effect {
         if m["scheduling_state"].is_object() {
-            return Effect::Scheduled(int(&m["chat_id"]));
+            return Effect::Scheduled(self.thread_of(m));
         }
         Effect::Emit(name, json!({"message": translate::message(self, m)}))
     }
@@ -609,13 +645,16 @@ impl Mirror {
         }
     }
 
-    /// A chat is shown: requests what its loaded messages need.
-    pub fn want_for_chat(&mut self, chat: i64) -> Vec<Effect> {
+    /// A thread is shown: requests what its loaded messages need.
+    pub fn want_for_chat(&mut self, t: Thread) -> Vec<Effect> {
         let mut effects = Vec::new();
-        if let Some(c) = self.chat(chat).filter(|c| c.keyboard_message() != 0 && c.keyboard.is_null()) {
-            effects.push(Effect::FetchKeyboard(chat, c.keyboard_message()));
+        if let Some(c) = self.chat(t.chat).filter(|c| c.keyboard.is_null()) {
+            let id = c.keyboard_message(c.keyboard_topic);
+            if id != 0 {
+                effects.push(Effect::FetchKeyboard(t.chat, id));
+            }
         }
-        let messages: Vec<Value> = match self.chat(chat).and_then(|c| c.window.as_ref()) {
+        let messages: Vec<Value> = match self.window(t) {
             Some(w) => w.messages.values().rev().cloned().collect(),
             None => return effects,
         };
@@ -655,7 +694,11 @@ impl Mirror {
                 Owner::Message(chat, id) => {
                     self.message(chat, id).map(|m| self.message_event("message_updated", m)).into_iter().collect()
                 }
-                Owner::Chat(id) => vec![Effect::Thread(id)],
+                Owner::Chat(id) => {
+                    let mut effects = vec![Effect::Thread(id.into())];
+                    effects.extend(self.topics_changed(id));
+                    effects
+                }
                 Owner::User(id) if id == self.me => vec![Effect::Profile],
                 Owner::User(id) => vec![Effect::User(id)],
             })
@@ -669,12 +712,19 @@ impl Mirror {
             change(m);
         }
         let Some(c) = self.chats.get_mut(&chat) else { return effects };
+        let is_it = |m: &Value| m.is_object() && int(&m["id"]) == id;
         let last = &mut c.raw["last_message"];
-        if last.is_object() && int(&last["id"]) == id {
+        if is_it(last) {
             change(last);
-            effects.push(Effect::Thread(chat));
+            effects.push(Effect::Thread(chat.into()));
         }
-        let loaded = c.window.as_mut().and_then(|w| w.messages.get_mut(&id));
+        for (topic, t) in &mut c.topics {
+            let Some(last) = t.raw.get_mut("last_message").filter(|m| is_it(m)) else { continue };
+            change(last);
+            effects.push(Effect::Thread(Thread { chat, topic: *topic }));
+        }
+        let views = std::iter::once(&mut c.view).chain(c.topics.values_mut().map(|t| &mut t.view));
+        let loaded = views.filter_map(|v| v.window.as_mut()).find_map(|w| w.messages.get_mut(&id));
         if let Some(m) = loaded.or_else(|| c.scheduled.get_mut(&id)) {
             change(m);
             let m = m.clone();
@@ -684,9 +734,11 @@ impl Mirror {
         effects
     }
 
+    /// Forgets the files of messages, except for those that are still scheduled or in a window.
     fn drop_message_files(&mut self, chat: i64, gone: impl Fn(i64) -> bool) {
-        let scheduled = self.chats.get(&chat).map(|c| &c.scheduled);
-        let gone = |id: i64| gone(id) && !scheduled.is_some_and(|s| s.contains_key(&id));
+        let c = self.chats.get(&chat);
+        let kept = |id: &i64| c.is_some_and(|c| c.scheduled.contains_key(id) || c.windows().any(|w| w.messages.contains_key(id)));
+        let gone = |id: i64| gone(id) && !kept(&id);
         self.files.retain(|_, f| {
             f.owners.retain(|o| !matches!(o, Owner::Message(c, id) if *c == chat && gone(*id)));
             !f.owners.is_empty()
@@ -695,14 +747,18 @@ impl Mirror {
 
     // ------------------------------------------------------------------------------------------------- windows
 
-    /// Adds the newest messages of a chat, as TDLib returned them. When they do not meet the ones that are loaded,
+    /// Adds the newest messages of a thread, as TDLib returned them. When they do not meet the ones that are loaded,
     /// those are dropped: there may be messages in between.
-    pub fn merge_newest(&mut self, chat: i64, messages: &[Value]) -> Vec<Effect> {
+    pub fn merge_newest(&mut self, t: Thread, messages: &[Value]) -> Vec<Effect> {
         let mut effects = Vec::new();
-        let Some(c) = self.chats.get_mut(&chat) else { return effects };
+        // A group may have become a forum meanwhile, or no longer be one.
+        if self.holds_topics(t.chat) != (t.topic != 0) {
+            return effects;
+        }
+        let Some(view) = self.view_mut(t) else { return effects };
         let ids: HashSet<i64> = messages.iter().map(|m| int(&m["id"])).collect();
         let (lowest, highest) = (ids.iter().min().copied().unwrap_or(0), ids.iter().max().copied().unwrap_or(0));
-        let window = c.window.get_or_insert_default();
+        let window = view.window.get_or_insert_default();
         let had = !window.messages.is_empty();
         if had && !ids.is_empty() {
             if window.messages.keys().any(|id| ids.contains(id)) {
@@ -713,38 +769,38 @@ impl Mirror {
                     window.messages.remove(id);
                 }
                 if !gone.is_empty() {
-                    effects.push(Effect::Emit("message_removed", json!({"thread": chat.to_string(), "ids": gone})));
+                    effects.push(Effect::Emit("message_removed", json!({"thread": t.to_string(), "ids": gone})));
                 }
             } else {
                 window.messages.retain(|id, m| *id > highest || !m["sending_state"].is_null());
                 window.complete = false;
-                effects.push(Effect::Emit("history_reset", json!({"thread": chat.to_string()})));
+                effects.push(Effect::Emit("history_reset", json!({"thread": t.to_string()})));
             }
         }
-        self.insert(chat, messages, &mut effects);
+        self.insert(t, messages, &mut effects);
         effects
     }
 
     /// Adds the messages before `from`, the oldest loaded one. Returns how many are new; `None` when the window
     /// changed meanwhile.
-    pub fn merge_older(&mut self, chat: i64, from: i64, messages: &[Value]) -> (Option<usize>, Vec<Effect>) {
+    pub fn merge_older(&mut self, t: Thread, from: i64, messages: &[Value]) -> (Option<usize>, Vec<Effect>) {
         let mut effects = Vec::new();
-        if self.chat(chat).and_then(|c| c.window.as_ref()).is_none_or(|w| w.oldest() != from) {
+        if self.window(t).is_none_or(|w| w.oldest() != from) {
             return (None, effects);
         }
         let older: Vec<Value> = messages.iter().filter(|m| (1..from).contains(&int(&m["id"]))).cloned().collect();
-        self.insert(chat, &older, &mut effects);
+        self.insert(t, &older, &mut effects);
         (Some(older.len()), effects)
     }
 
-    fn insert(&mut self, chat: i64, messages: &[Value], effects: &mut Vec<Effect>) {
+    fn insert(&mut self, t: Thread, messages: &[Value], effects: &mut Vec<Effect>) {
         for m in messages {
             self.add_message_files(m);
-            if let Some(w) = self.chats.get_mut(&chat).and_then(|c| c.window.as_mut()) {
+            if let Some(w) = self.window_mut(t) {
                 w.messages.insert(int(&m["id"]), m.clone());
             }
         }
-        if self.chat(chat).is_some_and(|c| c.open) {
+        if self.view(t).is_some_and(|v| v.open) {
             // Only now: replies may refer to each other.
             for m in messages {
                 self.want_for_message(m, effects);
@@ -752,17 +808,20 @@ impl Mirror {
         }
     }
 
-    /// Keeps only the newest messages of a chat that is not shown.
-    pub fn trim(&mut self, chat: i64) {
-        let Some(w) = self.chats.get_mut(&chat).and_then(|c| c.window.as_mut()) else { return };
+    /// Keeps only the newest messages of a thread that is not shown.
+    fn trim(&mut self, t: Thread) {
+        let Some(w) = self.window_mut(t) else { return };
         let Some(first) = w.messages.keys().rev().nth(CLOSED_WINDOW - 1).copied() else { return };
         if w.oldest() == first {
             return;
         }
         w.messages = w.messages.split_off(&first);
         w.complete = false;
-        self.drop_message_files(chat, |id| id < first);
-        self.replies.retain(|(c, _), _| *c != chat);
+        self.drop_message_files(t.chat, |id| id < first);
+        // Another topic may still need them.
+        if self.chat(t.chat).is_some_and(|c| !c.shown()) {
+            self.replies.retain(|(c, _), _| *c != t.chat);
+        }
     }
 
     /// Keeps messages that are not in a window (search results), so that they can be asked for and their files loaded.
@@ -788,10 +847,10 @@ impl Mirror {
         effects
     }
 
-    /// The scheduled messages of a chat, the next one first.
-    pub fn scheduled_json(&self, chat: i64) -> Value {
-        let Some(c) = self.chat(chat) else { return json!([]) };
-        let mut found: Vec<&Value> = c.scheduled.values().collect();
+    /// The scheduled messages of a thread, the next one first; for a forum those of all topics.
+    pub fn scheduled_json(&self, t: Thread) -> Value {
+        let Some(c) = self.chat(t.chat) else { return json!([]) };
+        let mut found: Vec<&Value> = c.scheduled.values().filter(|m| t.topic == 0 || self.thread_of(m) == t).collect();
         found.sort_by_key(|m| {
             let state = &m["scheduling_state"];
             (kind(state) == "messageSchedulingStateSendWhenOnline", int(&state["send_date"]), int(&m["id"]))
@@ -802,7 +861,18 @@ impl Mirror {
     /// The message with the keyboard of a chat; it may have been replaced while it was loaded.
     pub fn add_keyboard(&mut self, chat: i64, m: &Value) -> Vec<Effect> {
         let known = self.chat(chat).is_some_and(|c| int(&c.raw["reply_markup_message_id"]) == int(&m["id"]));
-        if known { self.change_chat(chat, |c| c.keyboard = m["reply_markup"].clone()) } else { Vec::new() }
+        if known { self.set_keyboard(chat, m) } else { Vec::new() }
+    }
+
+    fn set_keyboard(&mut self, chat: i64, m: &Value) -> Vec<Effect> {
+        let topic = if m.is_object() { self.thread_of(m).topic } else { 0 };
+        let mut before = 0;
+        let mut effects = self.change_chat(chat, |c| {
+            before = std::mem::replace(&mut c.keyboard_topic, topic);
+            c.keyboard = m["reply_markup"].clone();
+        });
+        effects.extend([before, topic].into_iter().filter(|t| *t != 0).map(|topic| Effect::Thread(Thread { chat, topic })));
+        effects
     }
 
     pub fn add_reply(&mut self, chat: i64, id: i64, original: Value) -> Vec<Effect> {
@@ -815,22 +885,32 @@ impl Mirror {
 
     /// The connection has delivered what was missed: notifications of messages that are still unread.
     pub fn release_held(&mut self) -> Vec<Effect> {
-        std::mem::take(&mut self.held).iter().filter_map(|m| self.notification(m)).collect()
+        std::mem::take(&mut self.held).iter().filter_map(|m| self.notify(m)).collect()
+    }
+
+    fn notify(&mut self, m: &Value) -> Option<Effect> {
+        let effect = self.notification(m)?;
+        if let Some(topic) = self.topic_mut(self.thread_of(m)) {
+            topic.notified = topic.notified.max(int(&m["id"]));
+        }
+        Some(effect)
     }
 
     fn notification(&self, m: &Value) -> Option<Effect> {
-        let chat = int(&m["chat_id"]);
-        let c = self.chat(chat)?;
+        let t = self.thread_of(m);
+        let c = self.chat(t.chat)?;
+        let state = self.state(t);
         let content = &m["content"];
         let kind = translate::content_kind(content);
         let body = translate::snippet(self, m);
-        let quiet = self.muted_until(c) != 0
-            && (!flag(&m["contains_unread_mention"])
-                || flag(&c.raw["notification_settings"]["disable_mention_notifications"]));
+        let (own, group) = (&state["notification_settings"], &c.raw["notification_settings"]);
+        let follows = !own.is_object() || flag(&own["use_default_disable_mention_notifications"]);
+        let without_mentions = flag(&if follows { group } else { own }["disable_mention_notifications"]);
+        let quiet = self.thread_muted_until(t, c) != 0 && (!flag(&m["contains_unread_mention"]) || without_mentions);
         if flag(&m["is_outgoing"])
             || quiet
             || !self.joined(c)
-            || int(&m["id"]) <= int(&c.raw["last_read_inbox_message_id"])
+            || int(&m["id"]) <= int(&state["last_read_inbox_message_id"])
             || (kind == "system" && body != "call_missed")
         {
             return None;
@@ -838,14 +918,15 @@ impl Mirror {
         let kind = if int(&m["media_album_id"]) != 0 { "album" } else { kind };
         Some(Effect::Emit(
             "notify",
-            json!({"thread": chat.to_string(), "message_id": int(&m["id"]), "title": self.title(chat), "body": body,
+            json!({"thread": t.to_string(), "message_id": int(&m["id"]), "title": self.title(t.chat), "body": body,
                 "kind": kind, "author": translate::author(&m["sender_id"]), "sender_name": self.author_name(&m["sender_id"]),
-                "avatar": self.path(&c.raw["photo"]["small"])}),
+                "avatar": self.path(&c.raw["photo"]["small"]), "topic": self.topic_name(t)}),
         ))
     }
 
     fn new_message(&mut self, m: &Value) -> Vec<Effect> {
-        let (chat, id) = (int(&m["chat_id"]), int(&m["id"]));
+        let (t, id) = (self.thread_of(m), int(&m["id"]));
+        let chat = t.chat;
         let mut effects = Vec::new();
         if kind(&m["sending_state"]) == "messageSendingStatePending" {
             self.sending.insert((chat, id));
@@ -854,30 +935,35 @@ impl Mirror {
         if !m["scheduling_state"].is_null() {
             c.scheduled.insert(id, m.clone());
             self.add_message_files(m);
-            return vec![Effect::Scheduled(chat)];
+            return vec![Effect::Scheduled(t)];
         }
-        let known = c.window.as_ref().is_some_and(|w| w.messages.contains_key(&id));
+        let known = self.window(t).is_some_and(|w| w.messages.contains_key(&id));
         // In a chat that is not shown TDLib may leave out messages; the check is at `updateChatLastMessage`.
-        if c.window.is_some() {
-            self.insert(chat, std::slice::from_ref(m), &mut effects);
+        if self.window(t).is_some() {
+            self.insert(t, std::slice::from_ref(m), &mut effects);
+        }
+        if t.topic != 0 {
+            effects.extend(self.topic_message(t, m, !known, 0));
         }
         effects.push(self.message_event(if known { "message_updated" } else { "message_new" }, m));
         if !flag(&m["is_outgoing"]) {
             if self.caught_up {
-                effects.extend(self.notification(m));
+                effects.extend(self.notify(m));
             } else {
                 self.held.push(m.clone());
             }
         }
-        if self.chat(chat).is_some_and(|c| !c.open && c.window.as_ref().is_some_and(|w| w.messages.len() > 2 * CLOSED_WINDOW)) {
-            self.trim(chat);
+        let long = |v: &View| !v.open && v.window.as_ref().is_some_and(|w| w.messages.len() > 2 * CLOSED_WINDOW);
+        if self.view(t).is_some_and(long) {
+            self.trim(t);
         }
         effects
     }
 
     /// A sent message gets its final id, or its sending failed (possibly with another id as well).
     fn sent(&mut self, m: &Value, old: i64) -> Vec<Effect> {
-        let (chat, id) = (int(&m["chat_id"]), int(&m["id"]));
+        let (t, id) = (self.thread_of(m), int(&m["id"]));
+        let chat = t.chat;
         self.sending.remove(&(chat, old));
         let mut effects = vec![Effect::SendingDone];
         if !m["scheduling_state"].is_null() {
@@ -887,12 +973,11 @@ impl Mirror {
             }
             self.drop_message_files(chat, |i| i == old);
             self.add_message_files(m);
-            effects.push(Effect::Scheduled(chat));
+            effects.push(Effect::Scheduled(t));
             return effects;
         }
-        self.drop_message_files(chat, |i| i == old);
         let mut replies = Vec::new();
-        if let Some(w) = self.chats.get_mut(&chat).and_then(|c| c.window.as_mut()) {
+        if let Some(w) = self.window_mut(t) {
             w.messages.remove(&old);
             for (i, r) in &mut w.messages {
                 let to_chat = int(&r["reply_to"]["chat_id"]);
@@ -901,14 +986,20 @@ impl Mirror {
                     replies.push(*i);
                 }
             }
-            self.insert(chat, std::slice::from_ref(m), &mut effects);
+            self.drop_message_files(chat, |i| i == old);
+            self.insert(t, std::slice::from_ref(m), &mut effects);
+        } else {
+            self.drop_message_files(chat, |i| i == old);
+        }
+        if t.topic != 0 {
+            effects.extend(self.topic_message(t, m, false, old));
         }
         effects.push(if old == id {
             self.message_event("message_updated", m)
         } else {
             Effect::Emit(
                 "message_id_changed",
-                json!({"thread": chat.to_string(), "old_id": old, "message": translate::message(self, m)}),
+                json!({"thread": t.to_string(), "old_id": old, "message": translate::message(self, m)}),
             )
         });
         for i in replies {
@@ -917,9 +1008,23 @@ impl Mirror {
         effects
     }
 
-    fn delete_messages(&mut self, chat: i64, mut ids: Vec<i64>) -> Vec<Effect> {
+    fn delete_messages(&mut self, chat: i64, ids: Vec<i64>) -> Vec<Effect> {
         self.held.retain(|m| int(&m["chat_id"]) != chat || !ids.contains(&int(&m["id"])));
         let mut effects = Vec::new();
+        let forum = self.holds_topics(chat);
+        let waiting: Vec<i64> = match self.chats.get(&chat) {
+            Some(c) => ids.iter().copied().filter(|id| c.scheduled.contains_key(id)).collect(),
+            None => Vec::new(),
+        };
+        // Before they are gone: afterwards nothing tells their topic.
+        let scheduled: HashSet<Thread> = waiting.iter().filter_map(|id| self.message(chat, *id)).map(|m| self.thread_of(m)).collect();
+        effects.extend(scheduled.into_iter().map(Effect::Scheduled));
+        let sent: Vec<i64> = ids.iter().copied().filter(|id| !waiting.contains(id)).collect();
+        let removed = match forum {
+            true => self.split_by_topic(chat, &sent),
+            false if sent.is_empty() => BTreeMap::new(),
+            false => BTreeMap::from([(chat.into(), sent)]),
+        };
         for id in &ids {
             if self.sending.remove(&(chat, *id)) {
                 effects.push(Effect::SendingDone);
@@ -927,21 +1032,28 @@ impl Mirror {
             if let Some(m) = self.replies.get_mut(&(chat, *id)) {
                 *m = Value::Null;
             }
-            if let Some(w) = self.chats.get_mut(&chat).and_then(|c| c.window.as_mut()) {
-                w.messages.remove(id);
+            if let Some(c) = self.chats.get_mut(&chat) {
+                c.scheduled.remove(id);
+                if let Some(w) = &mut c.view.window {
+                    w.messages.remove(id);
+                }
             }
         }
-        let waiting: Vec<i64> = match self.chats.get_mut(&chat) {
-            Some(c) => ids.iter().copied().filter(|id| c.scheduled.remove(id).is_some()).collect(),
-            None => Vec::new(),
-        };
-        self.drop_message_files(chat, |id| ids.contains(&id));
-        if !waiting.is_empty() {
-            effects.push(Effect::Scheduled(chat));
-            ids.retain(|id| !waiting.contains(id));
+        for (t, ids) in removed {
+            if forum {
+                self.before_deletion(t, &ids);
+                effects.push(Effect::Thread(t));
+            }
+            effects.push(Effect::Emit("message_removed", json!({"thread": t.to_string(), "ids": ids})));
         }
-        if !ids.is_empty() {
-            effects.push(Effect::Emit("message_removed", json!({"thread": chat.to_string(), "ids": ids})));
+        self.drop_message_files(chat, |id| ids.contains(&id));
+        if forum {
+            // The first message of a topic is the one that made it; it only goes together with all of it.
+            let topics: Vec<i64> = ids.iter().filter(|id| **id % MESSAGE_STEP == 0).map(|id| id / MESSAGE_STEP).collect();
+            for topic in topics.into_iter().filter(|topic| *topic != GENERAL) {
+                effects.extend(self.drop_topic(Thread { chat, topic }));
+            }
+            effects.extend(self.refresh(chat));
         }
         effects
     }
@@ -951,14 +1063,14 @@ impl Mirror {
         let Some(c) = self.chats.get_mut(&id) else { return Vec::new() };
         let before = c.listed();
         change(c);
-        let (now, open) = (c.listed(), c.open);
+        let (now, open) = (c.listed(), c.view.open);
         let mut effects = Vec::new();
         if before && !now {
-            effects.push(Effect::ThreadGone(id));
-            effects.push(Effect::Emit("notify_clear", json!({"thread": id.to_string()})));
+            effects.push(Effect::ThreadGone(id.into()));
+            effects.extend(self.clear_notes(id, false));
         }
         if now || open {
-            effects.push(Effect::Thread(id));
+            effects.push(Effect::Thread(id.into()));
         }
         if now {
             let photo = self.chats[&id].raw["photo"]["small"].clone();
@@ -1064,8 +1176,14 @@ impl Mirror {
             }
             "updateSupergroup" => {
                 let id = int(&u["supergroup"]["id"]);
-                self.supergroups.insert(id, u["supergroup"].clone());
-                self.group_changed(self.chats_of_group("supergroup_id", id))
+                let before = self.supergroups.insert(id, u["supergroup"].clone()).unwrap_or(Value::Null);
+                let chats = self.chats_of_group("supergroup_id", id);
+                let mut effects = Vec::new();
+                if flag(&before["is_forum"]) != flag(&u["supergroup"]["is_forum"]) {
+                    effects.extend(chats.iter().flat_map(|chat| self.forum_toggled(*chat)));
+                }
+                effects.extend(self.group_changed(chats));
+                effects
             }
             "updateBasicGroupFullInfo" => {
                 let id = int(&u["basic_group_id"]);
@@ -1094,10 +1212,15 @@ impl Mirror {
                 self.add_file(&u["photo"]["small"], Owner::Chat(chat));
                 let mut effects = field(self, "photo");
                 effects.extend(self.group_effect(chat));
+                effects.extend(self.topics_changed(chat));
                 effects
             }
             "updateChatHasScheduledMessages" => field(self, "has_scheduled_messages"),
-            "updateChatPermissions" => field(self, "permissions"),
+            "updateChatPermissions" => {
+                let mut effects = field(self, "permissions");
+                effects.extend(self.topics_changed(chat));
+                effects
+            }
             "updateChatHasProtectedContent" => field(self, "has_protected_content"),
             "updateChatAvailableReactions" => field(self, "available_reactions"),
             "updateChatIsMarkedAsUnread" => field(self, "is_marked_as_unread"),
@@ -1119,7 +1242,7 @@ impl Mirror {
                     effects.extend([Effect::Contacts, Effect::User(user)]);
                 }
                 if !u["block_list"].is_null() {
-                    effects.push(Effect::Emit("notify_clear", json!({"thread": chat.to_string()})));
+                    effects.extend(self.clear_notes(chat, false));
                 }
                 effects
             }
@@ -1129,8 +1252,9 @@ impl Mirror {
                     c.mute = own_mute(&u["notification_settings"]);
                 }
                 if self.chat(chat).is_some_and(|c| self.muted_until(c) != 0) {
-                    effects.push(Effect::Emit("notify_clear", json!({"thread": chat.to_string()})));
+                    effects.extend(self.clear_notes(chat, true));
                 }
+                effects.extend(self.topics_changed(chat));
                 effects
             }
             "updateScopeNotificationSettings" => {
@@ -1147,7 +1271,7 @@ impl Mirror {
                 }
                 let all = self.chats.iter();
                 all.filter(|(_, c)| c.mute.is_none() && c.listed() && self.scope(c) == scope)
-                    .map(|(id, _)| Effect::Thread(*id))
+                    .map(|(id, _)| Effect::Thread((*id).into()))
                     .collect()
             }
             "updateChatDraftMessage" => self.change_chat(chat, |c| {
@@ -1174,25 +1298,24 @@ impl Mirror {
                     set(&mut c.raw, "last_read_inbox_message_id", json!(read));
                     set(&mut c.raw, "unread_count", json!(unread));
                 });
-                self.held.retain(|m| int(&m["chat_id"]) != chat || int(&m["id"]) > read);
+                // In a forum each topic has a read state of its own.
+                if !self.holds_topics(chat) {
+                    self.held.retain(|m| int(&m["chat_id"]) != chat || int(&m["id"]) > read);
+                }
                 if unread == 0 && before > 0 {
-                    effects.push(Effect::Emit("notify_clear", json!({"thread": chat.to_string()})));
+                    effects.extend(self.clear_notes(chat, false));
                 }
                 effects
             }
             "updateChatReadOutbox" => {
-                let read = int(&u["last_read_outbox_message_id"]);
                 let before = self.chat(chat).map_or(0, |c| int(&c.raw["last_read_outbox_message_id"]));
                 let mut effects = field(self, "last_read_outbox_message_id");
-                if let Some(w) = self.chat(chat).and_then(|c| c.window.as_ref()).filter(|_| read > before) {
-                    let newly = w.messages.range(before + 1..=read).map(|(_, m)| m);
-                    effects.extend(
-                        newly.filter(|m| flag(&m["is_outgoing"])).map(|m| self.message_event("message_updated", m)),
-                    );
-                }
+                effects.extend(self.read_by_others(chat.into(), before));
                 effects
             }
-            "updateChatAction" => self.typing(chat, &u["sender_id"], &u["action"]),
+            "updateChatAction" => self.typing(self.thread_in(chat, &u["topic_id"]), &u["sender_id"], &u["action"]),
+            "updateForumTopicInfo" => self.topic_info(&u["info"]),
+            "updateForumTopic" => self.topic_update(u),
             "updateNewMessage" => self.new_message(&u["message"]),
             "updateMessageSendSucceeded" => self.sent(&u["message"], int(&u["old_message_id"])),
             "updateMessageSendFailed" => {
@@ -1206,11 +1329,13 @@ impl Mirror {
                 set(m, "edit_date", u["edit_date"].clone());
                 set(m, "reply_markup", u["reply_markup"].clone());
             }),
-            "updateChatReplyMarkup" => self.change_chat(chat, |c| {
+            "updateChatReplyMarkup" => {
                 let m = &u["reply_markup_message"];
-                set(&mut c.raw, "reply_markup_message_id", json!(int(&m["id"])));
-                c.keyboard = m["reply_markup"].clone();
-            }),
+                if let Some(c) = self.chats.get_mut(&chat) {
+                    set(&mut c.raw, "reply_markup_message_id", json!(int(&m["id"])));
+                }
+                self.set_keyboard(chat, m)
+            }
             "updateMessageInteractionInfo" => {
                 self.patch(chat, id, |m| set(m, "interaction_info", u["interaction_info"].clone()))
             }
@@ -1252,12 +1377,14 @@ impl Mirror {
         let chat = Chat {
             raw: raw.clone(),
             mute: own_mute(&raw["notification_settings"]),
-            typing: Vec::new(),
-            window: None,
+            view: View::default(),
+            topics: BTreeMap::new(),
+            paging: Paging::default(),
+            seen: int(&raw["last_message"]["id"]),
             scheduled: BTreeMap::new(),
             members: None,
             keyboard: Value::Null,
-            open: false,
+            keyboard_topic: 0,
         };
         if let Some(user) = self.private_user(&chat).filter(|_| kind(&raw["type"]) == "chatTypePrivate") {
             self.private.insert(user, id);
@@ -1276,6 +1403,7 @@ impl Mirror {
         for chat in chats {
             effects.extend(self.change_chat(chat, |_| {}));
             effects.extend(self.group_effect(chat));
+            effects.extend(self.topics_changed(chat));
         }
         effects
     }
@@ -1287,23 +1415,42 @@ impl Mirror {
             set(&mut c.raw, "last_message", last.clone());
             set(&mut c.raw, "positions", u["positions"].clone());
         });
-        // A newest message that was never announced: some are missing in between.
-        let gap = |w: &Window| last.is_object() && last["sending_state"].is_null() && int(&last["id"]) > w.newest_sent();
-        if let Some(c) = self.chats.get_mut(&chat).filter(|c| c.window.as_ref().is_some_and(gap)) {
-            if c.open {
-                effects.push(Effect::Reload(chat));
-            } else {
-                c.window = None;
-                self.drop_message_files(chat, |_| true);
-                effects.push(Effect::Emit("history_reset", json!({"thread": chat.to_string()})));
+        if self.holds_topics(chat) {
+            let Some(c) = self.chats.get_mut(&chat).filter(|_| last["sending_state"].is_null()) else { return effects };
+            let id = int(&last["id"]);
+            if id > c.seen {
+                c.seen = id;
+                effects.extend(self.forum_gap(chat));
             }
+        } else if self.window(chat.into()).is_some_and(|w| w.misses(last)) {
+            effects.push(self.lose_window(chat.into()));
         }
         effects
     }
 
-    fn typing(&mut self, chat: i64, sender: &Value, action: &Value) -> Vec<Effect> {
+    /// The window of a thread does not reach the newest message any more.
+    fn lose_window(&mut self, t: Thread) -> Effect {
+        if self.view(t).is_some_and(|v| v.open) {
+            return Effect::Reload(t);
+        }
+        if let Some(v) = self.view_mut(t) {
+            v.window = None;
+        }
+        self.drop_message_files(t.chat, |_| true);
+        Effect::Emit("history_reset", json!({"thread": t.to_string()}))
+    }
+
+    /// Own messages after `before` up to the new `last_read_outbox_message_id` were read.
+    fn read_by_others(&self, t: Thread, before: i64) -> Vec<Effect> {
+        let read = int(&self.state(t)["last_read_outbox_message_id"]);
+        let Some(w) = self.window(t).filter(|_| read > before) else { return Vec::new() };
+        let newly = w.messages.range(before + 1..=read).map(|(_, m)| m);
+        newly.filter(|m| flag(&m["is_outgoing"])).map(|m| self.message_event("message_updated", m)).collect()
+    }
+
+    fn typing(&mut self, t: Thread, sender: &Value, action: &Value) -> Vec<Effect> {
         let author = translate::author(sender);
-        let Some(c) = self.chats.get_mut(&chat) else { return Vec::new() };
+        let Some(c) = self.view_mut(t) else { return Vec::new() };
         let before = c.typing.iter().position(|(a, _)| *a == author);
         let kind = match (action_kind(action), before) {
             (None, None) => return Vec::new(),
@@ -1324,9 +1471,9 @@ impl Mirror {
         vec![
             Effect::Emit(
                 "typing",
-                json!({"thread": chat.to_string(), "author": author, "started": kind.is_some(), "kind": kind.unwrap_or("")}),
+                json!({"thread": t.to_string(), "author": author, "started": kind.is_some(), "kind": kind.unwrap_or("")}),
             ),
-            Effect::Thread(chat),
+            Effect::Thread(t),
         ]
     }
 
@@ -1335,8 +1482,8 @@ impl Mirror {
         let is_it = |m: &Value| int(&m["content"]["poll"]["id"]) == id && id != 0;
         let mut found = Vec::new();
         for (chat, c) in &self.chats {
-            let last = Some(&c.raw["last_message"]).filter(|m| is_it(m)).into_iter();
-            let loaded = c.window.iter().flat_map(|w| w.messages.values()).filter(|m| is_it(m));
+            let last = c.newest().filter(|m| is_it(m));
+            let loaded = c.windows().flat_map(|w| w.messages.values()).filter(|m| is_it(m));
             let scheduled = c.scheduled.values().filter(|m| is_it(m));
             found.extend(last.chain(loaded).chain(scheduled).map(|m| (*chat, int(&m["id"]))));
         }

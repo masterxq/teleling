@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 use crate::core::{Core, Hook};
 use crate::json::{flag, int, kind, list, now_ms, text};
 use crate::thread::Thread;
-use crate::{account, ads, bots, connection, history, send, session, stickers, translate};
+use crate::{account, ads, bots, connection, history, send, session, stickers, topics, translate};
 
 const FOREVER: i64 = i32::MAX as i64;
 /// Members loaded by one `group_load`.
@@ -80,7 +80,7 @@ pub async fn dispatch(core: &Rc<Core>, name: &str, cmd: &Value) -> Result<Value>
 }
 
 const KNOWN: &[&str] = &[
-    "keepalive", "threads_load", "thread_open", "thread_close", "history_load", "send", "resend", "edit", "delete",
+    "keepalive", "threads_load", "topics_load", "thread_open", "thread_close", "history_load", "send", "resend", "edit", "delete",
     "forward", "react", "mark_read", "thread_mark_unread", "typing", "set_draft", "thread_mute", "thread_archive",
     "thread_pin", "thread_delete", "thread_join", "download", "download_cancel", "content_open", "message_properties",
     "poll_vote", "search", "contact_lookup", "chat_with", "block", "group_load", "user_load", "link_resolve", "link_join",
@@ -105,15 +105,10 @@ async fn with_account(core: &Rc<Core>, name: &str, cmd: &Value) -> Result<Value>
             let limit = int(&cmd["limit"]).clamp(1, 200);
             Ok(json!({"end": session::load_chats(core, flag(&cmd["archived"]), limit).await?}))
         }
+        "topics_load" => topics::load(core, cmd).await,
         "thread_open" => thread_open(core, chat).await,
         "thread_close" => {
-            core.update(|m| {
-                if let Some(c) = m.chat_mut(chat) {
-                    c.open = false;
-                }
-                m.trim(chat);
-                Vec::new()
-            });
+            core.update(|m| m.show(chat.into(), false));
             simple(core, json!({"@type": "closeChat", "chat_id": chat})).await
         }
         "history_load" => history::load(core, cmd).await,
@@ -248,12 +243,7 @@ async fn thread_open(core: &Rc<Core>, chat: i64) -> Result<Value> {
     if core.mirror().chat(chat).is_none() {
         core.request(json!({"@type": "getChat", "chat_id": chat})).await?;
     }
-    core.update(|m| {
-        if let Some(c) = m.chat_mut(chat) {
-            c.open = true;
-        }
-        m.want_for_chat(chat)
-    });
+    core.update(|m| m.show(chat.into(), true));
     simple(core, json!({"@type": "openChat", "chat_id": chat})).await
 }
 
@@ -267,7 +257,7 @@ async fn mark_read(core: &Rc<Core>, chat: i64, up_to: i64) -> Result<Value> {
         };
         let read = int(&c.raw["last_read_inbox_message_id"]);
         // Each of them: channels count views, mentions are read one by one. TDLib takes up to 100.
-        let mut ids: Vec<i64> = match &c.window {
+        let mut ids: Vec<i64> = match mirror.window(chat.into()) {
             Some(w) if last > read => w.messages.range(read + 1..=last).rev().take(99).map(|(id, _)| *id).collect(),
             _ => Vec::new(),
         };
@@ -401,7 +391,7 @@ async fn search(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
     let mirror = core.mirror();
     let messages: Vec<Value> = list(&found["messages"]).iter().map(|m| translate::message(&mirror, m)).collect();
     let threads: Vec<Value> =
-        chats.iter().filter_map(|id| mirror.chat(*id).map(|c| translate::thread(&mirror, *id, c))).collect();
+        chats.iter().filter_map(|id| mirror.chat(*id).map(|c| translate::thread(&mirror, (*id).into(), c))).collect();
     Ok(json!({"messages": messages, "threads": threads, "next": next}))
 }
 

@@ -28,7 +28,8 @@ pub fn needs_server(s: &Server, r: &Value) -> bool {
             // Only the server knows that there is nothing before the first message.
             c.messages.range(c.stored_from..from).next().is_none()
         }
-        name if account::REQUESTS.contains(&name) || super::ads::REQUESTS.contains(&name) => true,
+        name if account::REQUESTS.contains(&name) || super::ads::REQUESTS.contains(&name)
+            || super::forums::REQUESTS.contains(&name) => true,
         "requestAuthenticationPasswordRecovery" | "recoverAuthenticationPassword" | "resetAuthenticationEmailAddress"
         | "setAuthenticationPhoneNumber" | "requestQrCodeAuthentication" | "setAuthenticationEmailAddress"
         | "checkAuthenticationEmailCode" | "checkAuthenticationCode" | "resendAuthenticationCode"
@@ -262,6 +263,13 @@ impl Server {
                 self.set_chat(chat, "notification_settings", &r["notification_settings"], "updateChatNotificationSettings");
                 self.show_unread();
             }
+            "setChatDraftMessage" if self.is_forum(chat) => {
+                let topic = super::forums::topic_of(r);
+                if !self.w.chats[&chat].topics.get(&topic).is_some_and(|t| t.loaded) {
+                    return fail(400, "Topic not found");
+                }
+                self.change_topic(chat, topic, "draft_message", r["draft_message"].clone());
+            }
             "setChatDraftMessage" => {
                 let positions = self.w.chats[&chat].positions();
                 self.w.chats.get_mut(&chat).expect("checked above").raw["draft_message"] = r["draft_message"].clone();
@@ -306,11 +314,12 @@ impl Server {
                 for id in ids(&r["message_ids"]) {
                     let Some(m) = self.w.message_value(chat, id).filter(|m| !m["sending_state"].is_null()) else { continue };
                     self.remove_messages(chat, &[id]);
-                    let answer = self.post(chat, vec![m["content"].clone()], &json!({"reply_to": m["reply_to"]}))?;
+                    let answer = self.post(chat, vec![m["content"].clone()], &json!({"reply_to": m["reply_to"], "topic_id": m["topic_id"]}))?;
                     sent.extend(list(&answer["messages"]).iter().cloned());
                 }
                 return Ok(messages(sent));
             }
+            "forwardMessages" if self.is_closed(chat, super::forums::topic_of(r)) => return fail(400, "TOPIC_CLOSED"),
             "forwardMessages" => {
                 let from = int(&r["from_chat_id"]);
                 let mut sent = Vec::new();
@@ -321,7 +330,8 @@ impl Server {
                         _ => json!({"@type": "messageOriginUser", "sender_user_id": int(&m["sender_id"]["user_id"])}),
                     };
                     let info = json!({"@type": "messageForwardInfo", "origin": origin, "date": m["date"]});
-                    let options = json!({"forward_info": info, "scheduling_state": r["options"]["scheduling_state"]});
+                    let options = json!({"forward_info": info, "scheduling_state": r["options"]["scheduling_state"],
+                        "topic_id": self.topic_for(chat, super::forums::topic_of(r))});
                     let answer = self.post(chat, vec![m["content"].clone()], &options)?;
                     sent.extend(list(&answer["messages"]).iter().cloned());
                 }
@@ -339,6 +349,9 @@ impl Server {
             "viewMessages" => {
                 // Advertisements have ids of their own and leave the read state alone.
                 let seen: Vec<i64> = ids(&r["message_ids"]).into_iter().filter(|id| *id < super::ads::FIRST_ID).collect();
+                if kind(&r["source"]) == "messageSourceForumTopicHistory" && !self.view_topic(chat, &seen) {
+                    return Ok(ok());
+                }
                 if !seen.is_empty() {
                     self.view(chat, &seen);
                 }
@@ -451,6 +464,9 @@ impl Server {
                 let mut info = json!({"@type": "messageLinkInfo", "is_public": true, "chat_id": chat, "media_timestamp": 0,
                     "for_album": false});
                 if let Some(m) = self.w.message_value(chat, number << 20) {
+                    if m["topic_id"].is_object() {
+                        info["topic_id"] = m["topic_id"].clone();
+                    }
                     info["message"] = m;
                 }
                 return Ok(info);
@@ -522,6 +538,7 @@ impl Server {
                 me.as_object_mut().map(|o| o.remove("profile_photo"));
             }),
             name if super::ads::REQUESTS.contains(&name) => return self.perform_ads(chat, r),
+            name if super::forums::REQUESTS.contains(&name) => return self.perform_forums(chat, r),
             name if super::bots::REQUESTS.contains(&name) => return self.perform_bots(chat, r),
             name if super::stickers::REQUESTS.contains(&name) => return self.perform_stickers(r),
             other => return fail(400, &format!("Demo: no answer to {other}")),
@@ -594,7 +611,11 @@ impl Server {
             _ => list(&r["input_message_contents"]).to_vec(),
         };
         let contents: Vec<Value> = inputs.iter().map(|i| self.w.sent_content(i)).collect();
-        let mut options = json!({});
+        let topic = super::forums::topic_of(r);
+        if self.is_closed(chat, topic) {
+            return fail(400, "TOPIC_CLOSED");
+        }
+        let mut options = json!({"topic_id": self.topic_for(chat, topic)});
         let reply = int(&r["reply_to"]["message_id"]);
         if reply != 0 {
             options["reply_to"] = json!({"@type": "messageReplyToMessage", "chat_id": chat, "message_id": reply,
@@ -664,6 +685,8 @@ impl Server {
                 id => id,
             };
             let all = self.w.chats[&chat].messages.range(..from).rev().filter(|(_, m)| matches(m, &query));
+            let topic = super::forums::topic_of(r);
+            let all = all.filter(|(_, m)| topic == 0 || super::forums::topic_of(m) == topic);
             let found: Vec<i64> = all.take(limit).map(|(id, _)| *id).collect();
             let next = if found.len() == limit { found[limit - 1] } else { 0 };
             let found: Vec<Value> = found.into_iter().filter_map(|id| self.w.message_value(chat, id)).collect();

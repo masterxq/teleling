@@ -369,9 +369,10 @@ async fn ready(core: &Rc<Core>) {
     }
     let chats = core.mirror().listed(false);
     info!(chats = chats.len(), "chats loaded");
-    for chat in chats.into_iter().take(FIRST_WINDOWS) {
+    let with_messages = chats.into_iter().filter(|chat| !core.mirror().holds_topics(*chat));
+    for chat in with_messages.take(FIRST_WINDOWS) {
         // Only what is stored here; a gap closes when the chat is opened.
-        let _ = history::load_stored(core, chat).await;
+        let _ = history::load_stored(core, chat.into()).await;
     }
     core.session.loaded.send_replace(true);
     core.flush();

@@ -37,7 +37,7 @@ pub async fn dispatch(core: &Rc<Core>, name: &str, cmd: &Value) -> Result<Value>
         _ => {
             let id = int(&cmd["message_id"]);
             // Another one has taken its place: nothing left to drop.
-            if id != 0 && core.mirror().chat(chat).is_some_and(|c| c.keyboard_message() == id) {
+            if id != 0 && core.mirror().chat(chat).is_some_and(|c| c.keyboard_message(0) == id) {
                 drop_keyboard(core, chat, id).await?;
             }
             Ok(json!({}))
@@ -98,7 +98,7 @@ async fn press_key(core: &Rc<Core>, chat: i64, cmd: &Value) -> Result<Value> {
     let id = int(&cmd["message_id"]);
     let (content, group) = {
         let mirror = core.mirror();
-        let Some(c) = mirror.chat(chat).filter(|c| id != 0 && c.keyboard_message() == id) else { bail!("not_found") };
+        let Some(c) = mirror.chat(chat).filter(|c| id != 0 && c.keyboard_message(0) == id) else { bail!("not_found") };
         let Some(key) = at(&c.keyboard, cmd) else { bail!("not_found") };
         let content = match translate::key_kind(&key["type"]) {
             "text" => json!({"@type": "inputMessageText", "clear_draft": false,
@@ -128,10 +128,10 @@ pub async fn sent(core: &Rc<Core>, chat: i64, reply_to: i64, location: bool) {
         let keyboard = &c.keyboard;
         let asks = |b: &Value| translate::key_kind(&b["type"]) == "location";
         let done = match kind(keyboard) {
-            "replyMarkupForceReply" => reply_to == c.keyboard_message(),
+            "replyMarkupForceReply" => reply_to == c.keyboard_message(0),
             _ => location && flag(&keyboard["one_time"]) && list(&keyboard["rows"]).iter().flat_map(list).any(asks),
         };
-        if done { c.keyboard_message() } else { 0 }
+        if done { c.keyboard_message(0) } else { 0 }
     };
     if id != 0 {
         used(core, chat, id).await;
@@ -151,7 +151,7 @@ async fn drop_keyboard(core: &Rc<Core>, chat: i64, id: i64) -> Result<()> {
         let Some(c) = m.chat_mut(chat) else { return Vec::new() };
         passing = flag(&c.keyboard["one_time"]) || kind(&c.keyboard) == "replyMarkupForceReply";
         set(&mut c.raw, "client_data", json!(note));
-        vec![crate::mirror::Effect::Thread(chat)]
+        vec![crate::mirror::Effect::Thread(chat.into())]
     });
     core.request(json!({"@type": "setChatClientData", "chat_id": chat, "client_data": note})).await?;
     if passing {

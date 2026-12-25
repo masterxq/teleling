@@ -18,8 +18,9 @@ use tracing::{debug, info, warn};
 
 use crate::json::{int, kind, set, text};
 use crate::mirror::{Effect, Mirror};
+use crate::thread::Thread;
 use crate::transport::{Connector, Transport};
-use crate::{commands, connection, demo, session, tdjson, translate};
+use crate::{commands, connection, demo, session, tdjson, topics, translate};
 
 /// Objects of TDLib handled before the events are sent and commands get their turn.
 const BATCH: usize = 500;
@@ -398,6 +399,7 @@ pub struct Core {
     /// Files of the collection of stickers and GIFs on their way.
     pub collecting: RefCell<HashSet<i64>>,
     pub ads: crate::ads::Ads,
+    pub topics: topics::Topics,
     pub session: session::Session,
     pub connection: connection::Connection,
     /// Messages are handed to TDLib in the order of the commands, also when preparing a file takes a moment.
@@ -408,10 +410,10 @@ pub struct Core {
 
 #[derive(Default)]
 struct Changed {
-    threads: BTreeSet<i64>,
+    threads: BTreeSet<Thread>,
     users: BTreeSet<i64>,
     groups: BTreeSet<i64>,
-    scheduled: BTreeSet<i64>,
+    scheduled: BTreeSet<Thread>,
     unread: bool,
     contacts: bool,
     profile: bool,
@@ -433,6 +435,7 @@ impl Core {
             contacts_due: Cell::new(false),
             collecting: RefCell::default(),
             ads: crate::ads::Ads::default(),
+            topics: topics::Topics::default(),
             session: session::Session::default(),
             connection: connection::Connection::default(),
             send_turn: tokio::sync::Mutex::new(()),
@@ -472,6 +475,7 @@ impl Core {
                 self.changed.borrow_mut().threads.remove(&id);
                 self.emit("thread_removed", json!({"thread": id.to_string()}));
             }
+            Effect::NotifyClear(id) => self.emit("notify_clear", json!({"thread": id.to_string()})),
             Effect::Thread(id) => {
                 self.changed.borrow_mut().threads.insert(id);
             }
@@ -482,7 +486,11 @@ impl Core {
                 self.changed.borrow_mut().groups.insert(id);
             }
             Effect::Scheduled(id) => {
-                self.changed.borrow_mut().scheduled.insert(id);
+                let mut changed = self.changed.borrow_mut();
+                changed.scheduled.insert(id);
+                if id.topic != 0 {
+                    changed.threads.insert(id);
+                }
             }
             Effect::UnreadTotal => self.changed.borrow_mut().unread = true,
             Effect::Contacts => self.changed.borrow_mut().contacts = true,
@@ -515,11 +523,12 @@ impl Core {
                     let _ = core.request_with(request, hook).await;
                 });
             }
-            Effect::Reload(chat) => {
+            Effect::RefreshTopics(chat) => topics::refresh(self, chat),
+            Effect::Reload(thread) => {
                 let core = self.clone();
                 tokio::task::spawn_local(async move {
-                    if let Err(e) = crate::history::load_newest(&core, chat).await {
-                        debug!(chat, error = %e, "cannot reload the newest messages");
+                    if let Err(e) = crate::history::load_newest(&core, thread).await {
+                        debug!(chat = thread.chat, error = %e, "cannot reload the newest messages");
                     }
                 });
             }
@@ -569,8 +578,9 @@ impl Core {
             self.emit("profile_updated", json!({"profile": translate::profile(&mirror)}));
         }
         for id in changed.threads {
-            if let Some(c) = mirror.chat(id) {
-                self.emit("thread_updated", json!({"thread": translate::thread(&mirror, id, c)}));
+            let thread = mirror.chat(id.chat).map_or(Value::Null, |c| translate::thread(&mirror, id, c));
+            if thread.is_object() {
+                self.emit("thread_updated", json!({"thread": thread}));
             }
         }
         for id in changed.users {
@@ -638,6 +648,10 @@ impl Core {
 
     pub async fn request_with(&self, request: Value, hook: Hook) -> Result<Value> {
         self.send_request(request, Some(hook), REQUEST_TIMEOUT).await
+    }
+
+    pub async fn request_with_for(&self, request: Value, hook: Hook, timeout: Duration) -> Result<Value> {
+        self.send_request(request, Some(hook), timeout).await
     }
 
     pub async fn request_for(&self, request: Value, timeout: Duration) -> Result<Value> {

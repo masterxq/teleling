@@ -1,0 +1,475 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Topics of forums. Each has its own window, numbers and mute time; the group itself only holds them. TDLib keeps a
+//! topic current as long as it has messages of it in memory, and never reports how many are unread, which is the
+//! newest message or the order. So these are kept here from the messages, and a topic whose numbers cannot be known
+//! that way is marked `stale` and loaded again once somebody looks at it.
+
+use std::collections::{BTreeMap, HashSet};
+use std::ops::Bound;
+
+use serde_json::{json, Value};
+
+use super::{own_mute, Chat, Effect, Mirror, View, Window};
+use crate::json::{flag, int, kind, list, now_ms, set};
+use crate::thread::Thread;
+use crate::translate;
+
+/// Every forum has it; messages without a topic are in there.
+pub const GENERAL: i64 = 1;
+/// Fields of `updateForumTopic`.
+const UPDATED: [&str; 8] = [
+    "is_pinned", "last_read_inbox_message_id", "last_read_outbox_message_id", "unread_mention_count", "unread_reaction_count",
+    "unread_poll_vote_count", "notification_settings", "draft_message",
+];
+
+pub struct Topic {
+    /// `forumTopic`; only parts of it until it is `known`.
+    pub raw: Value,
+    /// It was loaded: numbers and settings are there.
+    pub known: bool,
+    /// Loaded since the forum is shown, so TDLib still has it.
+    pub fresh: bool,
+    /// Something about the numbers is uncertain.
+    pub stale: bool,
+    /// Own mute time as in `Chat::mute`; `None` = that of the group.
+    pub(super) mute: Option<i64>,
+    pub view: View,
+    /// Newest message that was notified.
+    pub(super) notified: i64,
+}
+
+impl Default for Topic {
+    fn default() -> Self {
+        Self { raw: json!({}), known: false, fresh: false, stale: false, mute: None, view: View::default(), notified: 0 }
+    }
+}
+
+impl Topic {
+    /// Its name is known, so it can be shown.
+    pub fn named(&self) -> bool {
+        self.raw["info"].is_object()
+    }
+
+    /// Like `forumTopic.order` of TDLib, which is only told when the topic is loaded.
+    pub fn order(&self) -> i64 {
+        let (last, draft) = (&self.raw["last_message"], &self.raw["draft_message"]);
+        let by_message = (int(&last["date"]) << 32).saturating_add(int(&last["id"]) >> 20);
+        match by_message.max(int(&draft["date"]) << 32) {
+            0 => int(&self.raw["order"]),
+            order => order,
+        }
+    }
+
+    /// Counts the unread messages again after the read state has changed.
+    fn count_unread(&mut self) {
+        let read = int(&self.raw["last_read_inbox_message_id"]);
+        let covers = |w: &&Window| w.complete || (!w.messages.is_empty() && w.oldest() <= read);
+        let unread = if int(&self.raw["last_message"]["id"]) <= read {
+            0
+        } else if let Some(w) = self.view.window.as_ref().filter(covers) {
+            w.messages.range((Bound::Excluded(read), Bound::Unbounded)).filter(|(_, m)| !flag(&m["is_outgoing"])).count()
+        } else {
+            self.stale = true;
+            return;
+        };
+        set(&mut self.raw, "unread_count", json!(unread));
+    }
+}
+
+/// Topics are loaded page by page.
+#[derive(Default)]
+pub struct Paging {
+    /// The `next_offset_…` fields of the last answer.
+    pub next: Value,
+    /// On the pages since the last start from the top.
+    pub seen: HashSet<i64>,
+    /// Loaded in another way meanwhile.
+    pub others: HashSet<i64>,
+}
+
+impl Chat {
+    /// Somebody looks at the list of topics or at one of them.
+    pub fn shown(&self) -> bool {
+        self.view.open || self.topics.values().any(|t| t.view.open)
+    }
+
+    pub(super) fn windows(&self) -> impl Iterator<Item = &Window> {
+        self.view.window.iter().chain(self.topics.values().filter_map(|t| t.view.window.as_ref()))
+    }
+
+    /// The newest message of the chat and those of its topics.
+    pub(super) fn newest(&self) -> impl Iterator<Item = &Value> {
+        std::iter::once(&self.raw["last_message"]).chain(self.topics.values().map(|t| &t.raw["last_message"]))
+    }
+}
+
+impl Mirror {
+    pub fn is_forum(&self, c: &Chat) -> bool {
+        flag(&self.group_of(c)["is_forum"])
+    }
+
+    /// The chat is a forum: nothing but a list of topics.
+    pub fn holds_topics(&self, chat: i64) -> bool {
+        self.chat(chat).is_some_and(|c| self.is_forum(c))
+    }
+
+    /// Where a message belongs: the topic in a forum, else its chat.
+    pub fn thread_of(&self, m: &Value) -> Thread {
+        let chat = int(&m["chat_id"]);
+        self.thread_in(chat, &m["topic_id"])
+    }
+
+    /// `topic`: a `MessageTopic`.
+    pub fn thread_in(&self, chat: i64, topic: &Value) -> Thread {
+        if !self.holds_topics(chat) {
+            return chat.into();
+        }
+        let id = if kind(topic) == "messageTopicForum" { int(&topic["forum_topic_id"]) } else { 0 };
+        Thread { chat, topic: if id > 0 { id } else { GENERAL } }
+    }
+
+    pub fn topic(&self, t: Thread) -> Option<&Topic> {
+        self.chat(t.chat)?.topics.get(&t.topic)
+    }
+
+    pub fn topic_mut(&mut self, t: Thread) -> Option<&mut Topic> {
+        self.chat_mut(t.chat)?.topics.get_mut(&t.topic)
+    }
+
+    pub fn topic_name(&self, t: Thread) -> &str {
+        self.topic(t).map_or("", |topic| crate::json::text(&topic.raw["info"]["name"]))
+    }
+
+    pub fn view(&self, t: Thread) -> Option<&View> {
+        if t.topic == 0 { self.chat(t.chat).map(|c| &c.view) } else { self.topic(t).map(|topic| &topic.view) }
+    }
+
+    pub fn view_mut(&mut self, t: Thread) -> Option<&mut View> {
+        let c = self.chat_mut(t.chat)?;
+        if t.topic == 0 { Some(&mut c.view) } else { c.topics.get_mut(&t.topic).map(|topic| &mut topic.view) }
+    }
+
+    pub fn window(&self, t: Thread) -> Option<&Window> {
+        self.view(t)?.window.as_ref()
+    }
+
+    pub fn window_mut(&mut self, t: Thread) -> Option<&mut Window> {
+        self.view_mut(t)?.window.as_mut()
+    }
+
+    /// The object with the numbers of a thread: `chat` or `forumTopic`, which name them alike.
+    pub fn state(&self, t: Thread) -> &Value {
+        let state = if t.topic == 0 { self.chat(t.chat).map(|c| &c.raw) } else { self.topic(t).map(|topic| &topic.raw) };
+        state.unwrap_or(&super::NULL)
+    }
+
+    /// Whether the user may send to a thread what needs this field of `chatPermissions`.
+    pub fn may_send(&self, t: Thread, c: &Chat, permission: &str) -> bool {
+        if self.is_forum(c) && !(t.topic != 0 && self.may_write(t, c)) {
+            return false;
+        }
+        self.allowed(c, permission)
+    }
+
+    fn may_write(&self, t: Thread, c: &Chat) -> bool {
+        let info = &self.state(t)["info"];
+        let closed = flag(&info["is_closed"]) || flag(&info["is_hidden"]);
+        !closed || flag(&info["is_outgoing"]) || self.manages_topics(c)
+    }
+
+    /// Whether scheduled messages are waiting. TDLib tells that for the whole chat; which topics have some is known
+    /// once they are loaded.
+    pub fn has_scheduled(&self, t: Thread, c: &Chat) -> bool {
+        match t.topic {
+            0 => flag(&c.raw["has_scheduled_messages"]),
+            _ => c.scheduled.values().any(|m| self.thread_of(m) == t),
+        }
+    }
+
+    pub fn manages_topics(&self, c: &Chat) -> bool {
+        let status = &self.group_of(c)["status"];
+        kind(status) == "chatMemberStatusCreator" || flag(&status["rights"]["can_manage_topics"])
+    }
+
+    /// Topics that can be shown: pinned ones first, then the latest.
+    pub fn topics_json(&self, chat: i64) -> Value {
+        let Some(c) = self.chat(chat) else { return json!([]) };
+        let mut found: Vec<_> = c.topics.iter().filter(|(_, t)| t.named()).collect();
+        found.sort_by_key(|(id, t)| std::cmp::Reverse((flag(&t.raw["is_pinned"]), t.order(), **id)));
+        found.into_iter().map(|(id, _)| translate::thread(self, Thread { chat, topic: *id }, c)).collect()
+    }
+
+    /// Reports every topic, after something changed that they take from the group.
+    pub(super) fn topics_changed(&self, chat: i64) -> Vec<Effect> {
+        let Some(c) = self.chat(chat) else { return Vec::new() };
+        c.topics.keys().map(|topic| Effect::Thread(Thread { chat, topic: *topic })).collect()
+    }
+
+    /// Takes back the notifications of a chat; `following`: only of topics without a mute time of their own.
+    pub(super) fn clear_notes(&mut self, chat: i64, following: bool) -> Vec<Effect> {
+        if !self.holds_topics(chat) {
+            return vec![Effect::NotifyClear(chat.into())];
+        }
+        let Some(c) = self.chat_mut(chat) else { return Vec::new() };
+        let notified = c.topics.iter_mut().filter(|(_, t)| t.notified != 0 && !(following && t.mute.is_some()));
+        notified
+            .map(|(topic, t)| {
+                t.notified = 0;
+                Effect::NotifyClear(Thread { chat, topic: *topic })
+            })
+            .collect()
+    }
+
+    /// Somebody looks at a thread or leaves it.
+    pub fn show(&mut self, t: Thread, open: bool) -> Vec<Effect> {
+        if let Some(v) = self.view_mut(t) {
+            v.open = open;
+        }
+        if let Some(c) = self.chat_mut(t.chat).filter(|c| !c.shown()) {
+            // TDLib may forget the topics from now on.
+            c.topics.values_mut().for_each(|topic| topic.fresh = false);
+        }
+        if open {
+            let mut effects = self.want_for_chat(t);
+            effects.extend(self.refresh(t.chat));
+            effects
+        } else {
+            self.trim(t);
+            Vec::new()
+        }
+    }
+
+    /// Asks for the uncertain topics of a forum that is shown.
+    pub fn refresh(&self, chat: i64) -> Option<Effect> {
+        (!self.stale_topics(chat).is_empty()).then_some(Effect::RefreshTopics(chat))
+    }
+
+    pub fn stale_topics(&self, chat: i64) -> Vec<i64> {
+        let shown = self.chat(chat).filter(|c| c.shown());
+        shown.map_or(Vec::new(), |c| c.topics.iter().filter(|(_, t)| t.stale).map(|(id, _)| *id).collect())
+    }
+
+    /// Forums that are shown.
+    pub fn shown_forums(&self) -> Vec<i64> {
+        self.chats.iter().filter(|(_, c)| !c.topics.is_empty() && c.shown()).map(|(id, _)| *id).collect()
+    }
+
+    // ------------------------------------------------------------------------------------------------- changes
+
+    /// Takes over a loaded topic.
+    pub fn set_topic(&mut self, chat: i64, raw: &Value) -> Vec<Effect> {
+        let t = Thread { chat, topic: int(&raw["info"]["forum_topic_id"]) };
+        if t.topic <= 0 || !self.holds_topics(chat) {
+            return Vec::new();
+        }
+        let Some(c) = self.chat_mut(chat) else { return Vec::new() };
+        let shown = c.shown();
+        c.paging.others.insert(t.topic);
+        let topic = c.topics.entry(t.topic).or_default();
+        topic.raw = raw.clone();
+        (topic.known, topic.fresh, topic.stale) = (true, shown, false);
+        topic.mute = own_mute(&raw["notification_settings"]);
+        let last = &raw["last_message"];
+        let gap = topic.view.window.as_ref().is_some_and(|w| w.misses(last));
+        let mut effects = vec![Effect::Thread(t)];
+        if gap {
+            effects.push(self.lose_window(t));
+        }
+        effects.extend(self.read_notes(t));
+        effects
+    }
+
+    /// A topic does not exist any more.
+    pub fn drop_topic(&mut self, t: Thread) -> Vec<Effect> {
+        let Some(topic) = self.chat_mut(t.chat).and_then(|c| c.topics.remove(&t.topic)) else { return Vec::new() };
+        self.drop_message_files(t.chat, |_| true);
+        let mut effects = Vec::new();
+        if topic.notified != 0 {
+            effects.push(Effect::NotifyClear(t));
+        }
+        if topic.named() {
+            effects.push(Effect::ThreadGone(t));
+        }
+        effects
+    }
+
+    /// `updateForumTopicInfo`
+    pub(super) fn topic_info(&mut self, info: &Value) -> Vec<Effect> {
+        let t = Thread { chat: int(&info["chat_id"]), topic: int(&info["forum_topic_id"]) };
+        if t.topic <= 0 || !self.holds_topics(t.chat) {
+            return Vec::new();
+        }
+        let Some(c) = self.chat_mut(t.chat) else { return Vec::new() };
+        set(&mut c.topics.entry(t.topic).or_default().raw, "info", info.clone());
+        vec![Effect::Thread(t)]
+    }
+
+    /// `updateForumTopic`
+    pub(super) fn topic_update(&mut self, u: &Value) -> Vec<Effect> {
+        let t = Thread { chat: int(&u["chat_id"]), topic: int(&u["forum_topic_id"]) };
+        // Of one that is not known the numbers would be missing.
+        let Some(topic) = self.topic_mut(t).filter(|topic| topic.known) else { return Vec::new() };
+        let before = |raw: &Value, field: &str| int(&raw[field]);
+        let read = before(&topic.raw, "last_read_inbox_message_id");
+        let sent = before(&topic.raw, "last_read_outbox_message_id");
+        for field in UPDATED {
+            set(&mut topic.raw, field, u[field].clone());
+        }
+        topic.mute = own_mute(&u["notification_settings"]);
+        if int(&u["last_read_inbox_message_id"]) != read {
+            topic.count_unread();
+        }
+        let mut effects = vec![Effect::Thread(t)];
+        effects.extend(self.read_by_others(t, sent));
+        effects.extend(self.read_notes(t));
+        if self.muted(t) {
+            effects.extend(self.clear_note(t));
+        }
+        effects.extend(self.refresh(t.chat));
+        effects
+    }
+
+    /// Takes back the notifications of a topic when all of them are read.
+    fn read_notes(&mut self, t: Thread) -> Option<Effect> {
+        let read = int(&self.state(t)["last_read_inbox_message_id"]);
+        if self.topic(t)?.notified > read { None } else { self.clear_note(t) }
+    }
+
+    fn clear_note(&mut self, t: Thread) -> Option<Effect> {
+        let notified = &mut self.topic_mut(t)?.notified;
+        (std::mem::take(notified) != 0).then_some(Effect::NotifyClear(t))
+    }
+
+    /// A message has arrived in a topic or was changed on its way to the server (`old`).
+    pub(super) fn topic_message(&mut self, t: Thread, m: &Value, new: bool, old: i64) -> Vec<Effect> {
+        let Some(c) = self.chat_mut(t.chat) else { return Vec::new() };
+        let id = int(&m["id"]);
+        if m["sending_state"].is_null() {
+            c.seen = c.seen.max(id);
+        }
+        let shown = c.shown();
+        let topic = c.topics.entry(t.topic).or_default();
+        let last = int(&topic.raw["last_message"]["id"]);
+        if id >= last || last == old {
+            set(&mut topic.raw, "last_message", m.clone());
+        }
+        let count = |raw: &mut Value, field: &str| {
+            let one_more = int(&raw[field]).saturating_add(1);
+            set(raw, field, json!(one_more));
+        };
+        if new && !flag(&m["is_outgoing"]) && id > int(&topic.raw["last_read_inbox_message_id"]) {
+            count(&mut topic.raw, "unread_count");
+            if flag(&m["contains_unread_mention"]) {
+                count(&mut topic.raw, "unread_mention_count");
+            }
+        }
+        if !topic.known && shown {
+            topic.stale = true;
+        }
+        let mut effects = vec![Effect::Thread(t)];
+        effects.extend(self.refresh(t.chat));
+        effects
+    }
+
+    /// Messages of a forum that were deleted, by topic. Only TDLib's ids are told, so it depends on what is loaded
+    /// where a message was; an unknown one can only concern the notifications.
+    pub(super) fn split_by_topic(&self, chat: i64, ids: &[i64]) -> BTreeMap<Thread, Vec<i64>> {
+        let mut found: BTreeMap<Thread, Vec<i64>> = BTreeMap::new();
+        let Some(c) = self.chat(chat) else { return found };
+        for id in ids {
+            match self.message(chat, *id) {
+                Some(m) => found.entry(self.thread_of(m)).or_default().push(*id),
+                None => {
+                    for (topic, _) in c.topics.iter().filter(|(_, t)| t.notified != 0) {
+                        found.entry(Thread { chat, topic: *topic }).or_default().push(*id);
+                    }
+                }
+            }
+        }
+        found
+    }
+
+    /// Corrects a topic before the messages leave its window.
+    pub(super) fn before_deletion(&mut self, t: Thread, ids: &[i64]) {
+        let Some(topic) = self.topic_mut(t) else { return };
+        let read = int(&topic.raw["last_read_inbox_message_id"]);
+        let last = int(&topic.raw["last_message"]["id"]);
+        let mut unread = 0;
+        if let Some(w) = &mut topic.view.window {
+            unread = ids.iter().filter(|id| **id > read && w.messages.get(id).is_some_and(|m| !flag(&m["is_outgoing"]))).count();
+            ids.iter().for_each(|id| {
+                w.messages.remove(id);
+            });
+        }
+        let left = int(&topic.raw["unread_count"]).saturating_sub(unread as i64).max(0);
+        set(&mut topic.raw, "unread_count", json!(left));
+        if ids.contains(&last) {
+            let newest = topic.view.window.as_ref().and_then(|w| w.messages.values().next_back()).cloned();
+            topic.stale |= newest.is_none();
+            set(&mut topic.raw, "last_message", newest.unwrap_or(Value::Null));
+        }
+    }
+
+    /// Messages of a forum are missing: what is loaded does not reach the newest one any more.
+    pub(super) fn forum_gap(&mut self, chat: i64) -> Vec<Effect> {
+        let Some(c) = self.chat_mut(chat) else { return Vec::new() };
+        c.topics.values_mut().filter(|t| t.known).for_each(|t| t.stale = true);
+        let loaded: Vec<i64> = c.topics.iter().filter(|(_, t)| t.view.window.is_some()).map(|(id, _)| *id).collect();
+        let mut effects: Vec<Effect> = loaded.into_iter().map(|topic| self.lose_window(Thread { chat, topic })).collect();
+        effects.extend(self.refresh(chat));
+        effects
+    }
+
+    /// `is_forum` of a group has changed.
+    pub(super) fn forum_toggled(&mut self, chat: i64) -> Vec<Effect> {
+        let topics: Vec<i64> = self.chat(chat).map_or(Vec::new(), |c| c.topics.keys().copied().collect());
+        let mut effects: Vec<Effect> = topics.into_iter().flat_map(|topic| self.drop_topic(Thread { chat, topic })).collect();
+        let forum = self.holds_topics(chat);
+        if let Some(c) = self.chat_mut(chat) {
+            c.view.window = None;
+            c.paging = Paging::default();
+            c.seen = int(&c.raw["last_message"]["id"]);
+            // Its message has to tell the topic.
+            (c.keyboard, c.keyboard_topic) = (Value::Null, 0);
+        }
+        self.drop_message_files(chat, |_| true);
+        if forum {
+            effects.push(Effect::NotifyClear(chat.into()));
+        }
+        effects.push(Effect::Emit("history_reset", json!({"thread": chat.to_string()})));
+        effects
+    }
+
+    /// Takes over an answer to `getForumTopics`; `start`: of the first page. Returns how many there were, whether
+    /// these were the last ones and what follows.
+    pub fn add_topics(&mut self, chat: i64, answer: &Value, start: bool) -> (usize, bool, Vec<Effect>) {
+        let topics = list(&answer["topics"]);
+        let Some(c) = self.chat_mut(chat) else { return (0, true, Vec::new()) };
+        if start {
+            c.paging = Paging::default();
+        }
+        let new = topics.iter().filter(|raw| c.paging.seen.insert(int(&raw["info"]["forum_topic_id"]))).count();
+        c.paging.next = json!({"offset_date": answer["next_offset_date"], "offset_message_id": answer["next_offset_message_id"],
+            "offset_forum_topic_id": answer["next_offset_forum_topic_id"]});
+        if new > 0 {
+            return (new, false, topics.iter().flat_map(|raw| self.set_topic(chat, raw)).collect());
+        }
+        // What was not among them was deleted, except for one that came just now.
+        let gone = |(id, t): (&i64, &Topic)| (t.known && !c.paging.seen.contains(id) && !c.paging.others.contains(id)).then_some(*id);
+        let gone: Vec<i64> = c.topics.iter().filter_map(gone).collect();
+        (0, true, gone.into_iter().flat_map(|topic| self.drop_topic(Thread { chat, topic })).collect())
+    }
+
+    /// Without a mute time of its own a topic follows the group.
+    pub fn thread_muted_until(&self, t: Thread, c: &Chat) -> i64 {
+        match self.topic(t).and_then(|topic| topic.mute) {
+            Some(end) if end > 0 && end <= now_ms() => 0,
+            Some(end) => end,
+            None => self.muted_until(c),
+        }
+    }
+
+    fn muted(&self, t: Thread) -> bool {
+        self.chat(t.chat).is_some_and(|c| self.thread_muted_until(t, c) != 0)
+    }
+}

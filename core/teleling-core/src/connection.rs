@@ -12,7 +12,7 @@ use tracing::{debug, info};
 
 use crate::core::Core;
 use crate::json::{flag, int, text};
-use crate::session;
+use crate::{session, topics};
 
 /// How long an open connection may finish sending: when it is closed, and when it was opened to fetch only.
 const DISCONNECT_WAIT: Duration = Duration::from_millis(1800);
@@ -143,6 +143,7 @@ fn established(core: &Rc<Core>) {
             return;
         }
         core.set_caught_up(true);
+        topics::refresh_shown(&core);
         core.emit("queue_empty", json!({}));
         if drain {
             wait_sent(&core, DRAIN_WAIT).await;
@@ -260,6 +261,7 @@ pub async fn network(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
 }
 
 pub async fn app_active(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
+    topics::set_active(core, flag(&cmd["active"]));
     session::set_option(core, "online", flag(&cmd["active"])).await?;
     Ok(json!({}))
 }

@@ -4,6 +4,7 @@
 mod account;
 mod ads;
 mod bots;
+mod forums;
 mod robustness;
 mod schema;
 mod sending;
@@ -763,7 +764,7 @@ fn a_gap_empties_the_window() {
     }
     let chat: i64 = MIA.parse().unwrap();
     let message = |id: i64| json!({"@type": "message", "chat_id": chat, "id": id << 20, "date": 1, "content": {}});
-    mirror.merge_newest(chat, &[message(3), message(2)]);
+    mirror.merge_newest(chat.into(), &[message(3), message(2)]);
     let last = |id: i64| json!({"@type": "updateChatLastMessage", "chat_id": chat, "last_message": message(id), "positions": []});
     let reset = |effects: Vec<crate::mirror::Effect>| {
         effects.iter().any(|e| matches!(e, crate::mirror::Effect::Emit("history_reset", _)))
@@ -772,9 +773,9 @@ fn a_gap_empties_the_window() {
     assert!(!reset(mirror.apply(&last(4))));
     assert!(reset(mirror.apply(&last(9))));
     // A gap found while loading
-    mirror.merge_newest(chat, &[message(9)]);
-    assert!(!reset(mirror.merge_newest(chat, &[message(10), message(9)])));
-    assert!(reset(mirror.merge_newest(chat, &[message(20), message(19)])));
+    mirror.merge_newest(chat.into(), &[message(9)]);
+    assert!(!reset(mirror.merge_newest(chat.into(), &[message(10), message(9)])));
+    assert!(reset(mirror.merge_newest(chat.into(), &[message(20), message(19)])));
     assert_eq!(kind(mirror.message(chat, 20 << 20).unwrap()), "message");
     assert!(mirror.message(chat, 10 << 20).is_none());
 }
@@ -809,11 +810,11 @@ fn stickers_load_by_themselves() {
         let mut mirror = Mirror::default();
         mirror.policy.metered = metered;
         mirror.apply(&json!({"@type": "updateNewChat", "chat": {"id": 5, "type": {"@type": "chatTypePrivate", "user_id": 5}}}));
-        mirror.chat_mut(5).unwrap().open = true;
+        mirror.chat_mut(5).unwrap().view.open = true;
         let content = json!({"@type": "messageSticker", "sticker": {"format": {"@type": format},
             "thumbnail": {"file": file(1, 100)}, "sticker": file(2, size)}});
         let mut found: Vec<(i64, i64)> = mirror
-            .merge_newest(5, &[json!({"@type": "message", "chat_id": 5, "id": 9, "content": content})])
+            .merge_newest(5.into(), &[json!({"@type": "message", "chat_id": 5, "id": 9, "content": content})])
             .iter()
             .filter_map(|e| if let Effect::Download(id, priority) = e { Some((-priority, *id)) } else { None })
             .collect();

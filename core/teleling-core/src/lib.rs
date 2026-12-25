@@ -26,6 +26,7 @@ mod tdjson;
 mod text;
 mod thread;
 mod translate;
+mod topics;
 mod transport;
 
 #[cfg(test)]

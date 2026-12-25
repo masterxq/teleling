@@ -7,8 +7,8 @@ use super::media::{Avatar, Photo};
 use super::world::{formatted, marked, member, permissions, text_content, Make, Person, World, ME};
 
 pub const MIA: i64 = 1001;
-const LENA: i64 = 1002;
-const ROBERT: i64 = 1003;
+pub const LENA: i64 = 1002;
+pub const ROBERT: i64 = 1003;
 pub const PAPA: i64 = 1004;
 const MAMA: i64 = 1005;
 const JONAS: i64 = 1006;
@@ -62,6 +62,7 @@ pub fn fill(w: &mut World, more_people: u64, more_chats: u64) {
     collection(w);
     super::ads::fill(w);
     super::bots::fill(w);
+    super::forums::fill(w);
     for i in 0..(more_people + more_chats) as i64 {
         let id = 100_000 + i;
         let name = FIRST[i as usize % FIRST.len()];

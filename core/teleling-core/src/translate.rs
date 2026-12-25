@@ -8,6 +8,7 @@ use serde_json::{json, Value};
 use crate::json::{flag, int, kind, list, ms, now_ms, text};
 use crate::mirror::{Chat, Mirror};
 use crate::text::{from_td, shorten, Rich};
+use crate::thread::Thread;
 
 /// What can be sent, and the field of `chatPermissions` it needs.
 pub const SENDABLE: [(&str, &str); 10] = [
@@ -508,7 +509,7 @@ fn reply_json(m: &Mirror, message: &Value) -> Value {
     out
 }
 
-fn status(m: &Mirror, chat: Option<&Chat>, message: &Value) -> &'static str {
+fn status(m: &Mirror, message: &Value) -> &'static str {
     match kind(&message["sending_state"]) {
         "messageSendingStatePending" => return "pending",
         "messageSendingStateFailed" => return "failed",
@@ -520,10 +521,9 @@ fn status(m: &Mirror, chat: Option<&Chat>, message: &Value) -> &'static str {
     if message["scheduling_state"].is_object() {
         return "scheduled";
     }
-    let read = chat.is_some_and(|c| {
-        int(&message["id"]) <= int(&c.raw["last_read_outbox_message_id"]) || m.chat_kind(c) == "self"
-    });
-    if read { "read" } else { "sent" }
+    let t = m.thread_of(message);
+    let read = int(&message["id"]) <= int(&m.state(t)["last_read_outbox_message_id"]);
+    if read || m.chat(t.chat).is_some_and(|c| m.chat_kind(c) == "self") { "read" } else { "sent" }
 }
 
 fn reactions(message: &Value) -> Vec<Value> {
@@ -689,8 +689,8 @@ pub fn key_kind(button_type: &Value) -> &'static str {
 }
 
 /// `thread.keyboard`: null without one or when it is not meant for the user.
-fn keyboard(m: &Mirror, c: &Chat) -> Value {
-    let (id, markup) = (c.keyboard_message(), &c.keyboard);
+fn keyboard(m: &Mirror, t: Thread, c: &Chat) -> Value {
+    let (id, markup) = (c.keyboard_message(t.topic), &c.keyboard);
     if id == 0 || !(flag(&markup["is_personal"]) || m.private_user(c).is_some()) {
         return NULL;
     }
@@ -706,11 +706,9 @@ fn keyboard(m: &Mirror, c: &Chat) -> Value {
 }
 
 pub fn message(m: &Mirror, v: &Value) -> Value {
-    let chat_id = int(&v["chat_id"]);
-    let chat = m.chat(chat_id);
     let content = &v["content"];
     let outgoing = flag(&v["is_outgoing"]);
-    let status = status(m, chat, v);
+    let status = status(m, v);
     let (kind_name, rich) = match content_kind(content) {
         "system" => ("system", Rich { body: system(m, v), ..Rich::default() }),
         "unsupported" => ("unsupported", Rich { body: unsupported(content).into(), ..Rich::default() }),
@@ -741,7 +739,7 @@ pub fn message(m: &Mirror, v: &Value) -> Value {
         };
     json!({
         "id": int(&v["id"]),
-        "thread": chat_id.to_string(),
+        "thread": m.thread_of(v).to_string(),
         "author": author(&v["sender_id"]),
         "author_name": if outgoing { String::new() } else { m.author_name(&v["sender_id"]) },
         "outgoing": outgoing,
@@ -785,12 +783,8 @@ fn last_seen(status: &Value) -> (bool, i64, &'static str) {
     }
 }
 
-pub fn thread(m: &Mirror, id: i64, c: &Chat) -> Value {
-    let raw = &c.raw;
-    let kind_name = m.chat_kind(c);
-    let user = m.private_user(c).unwrap_or(0);
-    let (online, last_seen, last_seen_kind) = last_seen(&m.user(user)["status"]);
-    let group = m.group_of(c);
+/// The fields of a thread that are about its messages; `chat` and `forumTopic` name them alike.
+fn state(m: &Mirror, raw: &Value) -> Value {
     let last = &raw["last_message"];
     let last_outgoing = flag(&last["is_outgoing"]);
     let last_kind = match content_kind(&last["content"]) {
@@ -798,64 +792,97 @@ pub fn thread(m: &Mirror, id: i64, c: &Chat) -> Value {
         _ if int(&last["media_album_id"]) != 0 => "album",
         k => k,
     };
-    let status = if last_outgoing { status(m, Some(c), last) } else { "" };
-    let (archived, order, pinned) = c.position();
-    let verification = match user {
-        0 => &group["verification_status"],
-        user => &m.user(user)["verification_status"],
-    };
-    let draft = &raw["draft_message"];
-    // Older databases may hold the former shape of a draft.
-    let draft_text = text(&draft["content"]["text"]["text"]);
-    let typing: Vec<&str> = c.typing.iter().map(|(a, _)| a.as_str()).collect();
-    let mut can: serde_json::Map<String, Value> =
-        SENDABLE.iter().map(|(what, permission)| ((*what).to_owned(), json!(m.allowed(c, permission)))).collect();
-    can.insert("when_online".into(), json!(m.when_online(c)));
     json!({
-        "id": id.to_string(),
-        "kind": kind_name,
-        "user": if user == 0 { String::new() } else { user.to_string() },
-        "joined": m.joined(c),
-        "can_save": !flag(&raw["has_protected_content"]),
-        "title": m.title(id),
-        "avatar": m.path(&raw["photo"]["small"]),
         "last_ts": ms(&last["date"]),
         "last_id": int(&last["id"]),
         "last_snippet": if last.is_object() { snippet(m, last) } else { String::new() },
         "last_author": if last_outgoing { String::new() } else { m.author_name(&last["sender_id"]) },
         "last_author_user": author(&last["sender_id"]),
         "last_kind": last_kind,
-        "last_status": status,
+        "last_status": if last_outgoing { status(m, last) } else { "" },
         "last_outgoing": last_outgoing,
-        "order": format!("{order:020}"),
-        "listed": order != 0,
-        "pinned": pinned,
-        "archived": archived,
         "unread": int(&raw["unread_count"]),
         "unread_mentions": int(&raw["unread_mention_count"]),
         "unread_reactions": int(&raw["unread_reaction_count"]),
-        "marked_unread": flag(&raw["is_marked_as_unread"]),
         "last_read_inbox_id": int(&raw["last_read_inbox_message_id"]),
         "last_read_outbox_id": int(&raw["last_read_outbox_message_id"]),
-        "muted_until": m.muted_until(c),
-        "draft": draft_text,
+        // Older databases may hold the former shape of a draft.
+        "draft": text(&raw["draft_message"]["content"]["text"]["text"]),
+    })
+}
+
+/// A chat, or a topic of a forum with what it takes from its group; null for a topic whose name is not known.
+pub fn thread(m: &Mirror, t: Thread, c: &Chat) -> Value {
+    let raw = &c.raw;
+    let user = m.private_user(c).unwrap_or(0);
+    let (online, last_seen, last_seen_kind) = last_seen(&m.user(user)["status"]);
+    let group = m.group_of(c);
+    let topic = m.topic(t);
+    if t.topic != 0 && !topic.is_some_and(|topic| topic.named()) {
+        return Value::Null;
+    }
+    let (archived, mut order, mut pinned) = c.position();
+    let listed = order != 0 && topic.is_none();
+    if let Some(topic) = topic {
+        (order, pinned) = (topic.order(), flag(&topic.raw["is_pinned"]));
+    }
+    let verification = match user {
+        0 => &group["verification_status"],
+        user => &m.user(user)["verification_status"],
+    };
+    let typing: Vec<&str> = m.view(t).iter().flat_map(|v| &v.typing).map(|(a, _)| a.as_str()).collect();
+    let may_send = |permission: &str| m.may_send(t, c, permission);
+    let mut can: serde_json::Map<String, Value> =
+        SENDABLE.iter().map(|(what, permission)| ((*what).to_owned(), json!(may_send(permission)))).collect();
+    can.insert("when_online".into(), json!(m.when_online(c)));
+    let mut v = state(m, m.state(t));
+    let about = json!({
+        "id": t.to_string(),
+        "kind": m.chat_kind(c),
+        "user": if user == 0 { String::new() } else { user.to_string() },
+        "joined": m.joined(c),
+        "can_save": !flag(&raw["has_protected_content"]),
+        "title": if topic.is_some() { m.topic_name(t).to_owned() } else { m.title(t.chat) },
+        "avatar": m.path(&raw["photo"]["small"]),
+        "order": format!("{order:020}"),
+        "listed": listed,
+        "pinned": pinned,
+        "archived": archived,
+        "marked_unread": topic.is_none() && flag(&raw["is_marked_as_unread"]),
+        "muted_until": m.thread_muted_until(t, c),
         "typing": typing,
         "blocked": kind(&raw["block_list"]) == "blockListMain",
         "member_count": int(&group["member_count"]).max(int(&m.group_full(c)["member_count"])),
-        "can_send": m.allowed(c, "can_send_basic_messages"),
+        "can_send": may_send("can_send_basic_messages"),
         "can": can,
-        "scheduled": flag(&raw["has_scheduled_messages"]),
-        "keyboard": keyboard(m, c),
+        "scheduled": m.has_scheduled(t, c),
+        "keyboard": keyboard(m, t, c),
         "can_react": kind(&raw["available_reactions"]) == "chatAvailableReactionsAll"
             || !list(&raw["available_reactions"]["reactions"]).is_empty(),
         "username": match user { 0 => first_username(group), user => m.username(user) },
         "verified": flag(&verification["is_verified"]),
         "scam": flag(&verification["is_scam"]) || flag(&verification["is_fake"]),
-        "forum": flag(&group["is_forum"]),
+        "forum": topic.is_none() && m.is_forum(c),
+        "parent": if topic.is_some() { t.chat.to_string() } else { String::new() },
+        "topic": topic.map_or(NULL, |topic| topic_json(&topic.raw["info"])),
         "online": online,
         "last_seen": last_seen,
         "last_seen_kind": last_seen_kind,
-    })
+    });
+    if let (Value::Object(all), Value::Object(about)) = (&mut v, about) {
+        all.extend(about);
+    }
+    v
+}
+
+/// `thread.topic` of a `forumTopicInfo`.
+fn topic_json(info: &Value) -> Value {
+    let emoji = match int(&info["icon"]["custom_emoji_id"]) {
+        0 => String::new(),
+        id => id.to_string(),
+    };
+    json!({"color": format!("#{:06x}", int(&info["icon"]["color"]) & 0xff_ffff), "emoji": emoji,
+        "general": flag(&info["is_general"]), "closed": flag(&info["is_closed"]), "hidden": flag(&info["is_hidden"])})
 }
 
 /// The public name of a user or supergroup.

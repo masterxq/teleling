@@ -218,19 +218,19 @@ fn keyboards_of_earlier() {
     let shown = |m: &Mirror| m.query(&json!({"q": "thread", "thread": "-5"})).unwrap()["keyboard"]["message_id"].clone();
     let message = |id: i64, personal: bool| json!({"@type": "message", "id": id, "chat_id": -5, "reply_markup": {
         "@type": "replyMarkupShowKeyboard", "rows": [], "is_personal": personal}});
-    assert_eq!(mirror.want_for_chat(-5), [Effect::FetchKeyboard(-5, 7)]);
+    assert_eq!(mirror.want_for_chat((-5).into()), [Effect::FetchKeyboard(-5, 7)]);
     // Replaced meanwhile
     assert!(mirror.add_keyboard(-5, &message(6, true)).is_empty());
     assert_eq!(shown(&mirror), Value::Null);
-    assert_eq!(mirror.add_keyboard(-5, &message(7, true)), [Effect::Thread(-5)]);
+    assert_eq!(mirror.add_keyboard(-5, &message(7, true)), [Effect::Thread((-5).into())]);
     assert_eq!(shown(&mirror), 7);
-    assert!(mirror.want_for_chat(-5).is_empty());
+    assert!(mirror.want_for_chat((-5).into()).is_empty());
     // Not for this member of the group
     mirror.add_keyboard(-5, &message(7, false));
     assert_eq!(shown(&mirror), Value::Null);
     // Dropped before the last start; a new one is shown.
     mirror.apply(&with_keyboard(7, &dropped_keyboard(7)));
-    assert!(mirror.want_for_chat(-5).is_empty());
+    assert!(mirror.want_for_chat((-5).into()).is_empty());
     mirror.add_keyboard(-5, &message(7, true));
     assert_eq!(shown(&mirror), Value::Null);
     mirror.apply(&json!({"@type": "updateChatReplyMarkup", "chat_id": -5, "reply_markup_message": message(8, true)}));
