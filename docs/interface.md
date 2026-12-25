@@ -156,7 +156,7 @@ Telegram requires them in channels, in chats with bots and in the search. Advert
 - A topic is a `thread` object with `parent` (ID of the group), `topic` and `listed:false`; `kind` stays `group`.
   Messages always carry the ID of the topic, never that of the group.
 - Not for topics (`not_supported`): `thread_archive`, `thread_delete`, `thread_mark_unread`, `thread_join`. `group_load`,
-  `block` and the ads take the ID of the group. `thread_pin` needs the right to manage topics, otherwise `forbidden`.
+  `block` and the ads take the ID of the group. `thread_pin` needs `can_manage_topics`, otherwise `forbidden`.
 - `mark_read` with the group reads its unread topics (100 at most per call, needs a network; `up_to_id` is ignored).
 - `search` with the group searches all topics; the hits carry the ID of their topic.
 - `unread_total` already contains the topics: never add them up. The numbers of a topic may be corrected shortly after a
@@ -251,7 +251,7 @@ thread = {"id":"…","kind":"contact|group|channel|bot|self","user":"","joined":
   "last_read_inbox_id":0,"last_read_outbox_id":0,"muted_until":0,"archived":false,"draft":"","typing":[],"blocked":false,
   "member_count":0,"can_send":true,"username":"","verified":false,"scam":false,"forum":false,
   "listed":true,"can_react":true,"unread_reactions":0,"online":false,"last_seen":0,"last_seen_kind":"|recently|week|month",
-  "scheduled":false,"keyboard":null,"parent":"","topic":null,"can":{"text":true,"image":true,"video":true,"audio":true,"voice":true,"file":true,"sticker":true,"gif":true,"poll":true,"location":true,"when_online":false}}
+  "scheduled":false,"keyboard":null,"parent":"","topic":null,"can_manage_topics":false,"can":{"text":true,"image":true,"video":true,"audio":true,"voice":true,"file":true,"sticker":true,"gif":true,"poll":true,"location":true,"when_online":false}}
 message = {"id":0,"thread":"","author":"","author_name":"","outgoing":false,"ts":0,"status":"pending|sent|read|failed|scheduled|''",
   "kind":"text|system|sticker|poll|location|contact|unsupported","body":"","styles":[{"start":0,"length":0,"style":"bold|italic|strikethrough|monospace|spoiler|underline|quote|link|mention","url":""}],
   "mentions":[{"start":0,"length":0,"user":""}],"edited":false,"reply_to":{"id":0,"thread":"","author":"","author_name":"","kind":"","body":""},
@@ -315,6 +315,7 @@ message.contact = {"name":"","number":"","user":""}
 - `message.buttons` are below the message, rows as the bot sent them; empty = none. `thread.keyboard` is `null` without one;
   `force_reply` has no `rows`, the message field then answers `message_id`.
 - `topic.color`: background of the symbol; `topic.emoji`: ID of a custom emoji, empty = first letter of the title.
+- `can_manage_topics`: the user may pin topics and write in closed ones; for a forum and its topics, else false.
 - `thread.can`: what the user may send here; `can_send` means text. `poll.correct` is known only after the own vote.
 - `message_new` only for new and own pending messages, never when loading older ones.
 
@@ -322,7 +323,9 @@ message.contact = {"name":"","number":"","user":""}
 `channel_created`, `group_title:<name>`, `group_avatar`, `group_avatar_removed`, `member_added:<names>`, `member_joined`,
 `member_removed:<name>`, `member_left`, `message_pinned`, `auto_delete:<s>`, `contact_joined`, `video_chat_started`,
 `video_chat_ended:<s>`, `call_incoming:<s>`, `call_outgoing:<s>`, `call_missed`, `call_declined`, `call_unanswered`,
-`screenshot`, `expired:<image|video|voice>`, `custom:<text>`, otherwise `service`. With `kind:"unsupported"` the `body`
+`screenshot`, `expired:<image|video|voice>`, `custom:<text>`, `topic_created:<name>`, `topic_edited:<name>` (empty: only
+the symbol was changed), `topic_closed`, `topic_reopened`, `topic_hidden`, `topic_shown`, otherwise `service`. Only the
+first colon separates: names and texts may contain more. With `kind:"unsupported"` the `body`
 is the kind (`story`, `game`, `invoice`, `gift`, `checklist`, `paid_media`, `other`).
 
 ## Error codes
@@ -385,7 +388,8 @@ with a `one_time` keyboard; `/close` removes it. "Sample weather" (`@sample_weat
 only reached by the button, the link or the search.
 
 Forum: "Tuxling Forum" with five topics (pinned and closed, long history, muted, unread with a mention, general); action
-`forum {thread, on}` turns a group into a forum and back.
+`forum {thread, on, admin}` turns a group into a forum and back; `admin` (bool, optional) gives the user the right to
+manage topics or takes it away.
 
 Sponsored messages, all of them made up: "Tuxling News" (picture, photo of the sponsor, `trusted` link,
 `sponsor_info` and `additional_info`, `can_report`), "View-only pictures" (text only, link to another website, not

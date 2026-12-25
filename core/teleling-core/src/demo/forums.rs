@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use serde_json::{json, Value};
 
 use super::fixtures::{LENA, MIA, ROBERT};
-use super::world::{formatted, marked, member, now, text_content, user_sender, Chat, World, ME};
+use super::world::{formatted, marked, member, now, status, text_content, user_sender, Chat, World, ME};
 use super::{fail, ok, Answer, Server};
 use crate::json::{flag, int, kind, set};
 
@@ -96,12 +96,22 @@ pub fn fill(w: &mut World) {
         }
         topics.insert(name, id);
     }
-    let mut say = |topic: i64, sender: i64, ago: i64, text: Value| {
-        let id = w.say(FORUM, sender, LONG_AGO + ago, text_content(text));
+    let mut add = |topic: i64, sender: i64, ago: i64, content: Value| {
+        let id = w.say(FORUM, sender, LONG_AGO + ago, content);
         w.change(FORUM, id, |m| m["topic_id"] = topic_id(topic));
         id
     };
     let (news, hardware, fun, help) = (topics["Announcements"], topics["Hardware"], topics["Off-topic"], topics["Help"]);
+    let edited = |name: &str| json!({"@type": "messageForumTopicEdited", "name": name, "edit_icon_custom_emoji_id": name.is_empty(),
+        "icon_custom_emoji_id": "0"});
+    let closed = |is: bool| json!({"@type": "messageForumTopicIsClosedToggled", "is_closed": is});
+    let hidden = |is: bool| json!({"@type": "messageForumTopicIsHiddenToggled", "is_hidden": is});
+    for (topic, content) in [(fun, edited("Off-topic: music")), (fun, edited("")), (fun, edited("Off-topic")), (news, closed(true)),
+        (help, closed(true)), (help, closed(false)), (GENERAL, hidden(true)), (GENERAL, hidden(false))]
+    {
+        add(topic, LENA, 1000, content);
+    }
+    let mut say = |topic: i64, sender: i64, ago: i64, text: Value| add(topic, sender, ago, text_content(text));
     say(news, LENA, 900, formatted("Version 1.0 is out. Thanks to everybody who tested it!"));
     let lines = ["Which phone do you use?", "One with a good battery.", "The camera works by now.", "Mine gets warm while charging.",
         "Have you tried another cable?", "Yes, much better.", "Does the compass work?"];
@@ -253,15 +263,17 @@ impl Server {
             "topics": topics})
     }
 
-    /// Turns a group into a forum or back. Everything said so far is in the general topic then. `admin`: the user may
-    /// manage the topics from now on.
-    pub fn set_forum(&mut self, chat: i64, on: bool, admin: bool) {
+    /// Turns a group into a forum or back. Everything said so far is in the general topic then. `admin`: whether
+    /// the user may manage the topics from now on.
+    pub fn set_forum(&mut self, chat: i64, on: bool, admin: Option<bool>) {
         let Some(g) = self.w.groups.get_mut(&chat).filter(|g| kind(&g.value) == "supergroup") else { return };
         let toggled = flag(&g.value["is_forum"]) != on;
         g.value["is_forum"] = json!(on);
-        if admin {
-            g.value["status"] = member(ME, "admin")["status"].clone();
-            g.value["status"]["rights"]["can_manage_topics"] = json!(true);
+        if let Some(admin) = admin {
+            g.value["status"] = status(if admin { "admin" } else { "member" });
+            if admin {
+                g.value["status"]["rights"]["can_manage_topics"] = json!(true);
+            }
         }
         if let Some(c) = self.w.chats.get_mut(&chat).filter(|_| toggled) {
             c.topics.values_mut().for_each(|t| t.loaded = false);

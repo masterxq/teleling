@@ -398,6 +398,11 @@ fn system(m: &Mirror, message: &Value) -> String {
         "messageExpiredPhoto" => "expired:image".into(),
         "messageExpiredVideo" | "messageExpiredVideoNote" => "expired:video".into(),
         "messageExpiredVoiceNote" => "expired:voice".into(),
+        "messageForumTopicCreated" => format!("topic_created:{}", text(&content["name"])),
+        // Without a name only the symbol was changed.
+        "messageForumTopicEdited" => format!("topic_edited:{}", text(&content["name"])),
+        "messageForumTopicIsClosedToggled" => if flag(&content["is_closed"]) { "topic_closed" } else { "topic_reopened" }.into(),
+        "messageForumTopicIsHiddenToggled" => if flag(&content["is_hidden"]) { "topic_hidden" } else { "topic_shown" }.into(),
         "messageCustomServiceAction" => format!("custom:{}", text(&content["text"])),
         _ => "service".into(),
     }
@@ -864,6 +869,7 @@ pub fn thread(m: &Mirror, t: Thread, c: &Chat) -> Value {
         "scam": flag(&verification["is_scam"]) || flag(&verification["is_fake"]),
         "forum": topic.is_none() && m.is_forum(c),
         "parent": if topic.is_some() { t.chat.to_string() } else { String::new() },
+        "can_manage_topics": m.is_forum(c) && m.manages_topics(c),
         "topic": topic.map_or(NULL, |topic| topic_json(&topic.raw["info"])),
         "online": online,
         "last_seen": last_seen,

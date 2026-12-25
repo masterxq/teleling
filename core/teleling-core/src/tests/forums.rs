@@ -202,6 +202,53 @@ fn notifications_of_unknown_topics() {
 }
 
 #[test]
+fn what_happened_to_topics() {
+    let mut rig = with_topics();
+    let mut told = |name: &str| {
+        let thread = id_of(&rig, name);
+        rig.ok(json!({"cmd": "history_load", "thread": thread, "limit": 50}));
+        let system = rig.messages(&thread).into_iter().filter(|m| m["kind"] == "system");
+        system.map(|m| text(&m["body"]).to_owned()).collect::<Vec<_>>()
+    };
+    assert_eq!(told("Off-topic"), ["topic_created:Off-topic", "topic_edited:Off-topic: music", "topic_edited:", "topic_edited:Off-topic"]);
+    assert_eq!(told("Announcements"), ["topic_created:Announcements", "topic_closed"]);
+    assert_eq!(told("Help"), ["topic_created:Help", "topic_closed", "topic_reopened"]);
+    assert_eq!(told("General"), ["group_created", "topic_hidden", "topic_shown"]);
+}
+
+#[test]
+fn the_right_to_manage_topics() {
+    let mut rig = with_topics();
+    let hardware = id_of(&rig, "Hardware");
+    assert_eq!(rig.thread(FORUM)["can_manage_topics"], false);
+    for may in [true, false] {
+        rig.ok(json!({"cmd": "demo", "action": "forum", "thread": FORUM, "on": true, "admin": may}));
+        for thread in [FORUM, &hardware] {
+            rig.wait("right", |e| {
+                e["ev"] == "thread_updated" && e["thread"]["id"] == thread && e["thread"]["can_manage_topics"] == may
+            });
+        }
+        let pin = json!({"cmd": "thread_pin", "thread": hardware, "pinned": true});
+        if may { drop(rig.ok(pin)) } else { assert_eq!(rig.error(pin), "forbidden") }
+    }
+    assert_eq!(rig.thread(HIKERS)["can_manage_topics"], false);
+}
+
+/// Only the right itself counts, not being an administrator.
+#[test]
+fn who_manages_topics() {
+    let mut m = forum();
+    let mut may = |status: Value| {
+        m.apply(&json!({"@type": "updateSupergroup", "supergroup": {"id": 7, "is_forum": true, "status": status}}));
+        m.query(&json!({"q": "thread", "thread": CHAT.to_string()})).unwrap()["can_manage_topics"] == true
+    };
+    assert!(may(json!({"@type": "chatMemberStatusCreator", "is_member": true})));
+    assert!(may(json!({"@type": "chatMemberStatusAdministrator", "rights": {"can_manage_topics": true}})));
+    assert!(!may(json!({"@type": "chatMemberStatusAdministrator", "rights": {"can_pin_messages": true}})));
+    assert!(!may(json!({"@type": "chatMemberStatusMember"})));
+}
+
+#[test]
 fn finding_topics() {
     let mut rig = with_forum();
     let found = rig.ok(json!({"cmd": "search", "thread": FORUM, "text": "ringtone"}));
