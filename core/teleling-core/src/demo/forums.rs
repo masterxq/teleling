@@ -253,11 +253,17 @@ impl Server {
             "topics": topics})
     }
 
-    /// Turns a group into a forum or back. Everything said so far is in the general topic then.
-    pub fn set_forum(&mut self, chat: i64, on: bool) {
+    /// Turns a group into a forum or back. Everything said so far is in the general topic then. `admin`: the user may
+    /// manage the topics from now on.
+    pub fn set_forum(&mut self, chat: i64, on: bool, admin: bool) {
         let Some(g) = self.w.groups.get_mut(&chat).filter(|g| kind(&g.value) == "supergroup") else { return };
+        let toggled = flag(&g.value["is_forum"]) != on;
         g.value["is_forum"] = json!(on);
-        if let Some(c) = self.w.chats.get_mut(&chat) {
+        if admin {
+            g.value["status"] = member(ME, "admin")["status"].clone();
+            g.value["status"]["rights"]["can_manage_topics"] = json!(true);
+        }
+        if let Some(c) = self.w.chats.get_mut(&chat).filter(|_| toggled) {
             c.topics.values_mut().for_each(|t| t.loaded = false);
             if on && c.topics.is_empty() {
                 let mut general = topic(chat, GENERAL, "General", 0x6f_b9f0);

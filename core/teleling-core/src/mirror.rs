@@ -59,10 +59,14 @@ pub enum Effect {
     FetchReply(i64, i64),
     /// The message with the keyboard of a chat is not known: chat and id.
     FetchKeyboard(i64, i64),
+    /// An open topic is gone, so nobody closes the chat for it.
+    Close(i64),
     /// The loaded messages do not reach the newest one any more.
     Reload(Thread),
     /// Topics of a forum that is shown are uncertain.
     RefreshTopics(i64),
+    /// Notifications of a forum wait until their topics are known.
+    AskTopics(i64),
     /// A message was sent, failed or was removed: disconnecting waits for that.
     SendingDone,
 }
@@ -205,6 +209,8 @@ pub struct Mirror {
     /// Incoming messages whose notification waits until the connection has caught up: they may turn out to be read
     /// on another device.
     held: Vec<Value>,
+    /// Those of topics that have to be asked for first.
+    asking: Vec<Value>,
     pub caught_up: bool,
     pub policy: Policy,
     /// The last events `account_state` and `auth`.
@@ -234,6 +240,7 @@ impl Default for Mirror {
             sending: HashSet::new(),
             replies: HashMap::new(),
             held: Vec::new(),
+            asking: Vec::new(),
             caught_up: false,
             policy: Policy { max_bytes: AUTO_DOWNLOAD_BYTES, metered: false },
             account: json!({"state": "starting", "user": "", "number": ""}),
@@ -889,6 +896,19 @@ impl Mirror {
     }
 
     fn notify(&mut self, m: &Value) -> Option<Effect> {
+        let t = self.thread_of(m);
+        if t.topic != 0 && self.worth_notifying(m) {
+            // One after the other: a message does not overtake those that wait already.
+            let waiting = self.asking.iter().any(|w| self.thread_of(w) == t);
+            if waiting || self.doubtful(t) {
+                self.asking.push(m.clone());
+                return Some(Effect::AskTopics(t.chat));
+            }
+        }
+        self.notify_now(m)
+    }
+
+    fn notify_now(&mut self, m: &Value) -> Option<Effect> {
         let effect = self.notification(m)?;
         if let Some(topic) = self.topic_mut(self.thread_of(m)) {
             topic.notified = topic.notified.max(int(&m["id"]));
@@ -896,29 +916,31 @@ impl Mirror {
         Some(effect)
     }
 
+    /// Whether a message is one for a notification, unless its thread is muted.
+    fn worth_notifying(&self, m: &Value) -> bool {
+        let t = self.thread_of(m);
+        let system = translate::content_kind(&m["content"]) == "system" && translate::snippet(self, m) != "call_missed";
+        !flag(&m["is_outgoing"])
+            && !system
+            && self.chat(t.chat).is_some_and(|c| self.joined(c))
+            && int(&m["id"]) > int(&self.state(t)["last_read_inbox_message_id"])
+    }
+
     fn notification(&self, m: &Value) -> Option<Effect> {
         let t = self.thread_of(m);
         let c = self.chat(t.chat)?;
         let state = self.state(t);
-        let content = &m["content"];
-        let kind = translate::content_kind(content);
-        let body = translate::snippet(self, m);
         let (own, group) = (&state["notification_settings"], &c.raw["notification_settings"]);
         let follows = !own.is_object() || flag(&own["use_default_disable_mention_notifications"]);
         let without_mentions = flag(&if follows { group } else { own }["disable_mention_notifications"]);
         let quiet = self.thread_muted_until(t, c) != 0 && (!flag(&m["contains_unread_mention"]) || without_mentions);
-        if flag(&m["is_outgoing"])
-            || quiet
-            || !self.joined(c)
-            || int(&m["id"]) <= int(&state["last_read_inbox_message_id"])
-            || (kind == "system" && body != "call_missed")
-        {
+        if quiet || !self.worth_notifying(m) {
             return None;
         }
-        let kind = if int(&m["media_album_id"]) != 0 { "album" } else { kind };
+        let kind = if int(&m["media_album_id"]) != 0 { "album" } else { translate::content_kind(&m["content"]) };
         Some(Effect::Emit(
             "notify",
-            json!({"thread": t.to_string(), "message_id": int(&m["id"]), "title": self.title(t.chat), "body": body,
+            json!({"thread": t.to_string(), "message_id": int(&m["id"]), "title": self.title(t.chat), "body": translate::snippet(self, m),
                 "kind": kind, "author": translate::author(&m["sender_id"]), "sender_name": self.author_name(&m["sender_id"]),
                 "avatar": self.path(&c.raw["photo"]["small"]), "topic": self.topic_name(t)}),
         ))
@@ -1009,7 +1031,9 @@ impl Mirror {
     }
 
     fn delete_messages(&mut self, chat: i64, ids: Vec<i64>) -> Vec<Effect> {
-        self.held.retain(|m| int(&m["chat_id"]) != chat || !ids.contains(&int(&m["id"])));
+        for waiting in [&mut self.held, &mut self.asking] {
+            waiting.retain(|m| int(&m["chat_id"]) != chat || !ids.contains(&int(&m["id"])));
+        }
         let mut effects = Vec::new();
         let forum = self.holds_topics(chat);
         let waiting: Vec<i64> = match self.chats.get(&chat) {
@@ -1271,7 +1295,7 @@ impl Mirror {
                 }
                 let all = self.chats.iter();
                 all.filter(|(_, c)| c.mute.is_none() && c.listed() && self.scope(c) == scope)
-                    .map(|(id, _)| Effect::Thread((*id).into()))
+                    .flat_map(|(id, _)| std::iter::once(Effect::Thread((*id).into())).chain(self.topics_changed(*id)))
                     .collect()
             }
             "updateChatDraftMessage" => self.change_chat(chat, |c| {

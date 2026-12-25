@@ -20,7 +20,8 @@ pub const COMMANDS: &[&str] = &["bot_load", "bot_start", "button_press", "keyboa
 const NO_ANSWER: i64 = 502;
 
 pub async fn dispatch(core: &Rc<Core>, name: &str, cmd: &Value) -> Result<Value> {
-    let chat = Thread::of(&cmd["thread"]).whole();
+    let t = Thread::of(&cmd["thread"]);
+    let chat = t.chat;
     if core.mirror().chat(chat).is_none() {
         bail!("not_found");
     }
@@ -33,12 +34,12 @@ pub async fn dispatch(core: &Rc<Core>, name: &str, cmd: &Value) -> Result<Value>
                 "parameter": text(&cmd["parameter"])})).await
         }
         "button_press" => press_button(core, chat, cmd).await,
-        "keyboard_press" => press_key(core, chat, cmd).await,
+        "keyboard_press" => press_key(core, t, cmd).await,
         _ => {
             let id = int(&cmd["message_id"]);
             // Another one has taken its place: nothing left to drop.
-            if id != 0 && core.mirror().chat(chat).is_some_and(|c| c.keyboard_message(0) == id) {
-                drop_keyboard(core, chat, id).await?;
+            if id != 0 && core.mirror().chat(chat).is_some_and(|c| c.keyboard_message(t.topic) == id) {
+                drop_keyboard(core, t, id).await?;
             }
             Ok(json!({}))
         }
@@ -94,11 +95,11 @@ async fn press_button(core: &Rc<Core>, chat: i64, cmd: &Value) -> Result<Value> 
     Ok(json!({"text": text(&answer["text"]), "alert": flag(&answer["show_alert"]), "url": text(&answer["url"])}))
 }
 
-async fn press_key(core: &Rc<Core>, chat: i64, cmd: &Value) -> Result<Value> {
+async fn press_key(core: &Rc<Core>, t: Thread, cmd: &Value) -> Result<Value> {
     let id = int(&cmd["message_id"]);
     let (content, group) = {
         let mirror = core.mirror();
-        let Some(c) = mirror.chat(chat).filter(|c| id != 0 && c.keyboard_message(0) == id) else { bail!("not_found") };
+        let Some(c) = mirror.chat(t.chat).filter(|c| id != 0 && c.keyboard_message(t.topic) == id) else { bail!("not_found") };
         let Some(key) = at(&c.keyboard, cmd) else { bail!("not_found") };
         let content = match translate::key_kind(&key["type"]) {
             "text" => json!({"@type": "inputMessageText", "clear_draft": false,
@@ -112,50 +113,50 @@ async fn press_key(core: &Rc<Core>, chat: i64, cmd: &Value) -> Result<Value> {
         };
         (content, mirror.private_user(c).is_none())
     };
-    let ids = send::send_one(core, chat, content, if group { id } else { 0 }).await?;
-    if core.mirror().chat(chat).is_some_and(|c| flag(&c.keyboard["one_time"])) {
-        used(core, chat, id).await;
+    let ids = send::send_one(core, t, content, if group { id } else { 0 }).await?;
+    if core.mirror().chat(t.chat).is_some_and(|c| flag(&c.keyboard["one_time"])) {
+        used(core, t, id).await;
     }
     Ok(json!({"ids": ids}))
 }
 
 /// Something was sent: is it what the keyboard of the chat waited for? A forced reply was given, or a location when a
 /// keyboard for one use asked for it.
-pub async fn sent(core: &Rc<Core>, chat: i64, reply_to: i64, location: bool) {
+pub async fn sent(core: &Rc<Core>, t: Thread, reply_to: i64, location: bool) {
     let id = {
         let mirror = core.mirror();
-        let Some(c) = mirror.chat(chat) else { return };
+        let Some(c) = mirror.chat(t.chat) else { return };
         let keyboard = &c.keyboard;
         let asks = |b: &Value| translate::key_kind(&b["type"]) == "location";
         let done = match kind(keyboard) {
-            "replyMarkupForceReply" => reply_to == c.keyboard_message(0),
+            "replyMarkupForceReply" => reply_to == c.keyboard_message(t.topic),
             _ => location && flag(&keyboard["one_time"]) && list(&keyboard["rows"]).iter().flat_map(list).any(asks),
         };
-        if done { c.keyboard_message(0) } else { 0 }
+        if done { c.keyboard_message(t.topic) } else { 0 }
     };
     if id != 0 {
-        used(core, chat, id).await;
+        used(core, t, id).await;
     }
 }
 
 /// The message is on its way; that the keyboard stays is no reason to report it as failed.
-async fn used(core: &Rc<Core>, chat: i64, id: i64) {
-    let _ = drop_keyboard(core, chat, id).await;
+async fn used(core: &Rc<Core>, t: Thread, id: i64) {
+    let _ = drop_keyboard(core, t, id).await;
 }
 
 /// TDLib only lets go of keyboards for one use and forced replies, so the chat gets a note about every dropped one.
-async fn drop_keyboard(core: &Rc<Core>, chat: i64, id: i64) -> Result<()> {
+async fn drop_keyboard(core: &Rc<Core>, t: Thread, id: i64) -> Result<()> {
     let note = dropped_keyboard(id);
     let mut passing = false;
     core.update(|m| {
-        let Some(c) = m.chat_mut(chat) else { return Vec::new() };
+        let Some(c) = m.chat_mut(t.chat) else { return Vec::new() };
         passing = flag(&c.keyboard["one_time"]) || kind(&c.keyboard) == "replyMarkupForceReply";
         set(&mut c.raw, "client_data", json!(note));
-        vec![crate::mirror::Effect::Thread(chat.into())]
+        vec![crate::mirror::Effect::Thread(t)]
     });
-    core.request(json!({"@type": "setChatClientData", "chat_id": chat, "client_data": note})).await?;
+    core.request(json!({"@type": "setChatClientData", "chat_id": t.chat, "client_data": note})).await?;
     if passing {
-        core.request(json!({"@type": "deleteChatReplyMarkup", "chat_id": chat, "message_id": id})).await?;
+        core.request(json!({"@type": "deleteChatReplyMarkup", "chat_id": t.chat, "message_id": id})).await?;
     }
     Ok(())
 }

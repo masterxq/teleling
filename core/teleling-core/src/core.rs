@@ -524,6 +524,8 @@ impl Core {
                 });
             }
             Effect::RefreshTopics(chat) => topics::refresh(self, chat),
+            Effect::Close(chat) => self.send(json!({"@type": "closeChat", "chat_id": chat})),
+            Effect::AskTopics(chat) => topics::ask(self, chat),
             Effect::Reload(thread) => {
                 let core = self.clone();
                 tokio::task::spawn_local(async move {

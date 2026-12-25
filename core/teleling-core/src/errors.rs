@@ -33,6 +33,8 @@ pub fn code(e: &Value) -> String {
         "USERNAME_NOT_OCCUPIED" | "USERNAME_INVALID" | "Not Found" | "Chat not found" | "User not found" | "Message not found" => {
             "not_found"
         }
+        "TOPIC_ID_INVALID" | "TOPIC_DELETED" => "not_found",
+        "TOPIC_CLOSED" => "forbidden",
         _ if number == 404 => "not_found",
         _ if number == 403 => "forbidden",
         _ if number == 401 => "not_registered",
@@ -54,6 +56,7 @@ mod tests {
         assert_eq!(c(429, "Too Many Requests: retry after 17"), "rate_limited:17");
         assert_eq!(c(400, "SOMETHING_NEW"), "telegram:400 SOMETHING_NEW");
         assert_eq!(c(404, "whatever"), "not_found");
+        assert_eq!((c(400, "TOPIC_CLOSED"), c(400, "TOPIC_DELETED")), ("forbidden".into(), "not_found".into()));
         assert_eq!(c(406, "FRESH_RESET_AUTHORISATION_FORBIDDEN"), "fresh_session");
         assert_eq!(c(400, "AUTH_TOKEN_INVALIDX"), "invalid_link");
         assert_eq!(c(420, "2FA_CONFIRM_WAIT_604800"), "rate_limited:604800");

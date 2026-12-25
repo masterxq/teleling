@@ -144,6 +144,10 @@ fn established(core: &Rc<Core>) {
         }
         core.set_caught_up(true);
         topics::refresh_shown(&core);
+        topics::settled(&core).await;
+        if c.generation.get() != generation {
+            return;
+        }
         core.emit("queue_empty", json!({}));
         if drain {
             wait_sent(&core, DRAIN_WAIT).await;
@@ -243,6 +247,8 @@ pub async fn keepalive(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
         }
     }
     let rtt = started.elapsed().as_millis() as u64;
+    // The device may sleep afterwards.
+    topics::settled(core).await;
     wait_sent(core, DISCONNECT_WAIT).await;
     Ok(json!({"rtt_ms": rtt}))
 }

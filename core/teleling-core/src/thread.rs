@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use crate::json::int;
 
@@ -21,6 +21,19 @@ impl Thread {
         match (chat.parse(), topic.parse::<i32>()) {
             (Ok(chat), Ok(topic)) if chat != 0 && topic > 0 => Self { chat, topic: topic.into() },
             _ => Self::default(),
+        }
+    }
+
+    /// Something was named that is no thread.
+    pub fn is_wrong(v: &Value) -> bool {
+        v.as_str().is_some_and(|s| s.contains(':')) && Self::of(v).chat == 0
+    }
+
+    /// The topic as `MessageTopic`, null for a chat.
+    pub fn message_topic(self) -> Value {
+        match self.topic {
+            0 => Value::Null,
+            topic => json!({"@type": "messageTopicForum", "forum_topic_id": topic}),
         }
     }
 
@@ -47,8 +60,6 @@ impl fmt::Display for Thread {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
-
     use super::*;
 
     #[test]
@@ -63,6 +74,7 @@ mod tests {
             json!("5:99999999999")]
         {
             assert_eq!(Thread::of(&wrong), Thread::default(), "{wrong}");
+            assert_eq!(Thread::is_wrong(&wrong), wrong.as_str().is_some_and(|s| s.contains(':')));
         }
     }
 }

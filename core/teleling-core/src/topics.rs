@@ -3,16 +3,18 @@
 //! numbers only while somebody looks at them.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use anyhow::{bail, Result};
 use serde_json::{json, Value};
 
+use crate::commands::{mark_unread, simple};
 use crate::core::{td_code, td_message, Core, Hook};
 use crate::json::{flag, int, list};
 use crate::thread::Thread;
+use crate::{ads, send};
 
 /// Most topics TDLib returns at once.
 const PAGE: i64 = 100;
@@ -23,6 +25,16 @@ const REST: usize = 10;
 /// Changes are collected this long, and a forum is not asked for again before `PAUSE`.
 const SOON: Duration = Duration::from_millis(300);
 const PAUSE: Duration = Duration::from_secs(5);
+/// How long notifications and search results wait for the topics they belong to.
+const PATIENCE: Duration = Duration::from_secs(5);
+/// Most topics loaded for the results of a search.
+const HITS: usize = 20;
+
+/// Commands that take a forum itself but none of its topics.
+const NOT_FOR_TOPICS: &[&str] = &["topics_load", "thread_archive", "thread_delete", "thread_mark_unread", "thread_join", "group_load",
+    "block", "bot_load", "bot_start"];
+/// Commands that take a topic but not the forum itself: it has no messages of its own.
+const NOT_FOR_FORUMS: &[&str] = &["send", "history_load", "set_draft", "typing", "keyboard_press"];
 
 pub struct Topics {
     /// The application is visible.
@@ -32,12 +44,48 @@ pub struct Topics {
     /// Forums being brought up to date, and when that was done last.
     refreshing: RefCell<HashSet<i64>>,
     refreshed: RefCell<HashMap<i64, Instant>>,
+    /// Forums whose topics are asked for because of notifications.
+    asking: RefCell<HashSet<i64>>,
+    /// Signalled when notifications no longer wait.
+    answered: tokio::sync::Notify,
 }
 
 impl Default for Topics {
     fn default() -> Self {
-        Self { active: Cell::new(true), turn: tokio::sync::Mutex::new(()), refreshing: RefCell::default(), refreshed: RefCell::default() }
+        Self {
+            active: Cell::new(true),
+            turn: tokio::sync::Mutex::new(()),
+            refreshing: RefCell::default(),
+            refreshed: RefCell::default(),
+            asking: RefCell::default(),
+            answered: tokio::sync::Notify::new(),
+        }
     }
+}
+
+/// Refuses commands for what they are not made for; afterwards a topic named by the command belongs to a forum.
+pub async fn admit(core: &Rc<Core>, name: &str, cmd: &Value) -> Result<()> {
+    for field in ["thread", "to"] {
+        if Thread::is_wrong(&cmd[field]) {
+            bail!("not_found");
+        }
+        let t = Thread::of(&cmd[field]);
+        if t.topic != 0 && core.mirror().chat(t.chat).is_none() {
+            core.request(json!({"@type": "getChat", "chat_id": t.chat})).await?;
+        }
+        let forum = core.mirror().holds_topics(t.chat);
+        if t.topic != 0 && !forum {
+            bail!("not_found");
+        }
+        let refused = match t.topic {
+            0 => forum && (field == "to" || NOT_FOR_FORUMS.contains(&name)),
+            _ => NOT_FOR_TOPICS.contains(&name) || ads::COMMANDS.contains(&name),
+        };
+        if refused {
+            bail!("not_supported");
+        }
+    }
+    Ok(())
 }
 
 fn page(chat: i64, offsets: &Value, limit: i64) -> Value {
@@ -48,7 +96,7 @@ fn page(chat: i64, offsets: &Value, limit: i64) -> Value {
 
 /// Command `topics_load`.
 pub async fn load(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
-    let chat = Thread::of(&cmd["thread"]).whole();
+    let chat = Thread::of(&cmd["thread"]).chat;
     if core.mirror().chat(chat).is_none() {
         core.request(json!({"@type": "getChat", "chat_id": chat})).await?;
     }
@@ -94,11 +142,15 @@ async fn load_one(core: &Rc<Core>, t: Thread, timeout: Duration) -> Result<()> {
     answer.map(|_| ())
 }
 
+/// Takes over an answer to `getForumTopics` that is not part of the list of `topics_load`.
+fn take_over(chat: i64) -> Hook {
+    Box::new(move |m, answer| list(&answer["topics"]).iter().flat_map(|raw| m.set_topic(chat, raw)).collect())
+}
+
 /// Loads some topics of a forum as far as possible.
 async fn load_some(core: &Rc<Core>, chat: i64, mut wanted: Vec<i64>, timeout: Duration) {
     if wanted.len() >= MANY {
-        let hook: Hook = Box::new(move |m, answer| list(&answer["topics"]).iter().flat_map(|raw| m.set_topic(chat, raw)).collect());
-        let Ok(answer) = core.request_with_for(page(chat, &Value::Null, PAGE), hook, timeout).await else { return };
+        let Ok(answer) = core.request_with_for(page(chat, &Value::Null, PAGE), take_over(chat), timeout).await else { return };
         let found: HashSet<i64> = list(&answer["topics"]).iter().map(|raw| int(&raw["info"]["forum_topic_id"])).collect();
         wanted.retain(|topic| !found.contains(topic));
         wanted.truncate(REST);
@@ -106,6 +158,140 @@ async fn load_some(core: &Rc<Core>, chat: i64, mut wanted: Vec<i64>, timeout: Du
     for topic in wanted {
         let _ = load_one(core, Thread { chat, topic }, timeout).await;
     }
+}
+
+/// Makes sure that TDLib has a topic: without it, reading, drafts and mute times have no effect or fail.
+pub async fn ensure(core: &Rc<Core>, t: Thread) -> Result<()> {
+    if t.topic == 0 || core.mirror().topic(t).is_some_and(|topic| topic.fresh) {
+        return Ok(());
+    }
+    if !core.connection.ready() {
+        bail!("offline");
+    }
+    load_one(core, t, Duration::from_secs(20)).await
+}
+
+/// Command `thread_open` for a topic.
+pub async fn open(core: &Rc<Core>, t: Thread) -> Result<Value> {
+    if !core.mirror().topic(t).is_some_and(|topic| topic.named()) {
+        ensure(core, t).await?;
+    }
+    let mut opened = false;
+    let mut waiting = false;
+    core.update(|m| {
+        opened = !m.view(t).is_some_and(|v| v.open);
+        // Which topics scheduled messages belong to only shows once they are loaded.
+        waiting = m.chat(t.chat).is_some_and(|c| flag(&c.raw["has_scheduled_messages"]) && c.scheduled.is_empty());
+        m.show(t, true)
+    });
+    if waiting {
+        let core = core.clone();
+        tokio::task::spawn_local(async move {
+            if send::scheduled_load(&core, t).await.is_ok() {
+                core.update(|m| m.topics_scheduled(t.chat));
+            }
+        });
+    }
+    if opened {
+        simple(core, json!({"@type": "openChat", "chat_id": t.chat})).await?;
+    }
+    Ok(json!({}))
+}
+
+/// Command `thread_pin` for a topic: it is pinned for everybody.
+pub async fn pin(core: &Rc<Core>, t: Thread, pinned: bool) -> Result<Value> {
+    let may = {
+        let mirror = core.mirror();
+        mirror.chat(t.chat).is_some_and(|c| mirror.manages_topics(c))
+    };
+    if !may {
+        bail!("forbidden");
+    }
+    // Otherwise TDLib would not report the change.
+    ensure(core, t).await?;
+    simple(core, json!({"@type": "toggleForumTopicIsPinned", "chat_id": t.chat, "forum_topic_id": t.topic, "is_pinned": pinned})).await
+}
+
+/// Command `mark_read` for a forum: reads its latest topics, each up to its newest message.
+pub async fn mark_all_read(core: &Rc<Core>, chat: i64) -> Result<Value> {
+    if !core.connection.ready() {
+        bail!("offline");
+    }
+    let answer = core.request_with(page(chat, &Value::Null, PAGE), take_over(chat)).await?;
+    for topic in list(&answer["topics"]).iter().filter(|topic| int(&topic["unread_count"]) > 0) {
+        let last = int(&topic["last_message"]["id"]);
+        if last != 0 {
+            // Never of several topics at once: TDLib takes them all for the same one.
+            simple(core, json!({"@type": "viewMessages", "chat_id": chat, "message_ids": [last],
+                "source": {"@type": "messageSourceForumTopicHistory"}, "force_read": true})).await?;
+        }
+    }
+    let marked = core.mirror().chat(chat).is_some_and(|c| flag(&c.raw["is_marked_as_unread"]));
+    if marked {
+        mark_unread(core, chat, false).await?;
+    }
+    Ok(json!({}))
+}
+
+/// Loads the topics that messages found by a search belong to, as far as their names are not known.
+pub async fn name_hits(core: &Rc<Core>, messages: &[Value]) {
+    let mut unknown: BTreeMap<i64, Vec<i64>> = BTreeMap::new();
+    {
+        let mirror = core.mirror();
+        let topics: BTreeSet<Thread> = messages.iter().map(|m| mirror.thread_of(m)).filter(|t| t.topic != 0).collect();
+        let nameless = topics.into_iter().filter(|t| !mirror.topic(*t).is_some_and(|topic| topic.named()));
+        for t in nameless.take(HITS) {
+            unknown.entry(t.chat).or_default().push(t.topic);
+        }
+    }
+    if unknown.is_empty() || !core.connection.ready() {
+        return;
+    }
+    let load = async {
+        for (chat, topics) in unknown {
+            load_some(core, chat, topics, PATIENCE).await;
+        }
+    };
+    let _ = tokio::time::timeout(PATIENCE, load).await;
+}
+
+/// Asks for the topics whose notifications wait, all of a forum together. They come in any case: without an answer
+/// by the settings of the group.
+pub fn ask(core: &Rc<Core>, chat: i64) {
+    if !core.topics.asking.borrow_mut().insert(chat) {
+        return;
+    }
+    let core = core.clone();
+    tokio::task::spawn_local(async move {
+        while core.mirror().waits_for_topics(Some(chat)) {
+            tokio::time::sleep(SOON).await;
+            let mut topics = Vec::new();
+            core.update(|m| {
+                topics = m.ask_topics(chat);
+                Vec::new()
+            });
+            if core.connection.ready() && !topics.is_empty() {
+                let _ = tokio::time::timeout(PATIENCE, load_some(&core, chat, topics.clone(), PATIENCE)).await;
+            }
+            core.update(|m| m.release_asked(chat, &topics));
+        }
+        core.topics.asking.borrow_mut().remove(&chat);
+        core.topics.answered.notify_waiters();
+    });
+}
+
+/// Returns when no notification waits for its topic.
+pub async fn settled(core: &Core) {
+    let answered = async {
+        loop {
+            let done = core.topics.answered.notified();
+            if !core.mirror().waits_for_topics(None) {
+                return;
+            }
+            done.await;
+        }
+    };
+    let _ = tokio::time::timeout(2 * PATIENCE, answered).await;
 }
 
 /// Brings the uncertain topics of a forum up to date that somebody looks at.

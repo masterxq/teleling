@@ -11,6 +11,7 @@ use crate::core::{Core, Hook};
 use crate::json::{int, list};
 use crate::mirror::CLOSED_WINDOW;
 use crate::thread::Thread;
+use crate::topics;
 
 /// Most messages TDLib returns at once.
 const PAGE: i64 = 100;
@@ -101,6 +102,10 @@ pub async fn load(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
     if core.mirror().chat(t.chat).is_none() {
         core.request(json!({"@type": "getChat", "chat_id": t.chat})).await?;
     }
+    if core.mirror().view(t).is_none() {
+        // A topic nothing is known of yet.
+        topics::ensure(core, t).await?;
+    }
     if before == 0 || window(core, t).1 == 0 {
         newest(core, t, limit as i64, !core.connection.ready()).await?;
         if window(core, t).1 == 0 && !core.connection.ready() {
@@ -132,6 +137,10 @@ pub async fn load(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
                 bail!("offline");
             }
             break;
+        }
+        if core.mirror().view(t).is_none() {
+            // The topic was deleted, or the group is no forum any more.
+            bail!("not_found");
         }
         if !window(core, t).2 {
             // The window was replaced meanwhile; goes on with the new one.

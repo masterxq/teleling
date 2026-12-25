@@ -624,7 +624,7 @@ impl Server {
             "edit" => self.happens(move |s| s.change_content(chat, id, &content)),
             "send_scheduled" => self.happens(move |s| s.send_next_scheduled(chat)),
             "delete" => self.happens(move |s| s.remove_messages(chat, &[id])),
-            "forum" => self.happens(move |s| s.set_forum(chat, flag(&r["on"]))),
+            "forum" => self.happens(move |s| s.set_forum(chat, flag(&r["on"]), flag(&r["admin"]))),
             _ => return fail(400, "UNKNOWN_ACTION"),
         }
         Ok(ok())

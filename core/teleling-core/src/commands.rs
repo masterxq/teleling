@@ -61,10 +61,12 @@ pub async fn dispatch(core: &Rc<Core>, name: &str, cmd: &Value) -> Result<Value>
         }
         _ if ads::COMMANDS.contains(&name) => {
             core.require_registered()?;
+            topics::admit(core, name, cmd).await?;
             ads::dispatch(core, name, cmd).await
         }
         _ if bots::COMMANDS.contains(&name) => {
             core.require_registered()?;
+            topics::admit(core, name, cmd).await?;
             bots::dispatch(core, name, cmd).await
         }
         _ if stickers::COMMANDS.contains(&name) => {
@@ -74,6 +76,7 @@ pub async fn dispatch(core: &Rc<Core>, name: &str, cmd: &Value) -> Result<Value>
         _ if !KNOWN.contains(&name) => bail!("unknown_command: {name}"),
         _ => {
             core.require_registered()?;
+            topics::admit(core, name, cmd).await?;
             with_account(core, name, cmd).await
         }
     }
@@ -98,7 +101,8 @@ pub async fn simple(core: &Rc<Core>, request: Value) -> Result<Value> {
 }
 
 async fn with_account(core: &Rc<Core>, name: &str, cmd: &Value) -> Result<Value> {
-    let (chat, id) = (Thread::of(&cmd["thread"]).whole(), int(&cmd["id"]));
+    let (t, id) = (Thread::of(&cmd["thread"]), int(&cmd["id"]));
+    let chat = t.chat;
     match name {
         "keepalive" => connection::keepalive(core, cmd).await,
         "threads_load" => {
@@ -106,9 +110,14 @@ async fn with_account(core: &Rc<Core>, name: &str, cmd: &Value) -> Result<Value>
             Ok(json!({"end": session::load_chats(core, flag(&cmd["archived"]), limit).await?}))
         }
         "topics_load" => topics::load(core, cmd).await,
-        "thread_open" => thread_open(core, chat).await,
+        "thread_open" => thread_open(core, t).await,
         "thread_close" => {
-            core.update(|m| m.show(chat.into(), false));
+            let open = core.mirror().view(t).is_some_and(|v| v.open);
+            core.update(|m| m.show(t, false));
+            if t.topic != 0 && !open {
+                // TDLib counts how often a chat was opened, and every topic opens it once.
+                return Ok(json!({}));
+            }
             simple(core, json!({"@type": "closeChat", "chat_id": chat})).await
         }
         "history_load" => history::load(core, cmd).await,
@@ -117,24 +126,26 @@ async fn with_account(core: &Rc<Core>, name: &str, cmd: &Value) -> Result<Value>
         "edit" => send::edit(core, cmd).await,
         "delete" => send::delete(core, cmd).await,
         "forward" => send::forward(core, cmd).await,
-        "scheduled_load" => send::scheduled_load(core, chat).await,
-        "scheduled_send" => send::scheduled_send(core, chat, cmd).await,
-        "scheduled_move" => send::scheduled_move(core, chat, id, cmd).await,
+        "scheduled_load" => send::scheduled_load(core, t).await,
+        "scheduled_send" => send::scheduled_send(core, t, cmd).await,
+        "scheduled_move" => send::scheduled_move(core, t, id, cmd).await,
         "poll_stop" => simple(core, json!({"@type": "stopPoll", "chat_id": chat, "message_id": id})).await,
         "react" => send::react(core, cmd).await,
-        "mark_read" => mark_read(core, chat, int(&cmd["up_to_id"])).await,
+        "mark_read" if core.mirror().holds_topics(chat) && t.topic == 0 => topics::mark_all_read(core, chat).await,
+        "mark_read" => mark_read(core, t, int(&cmd["up_to_id"])).await,
         "thread_mark_unread" => mark_unread(core, chat, flag(&cmd["marked"])).await,
         "typing" => {
             let action = if flag(&cmd["started"]) { "chatActionTyping" } else { "chatActionCancel" };
-            simple(core, json!({"@type": "sendChatAction", "chat_id": chat, "business_connection_id": "",
-                "action": {"@type": action}})).await
+            simple(core, json!({"@type": "sendChatAction", "chat_id": chat, "topic_id": t.message_topic(),
+                "business_connection_id": "", "action": {"@type": action}})).await
         }
-        "set_draft" => set_draft(core, chat, text(&cmd["text"])).await,
-        "thread_mute" => thread_mute(core, chat, int(&cmd["until"])).await,
+        "set_draft" => set_draft(core, t, text(&cmd["text"])).await,
+        "thread_mute" => thread_mute(core, t, int(&cmd["until"])).await,
         "thread_archive" => {
             let list = if flag(&cmd["archived"]) { "chatListArchive" } else { "chatListMain" };
             simple(core, json!({"@type": "addChatToList", "chat_id": chat, "chat_list": {"@type": list}})).await
         }
+        "thread_pin" if t.topic != 0 => topics::pin(core, t, flag(&cmd["pinned"])).await,
         "thread_pin" => {
             let archived = core.mirror().chat(chat).is_some_and(|c| c.position().0);
             let list = if archived { "chatListArchive" } else { "chatListMain" };
@@ -229,7 +240,7 @@ pub async fn fetch_file(core: &Core, file: i64, priority: i64, timeout: Duration
 /// The file a command means by `thread`, `id`, `index` and `thumbnail`.
 fn message_file(core: &Core, cmd: &Value) -> Result<i64> {
     let mirror = core.mirror();
-    let message = mirror.message(Thread::of(&cmd["thread"]).whole(), int(&cmd["id"]));
+    let message = mirror.message(Thread::of(&cmd["thread"]).chat, int(&cmd["id"]));
     let parts = message.map(|m| translate::parts(&m["content"])).unwrap_or_default();
     let part = usize::try_from(int(&cmd["index"])).ok().and_then(|i| parts.get(i));
     let file = part.map_or(0, |p| int(&if flag(&cmd["thumbnail"]) { p.thumb } else { p.file }["id"]));
@@ -239,25 +250,32 @@ fn message_file(core: &Core, cmd: &Value) -> Result<i64> {
     Ok(file)
 }
 
-async fn thread_open(core: &Rc<Core>, chat: i64) -> Result<Value> {
-    if core.mirror().chat(chat).is_none() {
-        core.request(json!({"@type": "getChat", "chat_id": chat})).await?;
+async fn thread_open(core: &Rc<Core>, t: Thread) -> Result<Value> {
+    if core.mirror().chat(t.chat).is_none() {
+        core.request(json!({"@type": "getChat", "chat_id": t.chat})).await?;
     }
-    core.update(|m| m.show(chat.into(), true));
-    simple(core, json!({"@type": "openChat", "chat_id": chat})).await
+    if t.topic != 0 {
+        return topics::open(core, t).await;
+    }
+    core.update(|m| m.show(t, true));
+    simple(core, json!({"@type": "openChat", "chat_id": t.chat})).await
 }
 
-async fn mark_read(core: &Rc<Core>, chat: i64, up_to: i64) -> Result<Value> {
+async fn mark_read(core: &Rc<Core>, t: Thread, up_to: i64) -> Result<Value> {
+    topics::ensure(core, t).await?;
     let (ids, marked) = {
         let mirror = core.mirror();
-        let Some(c) = mirror.chat(chat) else { bail!("not_found") };
+        let state = mirror.state(t);
+        if state.is_null() {
+            bail!("not_found");
+        }
         let last = match up_to {
-            0 => int(&c.raw["last_message"]["id"]),
+            0 => int(&state["last_message"]["id"]),
             id => id,
         };
-        let read = int(&c.raw["last_read_inbox_message_id"]);
+        let read = int(&state["last_read_inbox_message_id"]);
         // Each of them: channels count views, mentions are read one by one. TDLib takes up to 100.
-        let mut ids: Vec<i64> = match mirror.window(chat.into()) {
+        let mut ids: Vec<i64> = match mirror.window(t) {
             Some(w) if last > read => w.messages.range(read + 1..=last).rev().take(99).map(|(id, _)| *id).collect(),
             _ => Vec::new(),
         };
@@ -265,24 +283,26 @@ async fn mark_read(core: &Rc<Core>, chat: i64, up_to: i64) -> Result<Value> {
             ids.push(last);
         }
         ids.sort_unstable();
-        (ids, flag(&c.raw["is_marked_as_unread"]))
+        (ids, flag(&state["is_marked_as_unread"]))
     };
     if marked {
-        mark_unread(core, chat, false).await?;
+        mark_unread(core, t.chat, false).await?;
     }
     if ids.is_empty() {
         return Ok(json!({}));
     }
-    simple(core, json!({"@type": "viewMessages", "chat_id": chat, "message_ids": ids,
-        "source": {"@type": "messageSourceChatHistory"}, "force_read": true})).await
+    let source = if t.topic == 0 { "messageSourceChatHistory" } else { "messageSourceForumTopicHistory" };
+    simple(core, json!({"@type": "viewMessages", "chat_id": t.chat, "message_ids": ids, "source": {"@type": source},
+        "force_read": true})).await
 }
 
-async fn mark_unread(core: &Rc<Core>, chat: i64, marked: bool) -> Result<Value> {
+pub async fn mark_unread(core: &Rc<Core>, chat: i64, marked: bool) -> Result<Value> {
     simple(core, json!({"@type": "toggleChatIsMarkedAsUnread", "chat_id": chat, "is_marked_as_unread": marked})).await
 }
 
-async fn set_draft(core: &Rc<Core>, chat: i64, draft: &str) -> Result<Value> {
-    let mut request = json!({"@type": "setChatDraftMessage", "chat_id": chat});
+async fn set_draft(core: &Rc<Core>, t: Thread, draft: &str) -> Result<Value> {
+    topics::ensure(core, t).await?;
+    let mut request = json!({"@type": "setChatDraftMessage", "chat_id": t.chat, "topic_id": t.message_topic()});
     if !draft.trim().is_empty() {
         let text = json!({"@type": "formattedText", "text": draft, "entities": []});
         request["draft_message"] = json!({"@type": "draftMessage", "date": now_ms() / 1000, "effect_id": 0,
@@ -291,10 +311,11 @@ async fn set_draft(core: &Rc<Core>, chat: i64, draft: &str) -> Result<Value> {
     simple(core, request).await
 }
 
-async fn thread_mute(core: &Rc<Core>, chat: i64, until: i64) -> Result<Value> {
-    let mut settings = match core.mirror().chat(chat) {
-        Some(c) => c.raw["notification_settings"].clone(),
-        None => bail!("not_found"),
+async fn thread_mute(core: &Rc<Core>, t: Thread, until: i64) -> Result<Value> {
+    topics::ensure(core, t).await?;
+    let mut settings = match core.mirror().state(t) {
+        Value::Null => bail!("not_found"),
+        state => state["notification_settings"].clone(),
     };
     if !settings.is_object() {
         settings = json!({"@type": "chatNotificationSettings"});
@@ -304,7 +325,14 @@ async fn thread_mute(core: &Rc<Core>, chat: i64, until: i64) -> Result<Value> {
         -1 => FOREVER,
         until => (until.saturating_sub(now_ms() - 999) / 1000).clamp(0, FOREVER),
     });
-    simple(core, json!({"@type": "setChatNotificationSettings", "chat_id": chat, "notification_settings": settings})).await
+    let mut request = json!({"chat_id": t.chat, "notification_settings": settings});
+    if t.topic == 0 {
+        request["@type"] = json!("setChatNotificationSettings");
+    } else {
+        request["@type"] = json!("setForumTopicNotificationSettings");
+        request["forum_topic_id"] = json!(t.topic);
+    }
+    simple(core, request).await
 }
 
 async fn thread_delete(core: &Rc<Core>, chat: i64, everyone: bool) -> Result<Value> {
@@ -345,7 +373,7 @@ async fn message_properties(core: &Rc<Core>, chat: i64, id: i64) -> Result<Value
 
 async fn search(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
     let (query, from) = (text(&cmd["text"]).trim(), text(&cmd["from"]));
-    let chat = Thread::of(&cmd["thread"]).whole();
+    let Thread { chat, topic } = Thread::of(&cmd["thread"]);
     let limit = match int(&cmd["limit"]) {
         l if l <= 0 => 50,
         l => l.min(100),
@@ -373,8 +401,8 @@ async fn search(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
         }
     }
     let request = if chat != 0 {
-        json!({"@type": "searchChatMessages", "chat_id": chat, "query": query, "from_message_id": from.parse::<i64>().unwrap_or(0),
-            "offset": 0, "limit": limit})
+        json!({"@type": "searchChatMessages", "chat_id": chat, "topic_id": Thread { chat, topic }.message_topic(), "query": query,
+            "from_message_id": from.parse::<i64>().unwrap_or(0), "offset": 0, "limit": limit})
     } else {
         json!({"@type": "searchMessages", "query": query, "offset": from, "limit": limit, "min_date": 0, "max_date": 0})
     };
@@ -383,6 +411,7 @@ async fn search(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
         Vec::new()
     });
     let found = core.request_with(request, hook).await?;
+    topics::name_hits(core, list(&found["messages"])).await;
     let next = match int(&found["next_from_message_id"]) {
         _ if chat == 0 => text(&found["next_offset"]).to_owned(),
         0 => String::new(),
@@ -486,7 +515,14 @@ async fn link_resolve(core: &Rc<Core>, url: &str) -> Result<Value> {
                 0 => Ok(unsupported),
                 id => {
                     let chat = core.request(json!({"@type": "getChat", "chat_id": id})).await?;
-                    Ok(thread(&chat, int(&info["message"]["id"])))
+                    let mut found = thread(&chat, int(&info["message"]["id"]));
+                    let mirror = core.mirror();
+                    // The link may name the topic without a message, or neither of them.
+                    let topic = [&info["topic_id"], &info["message"]["topic_id"]].into_iter().find(|t| t.is_object());
+                    if topic.is_some() || info["message"].is_object() {
+                        found["thread"] = json!(mirror.thread_in(id, topic.unwrap_or(&Value::Null)).to_string());
+                    }
+                    Ok(found)
                 }
             }
         }

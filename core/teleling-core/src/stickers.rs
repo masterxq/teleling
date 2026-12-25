@@ -115,7 +115,7 @@ async fn search(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
     let (offset, limit) = page(cmd);
     if !flag(&cmd["online"]) {
         // TDLib wants a chat, and has no offset here.
-        let chat = match Thread::of(&cmd["thread"]).whole() {
+        let chat = match Thread::of(&cmd["thread"]).chat {
             0 => core.mirror().me(),
             chat => chat,
         };

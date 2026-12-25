@@ -54,7 +54,7 @@ impl Ads {
 }
 
 pub async fn dispatch(core: &Rc<Core>, name: &str, cmd: &Value) -> Result<Value> {
-    let (chat, id) = (Thread::of(&cmd["thread"]).whole(), int(&cmd["id"]));
+    let (chat, id) = (Thread::of(&cmd["thread"]).chat, int(&cmd["id"]));
     match name {
         "ads_load" => Ok(json!({"ad": load(core, chat).await?})),
         "ads_search" => search(core, text(&cmd["text"]).trim()).await,

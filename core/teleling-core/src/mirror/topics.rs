@@ -4,8 +4,9 @@
 //! newest message or the order. So these are kept here from the messages, and a topic whose numbers cannot be known
 //! that way is marked `stale` and loaded again once somebody looks at it.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::ops::Bound;
+use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
@@ -16,6 +17,11 @@ use crate::translate;
 
 /// Every forum has it; messages without a topic are in there.
 pub const GENERAL: i64 = 1;
+/// After this time what is known about a topic that TDLib may have forgotten is asked for again before a notification,
+/// and after the shorter one a topic that could not be loaded.
+const TRUSTED: Duration = Duration::from_secs(15 * 60);
+const RETRY: Duration = Duration::from_secs(60);
+const MOMENT: Duration = Duration::from_secs(5);
 /// Fields of `updateForumTopic`.
 const UPDATED: [&str; 8] = [
     "is_pinned", "last_read_inbox_message_id", "last_read_outbox_message_id", "unread_mention_count", "unread_reaction_count",
@@ -34,13 +40,24 @@ pub struct Topic {
     /// Own mute time as in `Chat::mute`; `None` = that of the group.
     pub(super) mute: Option<i64>,
     pub view: View,
+    /// When it was asked for or reported last.
+    pub(super) asked: Option<Instant>,
     /// Newest message that was notified.
     pub(super) notified: i64,
 }
 
 impl Default for Topic {
     fn default() -> Self {
-        Self { raw: json!({}), known: false, fresh: false, stale: false, mute: None, view: View::default(), notified: 0 }
+        Self {
+            raw: json!({}),
+            known: false,
+            fresh: false,
+            stale: false,
+            mute: None,
+            view: View::default(),
+            asked: None,
+            notified: 0,
+        }
     }
 }
 
@@ -225,6 +242,11 @@ impl Mirror {
         if let Some(v) = self.view_mut(t) {
             v.open = open;
         }
+        if let Some(topic) = self.topic_mut(t).filter(|topic| open && !topic.fresh) {
+            // TDLib may have forgotten it, and then does not report changes; not one that it had a moment ago.
+            topic.fresh = topic.known && topic.asked.is_some_and(|at| at.elapsed() < MOMENT);
+            topic.stale |= !topic.fresh;
+        }
         if let Some(c) = self.chat_mut(t.chat).filter(|c| !c.shown()) {
             // TDLib may forget the topics from now on.
             c.topics.values_mut().for_each(|topic| topic.fresh = false);
@@ -238,6 +260,62 @@ impl Mirror {
             Vec::new()
         }
     }
+
+    /// The scheduled messages of a forum were loaded: reports the topics that have some.
+    pub fn topics_scheduled(&self, chat: i64) -> Vec<Effect> {
+        let scheduled = self.chat(chat).into_iter().flat_map(|c| c.scheduled.values());
+        scheduled.map(|m| Effect::Thread(self.thread_of(m))).collect()
+    }
+
+    // ------------------------------------------------------------------------------------------- notifications
+
+    /// Whether a topic has to be asked for before one of its messages is notified: neither its name nor its mute time
+    /// is known, or the user may have muted it on another device meanwhile.
+    pub(super) fn doubtful(&self, t: Thread) -> bool {
+        if t.topic == 0 {
+            return false;
+        }
+        let Some(topic) = self.topic(t) else { return true };
+        let trusted = if topic.known { TRUSTED } else { RETRY };
+        let settled = topic.known && (topic.fresh || self.muted(t));
+        !settled && topic.asked.is_none_or(|at| at.elapsed() > trusted)
+    }
+
+    #[cfg(test)]
+    pub fn forget_when_asked(&mut self, t: Thread, at: Option<Instant>) {
+        if let Some(topic) = self.topic_mut(t) {
+            topic.asked = at;
+        }
+    }
+
+    /// Whether notifications wait for a topic of this forum, or of any.
+    pub fn waits_for_topics(&self, chat: Option<i64>) -> bool {
+        self.asking.iter().any(|m| chat.is_none_or(|chat| chat == int(&m["chat_id"])))
+    }
+
+    /// The topics that notifications wait for. They are not asked for again soon, whatever the answer.
+    pub fn ask_topics(&mut self, chat: i64) -> Vec<i64> {
+        let waiting = self.asking.iter().filter(|m| int(&m["chat_id"]) == chat).map(|m| self.thread_of(m));
+        let topics: BTreeSet<i64> = waiting.map(|t| t.topic).filter(|topic| *topic != 0).collect();
+        for topic in &topics {
+            if let Some(topic) = self.topic_mut(Thread { chat, topic: *topic }) {
+                topic.asked = Some(Instant::now());
+            }
+        }
+        topics.into_iter().collect()
+    }
+
+    /// Notifies the messages of these topics by what is known now.
+    pub fn release_asked(&mut self, chat: i64, topics: &[i64]) -> Vec<Effect> {
+        let (ready, waiting): (Vec<Value>, Vec<Value>) = std::mem::take(&mut self.asking).into_iter().partition(|m| {
+            let t = self.thread_of(m);
+            t.chat == chat && (t.topic == 0 || topics.contains(&t.topic))
+        });
+        self.asking = waiting;
+        ready.iter().filter_map(|m| self.notify_now(m)).collect()
+    }
+
+    // -------------------------------------------------------------------------------------------------- reading
 
     /// Asks for the uncertain topics of a forum that is shown.
     pub fn refresh(&self, chat: i64) -> Option<Effect> {
@@ -267,6 +345,7 @@ impl Mirror {
         c.paging.others.insert(t.topic);
         let topic = c.topics.entry(t.topic).or_default();
         topic.raw = raw.clone();
+        topic.asked = Some(Instant::now());
         (topic.known, topic.fresh, topic.stale) = (true, shown, false);
         topic.mute = own_mute(&raw["notification_settings"]);
         let last = &raw["last_message"];
@@ -283,7 +362,13 @@ impl Mirror {
     pub fn drop_topic(&mut self, t: Thread) -> Vec<Effect> {
         let Some(topic) = self.chat_mut(t.chat).and_then(|c| c.topics.remove(&t.topic)) else { return Vec::new() };
         self.drop_message_files(t.chat, |_| true);
+        let mut waiting = std::mem::take(&mut self.asking);
+        waiting.retain(|m| self.thread_of(m) != t);
+        self.asking = waiting;
         let mut effects = Vec::new();
+        if topic.view.open {
+            effects.push(Effect::Close(t.chat));
+        }
         if topic.notified != 0 {
             effects.push(Effect::NotifyClear(t));
         }
@@ -316,6 +401,7 @@ impl Mirror {
             set(&mut topic.raw, field, u[field].clone());
         }
         topic.mute = own_mute(&u["notification_settings"]);
+        topic.asked = Some(Instant::now());
         if int(&u["last_read_inbox_message_id"]) != read {
             topic.count_unread();
         }

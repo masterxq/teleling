@@ -226,15 +226,15 @@ fn sendable(content: &Value) -> &'static str {
 }
 
 /// Refuses what the chat does not allow before anything of it is sent.
-fn check(core: &Core, chat: i64, albums: &[Vec<Value>]) -> Result<()> {
+fn check(core: &Core, t: Thread, albums: &[Vec<Value>]) -> Result<()> {
     let mirror = core.mirror();
     // TDLib knows whether an unknown one exists.
-    let Some(c) = mirror.chat(chat) else { return Ok(()) };
+    let Some(c) = mirror.chat(t.chat) else { return Ok(()) };
     let channel = mirror.chat_kind(c) == "channel";
     for content in albums.iter().flatten() {
         let what = sendable(content);
         let (_, permission) = SENDABLE.iter().find(|(name, _)| *name == what).expect("every kind is listed");
-        if !mirror.allowed(c, permission) || (channel && what == "poll" && !flag(&content["is_anonymous"])) {
+        if !mirror.may_send(t, c, permission) || (channel && what == "poll" && !flag(&content["is_anonymous"])) {
             bail!("forbidden");
         }
     }
@@ -276,29 +276,29 @@ fn options(core: &Core, chat: i64, cmd: &Value) -> Result<Value> {
 pub async fn send(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
     core.require_registered()?;
     let _turn = core.send_turn.lock().await;
-    let chat = Thread::of(&cmd["thread"]).whole();
-    let options = options(core, chat, cmd)?;
+    let t = Thread::of(&cmd["thread"]);
+    let options = options(core, t.chat, cmd)?;
     let albums = contents(core, cmd).await?;
     let reply_to = int(&cmd["reply_to"]);
-    let sent = send_albums(core, chat, albums, reply_to, &options).await?;
+    let sent = send_albums(core, t, albums, reply_to, &options).await?;
     if options["scheduling_state"].is_null() {
-        bots::sent(core, chat, reply_to, cmd["location"].is_object()).await;
+        bots::sent(core, t, reply_to, cmd["location"].is_object()).await;
     }
     Ok(json!({"ids": sent}))
 }
 
 /// Sends one message that does not come from a command `send`, in turn with those that do.
-pub async fn send_one(core: &Rc<Core>, chat: i64, content: Value, reply_to: i64) -> Result<Vec<i64>> {
+pub async fn send_one(core: &Rc<Core>, t: Thread, content: Value, reply_to: i64) -> Result<Vec<i64>> {
     let _turn = core.send_turn.lock().await;
-    send_albums(core, chat, vec![vec![content]], reply_to, &json!({"@type": "messageSendOptions"})).await
+    send_albums(core, t, vec![vec![content]], reply_to, &json!({"@type": "messageSendOptions"})).await
 }
 
 /// The first one is the reply.
-async fn send_albums(core: &Rc<Core>, chat: i64, albums: Vec<Vec<Value>>, reply_to: i64, options: &Value) -> Result<Vec<i64>> {
-    check(core, chat, &albums)?;
+async fn send_albums(core: &Rc<Core>, t: Thread, albums: Vec<Vec<Value>>, reply_to: i64, options: &Value) -> Result<Vec<i64>> {
+    check(core, t, &albums)?;
     let mut sent = Vec::new();
     for (i, mut album) in albums.into_iter().enumerate() {
-        let mut request = json!({"chat_id": chat, "options": options});
+        let mut request = json!({"chat_id": t.chat, "topic_id": t.message_topic(), "options": options});
         if i == 0 && reply_to != 0 {
             request["reply_to"] = json!({"@type": "inputMessageReplyToMessage", "message_id": reply_to,
                 "checklist_task_id": 0, "poll_option_id": ""});
@@ -315,10 +315,10 @@ async fn send_albums(core: &Rc<Core>, chat: i64, albums: Vec<Vec<Value>>, reply_
     Ok(sent)
 }
 
-pub async fn scheduled_load(core: &Rc<Core>, chat: i64) -> Result<Value> {
-    let hook: Hook = Box::new(move |m, found| m.set_scheduled(chat, list(&found["messages"])));
-    core.request_with(json!({"@type": "getChatScheduledMessages", "chat_id": chat}), hook).await?;
-    Ok(json!({"messages": core.mirror().scheduled_json(chat.into())}))
+pub async fn scheduled_load(core: &Rc<Core>, t: Thread) -> Result<Value> {
+    let hook: Hook = Box::new(move |m, found| m.set_scheduled(t.chat, list(&found["messages"])));
+    core.request_with(json!({"@type": "getChatScheduledMessages", "chat_id": t.chat}), hook).await?;
+    Ok(json!({"messages": core.mirror().scheduled_json(t)}))
 }
 
 async fn set_schedule(core: &Rc<Core>, chat: i64, id: i64, state: Value) -> Result<()> {
@@ -330,38 +330,38 @@ async fn set_schedule(core: &Rc<Core>, chat: i64, id: i64, state: Value) -> Resu
 }
 
 /// Reports a change even if TDLib has nothing to say about it.
-fn scheduled_changed(core: &Rc<Core>, chat: i64) {
-    core.update(|_| vec![Effect::Scheduled(chat.into())]);
+fn scheduled_changed(core: &Rc<Core>, t: Thread) {
+    core.update(|_| vec![Effect::Scheduled(t)]);
 }
 
-pub async fn scheduled_send(core: &Rc<Core>, chat: i64, cmd: &Value) -> Result<Value> {
+pub async fn scheduled_send(core: &Rc<Core>, t: Thread, cmd: &Value) -> Result<Value> {
     let mut wanted: Vec<(i64, i64)> = {
         let mirror = core.mirror();
-        let album = |id: i64| mirror.message(chat, id).map_or(0, |m| int(&m["media_album_id"]));
+        let album = |id: i64| mirror.message(t.chat, id).map_or(0, |m| int(&m["media_album_id"]));
         list(&cmd["ids"]).iter().map(int).map(|id| (id, album(id))).collect()
     };
     // TDLib sends the whole album with its first part.
     let mut albums = std::collections::HashSet::new();
     wanted.retain(|(_, album)| *album == 0 || albums.insert(*album));
     for (id, _) in wanted {
-        set_schedule(core, chat, id, Value::Null).await?;
+        set_schedule(core, t.chat, id, Value::Null).await?;
     }
-    scheduled_changed(core, chat);
+    scheduled_changed(core, t);
     Ok(json!({}))
 }
 
-pub async fn scheduled_move(core: &Rc<Core>, chat: i64, id: i64, cmd: &Value) -> Result<Value> {
+pub async fn scheduled_move(core: &Rc<Core>, t: Thread, id: i64, cmd: &Value) -> Result<Value> {
     if int(&cmd["send_at"]) <= 0 && !flag(&cmd["when_online"]) {
         bail!("invalid_command: no time");
     }
-    let state = schedule(core, chat, cmd)?;
-    set_schedule(core, chat, id, state).await?;
-    scheduled_changed(core, chat);
+    let state = schedule(core, t.chat, cmd)?;
+    set_schedule(core, t.chat, id, state).await?;
+    scheduled_changed(core, t);
     Ok(json!({}))
 }
 
 pub async fn resend(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
-    let request = json!({"@type": "resendMessages", "chat_id": Thread::of(&cmd["thread"]).whole(), "message_ids": [int(&cmd["id"])],
+    let request = json!({"@type": "resendMessages", "chat_id": Thread::of(&cmd["thread"]).chat, "message_ids": [int(&cmd["id"])],
         "paid_message_star_count": 0});
     let sent = ids(&core.request(request).await?);
     if sent.is_empty() {
@@ -371,7 +371,7 @@ pub async fn resend(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
 }
 
 pub async fn edit(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
-    let (chat, id) = (Thread::of(&cmd["thread"]).whole(), int(&cmd["id"]));
+    let (chat, id) = (Thread::of(&cmd["thread"]).chat, int(&cmd["id"]));
     let is_text = {
         let mirror = core.mirror();
         mirror.message(chat, id).is_none_or(|m| kind(&m["content"]) == "messageText")
@@ -391,19 +391,20 @@ pub async fn edit(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
 pub async fn delete(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
     let ids: Vec<i64> = list(&cmd["ids"]).iter().map(int).collect();
     let everyone = text(&cmd["scope"]) == "everyone";
-    core.request(json!({"@type": "deleteMessages", "chat_id": Thread::of(&cmd["thread"]).whole(), "message_ids": ids, "revoke": everyone}))
+    core.request(json!({"@type": "deleteMessages", "chat_id": Thread::of(&cmd["thread"]).chat, "message_ids": ids, "revoke": everyone}))
         .await?;
     Ok(json!({}))
 }
 
 pub async fn forward(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
     let _turn = core.send_turn.lock().await;
-    let options = options(core, Thread::of(&cmd["to"]).whole(), cmd)?;
+    let to = Thread::of(&cmd["to"]);
+    let options = options(core, to.chat, cmd)?;
     let mut messages: Vec<i64> = list(&cmd["ids"]).iter().map(int).collect();
     // TDLib wants them in order.
     messages.sort_unstable();
-    let request = json!({"@type": "forwardMessages", "chat_id": Thread::of(&cmd["to"]).whole(), "from_chat_id": Thread::of(&cmd["thread"]).whole(),
-        "message_ids": messages, "options": options, "send_copy": false, "remove_caption": false});
+    let request = json!({"@type": "forwardMessages", "chat_id": to.chat, "topic_id": to.message_topic(),
+        "from_chat_id": Thread::of(&cmd["thread"]).chat, "message_ids": messages, "options": options, "send_copy": false, "remove_caption": false});
     let sent = ids(&core.request(request).await?);
     if sent.is_empty() {
         bail!("forbidden");
@@ -412,7 +413,7 @@ pub async fn forward(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
 }
 
 pub async fn react(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
-    let mut request = json!({"chat_id": Thread::of(&cmd["thread"]).whole(), "message_id": int(&cmd["id"]),
+    let mut request = json!({"chat_id": Thread::of(&cmd["thread"]).chat, "message_id": int(&cmd["id"]),
         "reaction_type": {"@type": "reactionTypeEmoji", "emoji": text(&cmd["emoji"])}});
     if flag(&cmd["remove"]) {
         request["@type"] = json!("removeMessageReaction");
