@@ -39,12 +39,10 @@ Item {
 
     function open(ad, media) {
         tell("ad_clicked", fields(ad, { media: !!media }));
-        if (ad.trusted) {
+        if (ad.trusted)
             win.openTelegramLink(ad.url);
-        } else {
-            current = ad;
-            linkDialog.open();
-        }
+        else
+            win.askToOpen(ad.url);
     }
     // A video with sound plays, everything else leads to where the ad does.
     function openMedia(ad) {
@@ -76,7 +74,7 @@ Item {
         reportCommand.commandId = -1;
         menu.close();
         infoDialog.close();
-        linkDialog.close();
+        win.closeLinkQuestion();
         reportDialog.close();
     }
 
@@ -127,40 +125,6 @@ Item {
                     text: root.current.additional_info || ""
                 }
             }
-        }
-    }
-
-    LazyPopup {
-        id: linkDialog
-        objectName: "adLinkDialog"
-        sourceComponent: Kirigami.Dialog {
-            id: dialog
-            title: i18nc("@title:dialog", "Open this address?")
-            standardButtons: Kirigami.Dialog.Cancel
-            preferredWidth: Kirigami.Units.gridUnit * 20
-            padding: Kirigami.Units.largeSpacing
-            ColumnLayout {
-                spacing: Kirigami.Units.largeSpacing
-                PlainText {
-                    objectName: "adAddress"
-                    text: root.current.url || ""
-                    wrapMode: Text.WrapAnywhere
-                }
-            }
-            customFooterActions: [
-                Kirigami.Action {
-                    text: i18nc("@action:button an address", "Open")
-                    icon.name: "internet-services"
-                    onTriggered: {
-                        dialog.close();
-                        const url = root.current.url || "";
-                        if (/^https?:/i.test(url))
-                            Teleling.openExternally(url);
-                        else
-                            root.win.openTelegramLink(url);
-                    }
-                }
-            ]
         }
     }
 

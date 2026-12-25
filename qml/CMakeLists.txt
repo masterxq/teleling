@@ -24,6 +24,8 @@ qt_add_qml_module(teleling_qml
         components/AdSeen.qml
         components/AudioAttachment.qml
         components/AvatarPicker.qml
+        components/BotActions.qml
+        components/BotButtons.qml
         components/BusyBar.qml
         components/CodeEntry.qml
         components/Composer.qml
@@ -36,6 +38,7 @@ qt_add_qml_module(teleling_qml
         components/FloatingActionButton.qml
         components/FormPage.qml
         components/LazyPopup.qml
+        components/LinkDialog.qml
         components/LocationDialog.qml
         components/MainButton.qml
         components/MediaAttachment.qml

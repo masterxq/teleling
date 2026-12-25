@@ -669,7 +669,8 @@ qint64 TelelingApi::request(const QString &cmd, const QVariantMap &fields)
         QStringLiteral("stickers_search"),     QStringLiteral("sticker_favorite"),     QStringLiteral("sticker_recent_remove"),
         QStringLiteral("gifs_load"),           QStringLiteral("gif_save"),             QStringLiteral("ads_load"),
         QStringLiteral("ad_viewed"),           QStringLiteral("ad_clicked"),           QStringLiteral("ad_report"),
-        QStringLiteral("ads_search"),
+        QStringLiteral("ads_search"),          QStringLiteral("bot_load"),             QStringLiteral("bot_start"),
+        QStringLiteral("button_press"),        QStringLiteral("keyboard_press"),       QStringLiteral("keyboard_hide"),
     };
     if (!known.contains(cmd)) {
         qCWarning(lcUi) << "not a command for the pages:" << cmd;

@@ -64,6 +64,7 @@ public:
         LocationRole,
         ContactRole,
         PollRole,
+        ButtonsRole,
         CanSaveRole,
         FirstOfGroupRole,
         LastOfGroupRole,

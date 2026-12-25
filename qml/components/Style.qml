@@ -62,6 +62,10 @@ QtObject {
         return /\.(mp3|m4a|ogg|oga|opus|flac|wav|aac)$/i.test(path);
     }
 
+    // Text of others for controls that take markup and cannot be told not to: no "<" starts a tag any more.
+    function plain(text) {
+        return text.replace(/</g, "<\u200b");
+    }
     // Escapes text for StyledText and marks every occurrence of query (case-insensitive) in bold with the
     // given color; no links (search results).
     function highlight(text, query, color) {

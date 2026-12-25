@@ -33,10 +33,59 @@ QQC2.Control {
     property bool ownChat: false
     // Messages wait for their time in this chat.
     property bool hasScheduled: false
+    // Keyboard of a bot (thread.keyboard) or null; open while it is shown, never together with the on-screen keyboard.
+    property var keyboard: null
+    readonly property bool hasKeyboard: !!keyboard && (keyboard.rows || []).length > 0
+    property bool keyboardOpen: false
+    // The key waiting for the core, as "<row>:<column>".
+    property string busyKey
+    signal keyPressed(int row, int column, var key)
+    // It was put away with its button (or system back).
+    signal keyboardHidden()
+    function hideKeyboard() {
+        keyboardOpen = false;
+        keyboardHidden();
+    }
+    // The user does not want to answer this message any more.
+    signal replyDropped(var message)
+    onHasKeyboardChanged: if (!hasKeyboard) keyboardOpen = false
+    function openKeyboard() {
+        if (!hasKeyboard)
+            return;
+        Qt.inputMethod.commit();
+        // Without the focus the on-screen keyboard goes; a real one can go on typing.
+        if (Kirigami.Settings.isMobile || Qt.inputMethod.visible) {
+            field.focus = false;
+            Qt.inputMethod.hide();
+        }
+        keyboardOpen = true;
+    }
+    Connections {
+        target: Qt.inputMethod
+        function onVisibleChanged() {
+            if (Qt.inputMethod.visible)
+                root.keyboardOpen = false;
+        }
+    }
+    // Commands of the bot ({command, description}), offered while "/…" is typed.
+    property var commands: []
+    readonly property var commandCandidates: {
+        const match = editing ? null : /^\/([^\s@]*)$/.exec(field.text);
+        return match ? commands.filter(c => c.command.toLowerCase().startsWith(match[1].toLowerCase())) : [];
+    }
+    function pickCommand(command) {
+        // What the on-screen keyboard still composes belongs to the text that goes.
+        Qt.inputMethod.commit();
+        field.text = "/" + command + " ";
+        field.cursorPosition = field.length;
+        field.forceActiveFocus();
+    }
     readonly property bool empty: field.text.length === 0 && field.preeditText.length === 0 && attachments.length === 0
     function may(kind) {
         return can[kind] !== false;
     }
+    // What the bot wants to be told (one line)
+    readonly property string hint: keyboard ? Style.plain((keyboard.placeholder || "").replace(/\s+/g, " ")) : ""
     readonly property bool canAttach: ["file", "image", "video", "audio"].some(may)
     // Pictures and videos go as the original files: chosen, or because the chat takes them only like that.
     property bool asFileChosen: false
@@ -67,6 +116,9 @@ QQC2.Control {
     // still running for the previous chat is ended there.
     function load(thread, draft) {
         stopTyping();
+        // Leaving the chat is no answer to the bot.
+        replyTo = null;
+        keyboardOpen = false;
         cancel();
         voice.cancel();
         threadId = thread;
@@ -149,6 +201,8 @@ QQC2.Control {
     function cancel() {
         if (editing)
             field.text = "";
+        else if (replyTo)
+            replyDropped(replyTo);
         editing = null;
         replyTo = null;
         mentions = [];
@@ -531,6 +585,44 @@ QQC2.Control {
             text: i18n("Nothing is taken out: the file may tell where and when it was taken.")
         }
 
+        // commands of the bot while typing "/…"
+        ListView {
+            id: commandList
+            objectName: "commandList"
+            visible: count > 0
+            Layout.fillWidth: true
+            implicitHeight: Math.min(contentHeight, applicationWindow().height * 0.4)
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            model: root.commandCandidates
+            QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
+            delegate: QQC2.ItemDelegate {
+                id: command
+                objectName: "botCommand"
+                required property var modelData
+                width: ListView.view.width
+                implicitHeight: Style.touchTarget
+                focusPolicy: Qt.TabFocus
+                text: "/" + modelData.command
+                onClicked: root.pickCommand(modelData.command)
+                contentItem: RowLayout {
+                    spacing: Kirigami.Units.largeSpacing
+                    QQC2.Label {
+                        text: command.text
+                        textFormat: Text.PlainText
+                        font.weight: Font.DemiBold
+                    }
+                    QQC2.Label {
+                        Layout.fillWidth: true
+                        text: command.modelData.description || ""
+                        textFormat: Text.PlainText
+                        elide: Text.ElideRight
+                        color: Kirigami.Theme.disabledTextColor
+                    }
+                }
+            }
+        }
+
         // mention suggestions while typing "@…" in a group
         ColumnLayout {
             visible: root.mentionCandidates.length > 0
@@ -607,7 +699,7 @@ QQC2.Control {
                     id: field
                     objectName: "composerField"
                     enabled: root.may("text") || root.editing !== null
-                    placeholderText: enabled ? i18nc("@info:placeholder", "Message") : i18nc("@info:placeholder", "No text allowed")
+                    placeholderText: enabled ? root.hint || i18nc("@info:placeholder", "Message") : i18nc("@info:placeholder", "No text allowed")
                     wrapMode: TextEdit.Wrap
                     leftPadding: Kirigami.Units.largeSpacing
                     rightPadding: Kirigami.Units.largeSpacing
@@ -619,7 +711,16 @@ QQC2.Control {
                         border.width: field.activeFocus ? 1 : 0
                         border.color: Style.accentText
                     }
+                    onActiveFocusChanged: {
+                        if (activeFocus && Kirigami.Settings.isMobile)
+                            root.keyboardOpen = false;
+                    }
                     Keys.onPressed: event => {
+                        if (event.key === Qt.Key_Tab && root.commandCandidates.length > 0) {
+                            root.pickCommand(root.commandCandidates[0].command);
+                            event.accepted = true;
+                            return;
+                        }
                         // Enter or Tab takes the first suggestion while "@…" is typed.
                         if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Tab)
                                 && root.mentionCandidates.length > 0) {
@@ -668,6 +769,21 @@ QQC2.Control {
                     Qt.inputMethod.commit();
                     emojiPicker.open();
                 }
+            }
+
+            QQC2.ToolButton {
+                objectName: "keyboardButton"
+                Layout.alignment: Qt.AlignBottom
+                visible: root.hasKeyboard && root.editing === null && !voice.active
+                implicitWidth: Style.touchTarget
+                implicitHeight: Style.touchTarget
+                focusPolicy: Qt.TabFocus
+                icon.name: root.keyboardOpen ? "go-down" : "view-grid"
+                display: QQC2.AbstractButton.IconOnly
+                text: root.keyboardOpen ? i18nc("@action:button", "Hide the keyboard of the bot") : i18nc("@action:button", "Show the keyboard of the bot")
+                QQC2.ToolTip.text: text
+                QQC2.ToolTip.visible: hovered
+                onClicked: root.keyboardOpen ? root.hideKeyboard() : root.openKeyboard()
             }
 
             // With nothing typed yet: stickers and GIFs, and what is scheduled.
@@ -751,6 +867,26 @@ QQC2.Control {
                 Layout.fillWidth: active
                 Layout.alignment: Qt.AlignBottom
                 onRecorded: (path, durationMs) => root.sendVoice(path, durationMs)
+            }
+        }
+
+        // keyboard of the bot
+        Flickable {
+            id: keyboardView
+            objectName: "botKeyboard"
+            visible: root.keyboardOpen && root.hasKeyboard
+            Layout.fillWidth: true
+            implicitHeight: Math.min(contentHeight, Math.round(applicationWindow().height * 0.4))
+            contentHeight: keys.implicitHeight
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
+            BotButtons {
+                id: keys
+                width: keyboardView.width
+                rows: root.hasKeyboard ? root.keyboard.rows : []
+                isBusy: (row, column) => root.busyKey === row + ":" + column
+                onPressed: (row, column, key) => root.keyPressed(row, column, key)
             }
         }
     }

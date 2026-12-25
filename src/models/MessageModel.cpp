@@ -218,6 +218,8 @@ QVariant MessageModel::data(const QModelIndex &index, int role) const
         return objectOrNothing(m.value(QStringLiteral("location")));
     case ContactRole:
         return objectOrNothing(m.value(QStringLiteral("contact")));
+    case ButtonsRole:
+        return m.value(QStringLiteral("buttons")).toList();
     case PollRole:
         return objectOrNothing(m.value(QStringLiteral("poll")));
     case CanSaveRole:
@@ -272,6 +274,7 @@ QHash<int, QByteArray> MessageModel::roleNames() const
         {LocationRole, "place"},
         {ContactRole, "sharedContact"},
         {PollRole, "poll"},
+        {ButtonsRole, "buttons"},
         {CanSaveRole, "canSave"},
         {FirstOfGroupRole, "firstOfGroup"},
         {LastOfGroupRole, "lastOfGroup"},

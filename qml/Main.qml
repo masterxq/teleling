@@ -28,6 +28,8 @@ Kirigami.ApplicationWindow {
 
     property Kirigami.Page chatListPage
     property Kirigami.Page chatPage
+    // By chat: the message whose keyboard (thread.keyboard) the user has put away.
+    property var hiddenKeyboards: ({})
     // One column: the page of the chat that was left with Back, hidden behind the list and used for the next chat.
     property Kirigami.Page spareChatPage
     // A chat page built in the background once the chat list is shown, so that the first chat opens fast as well.
@@ -427,6 +429,13 @@ Kirigami.ApplicationWindow {
     // ---- links of Telegram (t.me, tg://): chats and messages open here, an invitation asks first, everything else
     // is left to the browser.
     function openTelegramLink(link) {
+        resolveLink(link, false);
+    }
+    // The same for an address the user does not know yet: asks before it opens elsewhere.
+    function openUnseenLink(link) {
+        resolveLink(link, true);
+    }
+    function resolveLink(link, unseen) {
         if (!link)
             return;
         if (!Teleling.registered) {
@@ -439,17 +448,41 @@ Kirigami.ApplicationWindow {
             return;
         }
         linkCommand.link = link;
+        linkCommand.unseen = unseen;
         linkCommand.run(Teleling.resolveLink(link));
+    }
+    // Shows an address and opens it when the user agrees.
+    function askToOpen(url) {
+        linkQuestion.load().url = url;
+        linkQuestion.open();
+    }
+    function closeLinkQuestion() {
+        linkQuestion.close();
+    }
+    LazyPopup {
+        id: linkQuestion
+        objectName: "linkQuestion"
+        sourceComponent: LinkDialog {
+            onConfirmed: url => {
+                if (/^https?:/i.test(url))
+                    Teleling.openExternally(url);
+                else
+                    root.openTelegramLink(url);
+            }
+        }
     }
     PendingCommand {
         id: linkCommand
         property string link
+        property bool unseen: false
         onSucceeded: data => {
             if (data.type === "thread" && data.thread) {
                 if (data.id > 0)
                     root.openMessage(data.thread, data.id);
                 else
                     root.openThread(data.thread);
+                if (data.start && root.chatPage)
+                    root.chatPage.startParameter = data.start;
             } else if (data.type === "join") {
                 joinDialog.invitation = Object.assign({ link: link }, data);
                 joinDialog.open();
@@ -457,8 +490,11 @@ Kirigami.ApplicationWindow {
                 loginLinkDialog.open();
             } else if (data.type === "sticker_set" && data.title) {
                 root.openLayer("pages/StickerSetPage.qml", { setName: data.title });
-            } else if (/^https?:/.test(data.url || link)) {
-                Teleling.openExternally(data.url || link);
+            } else if (/^https?:/i.test(data.url || link)) {
+                if (unseen)
+                    root.askToOpen(data.url || link);
+                else
+                    Teleling.openExternally(data.url || link);
             } else {
                 root.showPassiveNotification(i18n("Teleling cannot open this kind of link."), "long");
             }
@@ -632,12 +668,14 @@ Kirigami.ApplicationWindow {
 
     // Brief confirmation of what the user just did ("Copied"): two seconds, above the message field of a shown chat.
     // Kirigami's passive notifications (errors, hints) sit at the bottom of the window, over that field, for seconds.
+    // Also for what a bot answers: longer texts stay longer.
     function showConfirmation(text) {
         const chatShown = chatPage && chatPage.footer && pageStack.layers.depth <= 1
             && (twoColumns || pageStack.currentItem === chatPage);
         const overlay = confirmation.parent;
         const bottom = chatShown ? chatPage.footer.mapToItem(overlay, 0, 0).y : overlay.height;
-        confirmation.text = text;
+        confirmation.text = Style.plain(text);
+        confirmation.timeout = Math.max(2000, text.length * 60);
         confirmation.y = Math.round(bottom - confirmation.implicitHeight - Kirigami.Units.gridUnit);
         confirmation.open();
     }
@@ -647,6 +685,7 @@ Kirigami.ApplicationWindow {
         parent: QQC2.Overlay.overlay
         delay: 0
         timeout: 2000
+        width: Math.min(implicitWidth, parent.width - 2 * Kirigami.Units.gridUnit)
         x: Math.round((parent.width - width) / 2)
     }
 
@@ -661,6 +700,7 @@ Kirigami.ApplicationWindow {
             chatPage.clearSelection();
         }
         joinDialog.close();
+        closeLinkQuestion();
         loginLinkDialog.close();
         noticeDialog.close();
         confirmation.close();
@@ -675,7 +715,7 @@ Kirigami.ApplicationWindow {
                 chatListPage.showArchive = state === "archive";
                 chatListPage.previewSearch(state === "listsearch" ? arg : "");
             }
-            if (pageStack.depth > 1 && state !== "chat" && state !== "back" && !state.startsWith("menu") && state !== "whoreacted" && state !== "select" && state !== "details" && state !== "person" && state !== "reactions" && state !== "search" && state !== "forward" && state !== "copied")
+            if (pageStack.depth > 1 && state !== "chat" && state !== "back" && !state.startsWith("menu") && state !== "whoreacted" && state !== "select" && state !== "details" && state !== "person" && state !== "reactions" && state !== "search" && state !== "forward" && state !== "copied" && state !== "say" && state !== "botbutton")
                 closeThread();
         }
         switch (state) {
@@ -771,6 +811,13 @@ Kirigami.ApplicationWindow {
             if (chatListPage)
                 chatListPage.showArchive = true;
             return true;
+        case "say":
+            // In the open chat: sends arg.
+            return chatPage ? chatPage.previewSay(arg) : false;
+        case "botbutton":
+            // In the open chat: presses "<row>-<column>" below the newest message with buttons.
+            return chatPage ? chatPage.previewButton(arg) : false;
+        case "commands":
         case "mention":
         case "voice":
             openThread(arg);

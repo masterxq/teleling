@@ -57,6 +57,8 @@ Kirigami.Page {
     function previewComposer(what) {
         if (what === "mention")
             composer.previewType("@Be");
+        else if (what === "commands")
+            composer.previewType("/");
         else if (what !== "recording")
             return composer.previewOpen(what);
         else
@@ -119,16 +121,18 @@ Kirigami.Page {
         showHit();
     }
 
-    // The system back ends the selection, closes the search, then drops a reply or an edit being written, before it
-    // leaves the chat.
+    // The system back ends the selection, closes the search, puts the keyboard of a bot away, then drops a reply or an
+    // edit being written, before it leaves the chat.
     SystemBack {
         objectName: "chatSystemBack"
-        active: page.isCurrentPage && (page.selecting || page.searching || composer.editing !== null || composer.replyTo !== null)
+        active: page.isCurrentPage && (page.selecting || page.searching || composer.keyboardOpen || composer.editing !== null || composer.replyTo !== null)
         onTriggered: {
             if (page.selecting)
                 page.clearSelection();
             else if (page.searching)
                 page.closeSearch();
+            else if (composer.keyboardOpen)
+                composer.hideKeyboard();
             else
                 composer.cancel();
         }
@@ -316,6 +320,57 @@ Kirigami.Page {
         threadId: page.threadId
         onGone: page.dropAd()
     }
+
+    // ---- bots
+    // The parameter of the link that led here (link_resolve): the bot gets it with the button "Start".
+    property string startParameter
+    readonly property bool needsStart: thread.kind === "bot" && canWrite
+                                       && (startParameter.length > 0
+                                           || (messages.count === 0 && (!(thread.last_id > 0) || (!messages.loading && !messages.hasOlder && messages.loadError.length === 0))))
+    BotActions {
+        id: bots
+        thread: page.thread
+    }
+    // The keyboard is offered once for each message that brings one: opened, or as the reply the bot asks for.
+    readonly property var keyboard: canWrite && !needsStart && thread.keyboard ? thread.keyboard : null
+    readonly property string keyboardKey: keyboard ? thread.id + ":" + keyboard.message_id : ""
+    onKeyboardKeyChanged: Qt.callLater(offerKeyboard)
+    function offerKeyboard() {
+        // Not in the hidden page of a chat that was left; enter() catches up on it.
+        if (win.chatPage !== page || !keyboard || composer.editing || composer.replyTo || !composer.empty)
+            return;
+        if (keyboard.force_reply) {
+            const row = messages.indexOfId(keyboard.message_id);
+            composer.replyTo = row >= 0 ? messages.get(row) : { id: keyboard.message_id, author_name: displayTitle };
+        } else if (win.hiddenKeyboards[threadId] !== keyboard.message_id && !Qt.inputMethod.visible) {
+            composer.openKeyboard();
+        }
+    }
+    function sendStart() {
+        startCommand.run(Teleling.request("bot_start", startParameter ? { thread: threadId, parameter: startParameter } : { thread: threadId }));
+    }
+    PendingCommand {
+        id: startCommand
+        onSucceeded: page.startParameter = ""
+    }
+    // Preview tool: a button of the newest message with some, "<row>-<column>"; a message to the bot.
+    function previewButton(place) {
+        const [row, column] = place.split("-").map(Number);
+        for (let i = 0; i < messages.count; ++i) {
+            const m = messages.get(i);
+            if ((m.buttons || []).length > 0) {
+                bots.press(m.id, row, column, m.buttons[row][column]);
+                return true;
+            }
+        }
+        return false;
+    }
+    function previewSay(text) {
+        composer.text = text;
+        composer.send();
+        return true;
+    }
+
     onThreadIdChanged: {
         if (composer.threadId === threadId)
             return;
@@ -324,6 +379,8 @@ Kirigami.Page {
         composer.storeDraft();
         adActions.closePopups();
         dropAd();
+        startParameter = "";
+        startCommand.commandId = -1;
         reloadThread();
         Qt.callLater(loadAd);
         composer.load(threadId, thread.draft || "");
@@ -348,6 +405,9 @@ Kirigami.Page {
         composer.storeDraft();
         // Ends typing, a reply or edit and a running voice recording; the draft stays.
         composer.load(threadId, composer.editing ? "" : composer.text);
+        startParameter = "";
+        startCommand.commandId = -1;
+        bots.reset();
     }
     function enter(thread) {
         if (thread !== threadId) {
@@ -356,6 +416,8 @@ Kirigami.Page {
         }
         reloadThread();
         Qt.callLater(loadAd);
+        bots.reload();
+        Qt.callLater(offerKeyboard);
         list.toNewest();
         settleTimer.restart();
         markReadTimer.restart();
@@ -631,6 +693,7 @@ Kirigami.Page {
         property real past: 0
         function toNewest() {
             past = 0;
+            centerTimer.stop();
             positionViewAtBeginning();
             knownEnd = end;
         }
@@ -721,6 +784,8 @@ Kirigami.Page {
             onContactClicked: user => page.win.openPerson(user)
             onPollVote: options => Teleling.votePoll(page.threadId, messageId, options)
             onResend: page.resend(index)
+            busyButtons: bots.busyButtons
+            onButtonPressed: (row, column, button) => bots.press(messageId, row, column, button)
         }
 
         AdCard {
@@ -808,7 +873,17 @@ Kirigami.Page {
             visible: list.count === 0 && !messages.loading && messages.loadError.length === 0
             icon.name: page.isSelf ? "bookmarks" : "dialog-messages"
             text: page.isSelf ? i18n("Saved messages") : i18n("No messages yet")
-            explanation: page.isSelf ? i18n("What you write here appears on all your devices.") : page.canWrite ? i18n("Say hello!") : ""
+            explanation: page.isSelf ? i18n("What you write here appears on all your devices.") : page.canWrite && !page.needsStart ? i18n("Say hello!") : ""
+            // From the bot: never as markup.
+            QQC2.Label {
+                objectName: "botDescription"
+                Layout.fillWidth: true
+                visible: text.length > 0
+                text: bots.description
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+                horizontalAlignment: Text.AlignHCenter
+            }
         }
     }
 
@@ -863,7 +938,33 @@ Kirigami.Page {
             chatTitle: page.displayTitle
             can: page.thread.can || {}
             hasScheduled: !!page.thread.scheduled
-            visible: page.canWrite
+            visible: page.canWrite && !page.needsStart
+            keyboard: page.keyboard
+            busyKey: bots.busyKey
+            commands: bots.commands
+            onKeyPressed: (row, column, key) => bots.pressKey(row, column, key)
+            onKeyboardHidden: page.win.hiddenKeyboards[page.threadId] = page.keyboard ? page.keyboard.message_id : 0
+            onReplyDropped: message => {
+                if (page.keyboard && page.keyboard.force_reply && message.id === page.keyboard.message_id)
+                    bots.dropKeyboard(message.id);
+            }
+        }
+        QQC2.ToolBar {
+            Layout.fillWidth: true
+            visible: page.needsStart
+            position: QQC2.ToolBar.Footer
+            contentItem: RowLayout {
+                QQC2.Button {
+                    objectName: "startButton"
+                    Layout.fillWidth: true
+                    Layout.maximumWidth: Kirigami.Units.gridUnit * 20
+                    Layout.alignment: Qt.AlignHCenter
+                    implicitHeight: Style.touchTarget
+                    enabled: !startCommand.busy
+                    text: i18nc("@action:button begin to use a bot", "Start")
+                    onClicked: page.sendStart()
+                }
+            }
         }
         QQC2.ToolBar {
             Layout.fillWidth: true
@@ -976,9 +1077,18 @@ Kirigami.Page {
         settleTimer.stop();
         list.followNewest = false;
         list.positionViewAtIndex(row, ListView.Center);
+        // Rows with buttons only get their full height with the next layout.
+        centerTimer.row = row;
+        centerTimer.restart();
         const item = list.itemAtIndex(row);
         if (item)
             item.flash();
+    }
+    Timer {
+        id: centerTimer
+        property int row
+        interval: 50
+        onTriggered: if (!list.moving && row < list.count) list.positionViewAtIndex(row, ListView.Center)
     }
     function openReplied(reply) {
         if (!reply || !reply.id)
@@ -1026,6 +1136,7 @@ Kirigami.Page {
         deleteDialog.close();
         stopPollDialog.close();
         composer.closePopups();
+        bots.closePopups();
     }
 
     // Preview tool: the menu on the newest message with text that is not outgoing; withPicker: the picker

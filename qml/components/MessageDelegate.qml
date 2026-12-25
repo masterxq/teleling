@@ -44,6 +44,7 @@ Item {
     required property var place
     required property var sharedContact
     required property bool canSave
+    required property var buttons
 
     property bool isGroup: false
     property real maxBubbleWidth: Kirigami.Units.gridUnit * 20
@@ -51,6 +52,8 @@ Item {
     // The chat selects messages: taps select, swiping is off; checked marks this one.
     property bool selecting: false
     property bool checked: false
+    // Buttons waiting for the bot, as "<message>:<row>:<column>".
+    property var busyButtons: []
     // Bubble and reactions, as the menu shows them above the dimmed chat: focusRect() is their part of bubbleItem.
     readonly property Item bubbleItem: bubbleColumn
     function focusRect() {
@@ -59,7 +62,7 @@ Item {
             x0 = Math.min(x0, reactionRow.x);
             x1 = Math.max(x1, reactionRow.x + reactionRow.width);
         }
-        return Qt.rect(x0, 0, x1 - x0, bubbleColumn.height);
+        return Qt.rect(x0, 0, x1 - x0, botButtons.visible ? reactionRow.visible ? reactionRow.y + reactionRow.height : bubbleArea.height : bubbleColumn.height);
     }
     // Whether a point of the row is on the bubble or its reactions (not on the empty space beside them).
     function onBubble(point) {
@@ -91,6 +94,7 @@ Item {
     signal contactClicked(string user)
     signal pollVote(var options)
     signal resend()
+    signal buttonPressed(int row, int column, var button)
 
     readonly property bool system: kind === "system"
     // Messages that destroy themselves cannot be shown as the sender expects it; their content stays hidden.
@@ -255,7 +259,8 @@ Item {
             Item {
                 visible: root.showAvatar
                 Layout.alignment: Qt.AlignBottom
-                Layout.bottomMargin: reactionRow.visible ? reactionRow.height - Kirigami.Units.smallSpacing : 0
+                Layout.bottomMargin: (reactionRow.visible ? reactionRow.height - Kirigami.Units.smallSpacing : 0)
+                                     + (botButtons.visible ? botButtons.height + Kirigami.Units.smallSpacing : 0)
                 implicitWidth: root.avatarSize
                 implicitHeight: root.avatarSize
                 Loader {
@@ -294,7 +299,7 @@ Item {
                         readonly property real r: Style.bubbleRadius
                         readonly property real j: Style.bubbleJoinRadius
                         anchors.fill: parent
-                        implicitWidth: Math.min(root.maxBubbleWidth, content.implicitWidth + pad * 2)
+                        implicitWidth: Math.min(root.maxBubbleWidth, Math.max(content.implicitWidth + pad * 2, root.bare || !botButtons.visible ? 0 : botButtons.wanted))
                         implicitHeight: content.implicitHeight + (root.bare ? 0 : Kirigami.Units.smallSpacing * 3)
                         color: root.bare ? "transparent" : root.outgoing ? Style.outgoingBubble : Style.incomingBubble(Kirigami.Theme)
                         corners.topLeftRadius: !root.outgoing && !root.firstOfGroup ? j : r
@@ -936,6 +941,26 @@ Item {
                                 }
                             }
                         }
+                    }
+                }
+
+                // buttons of a bot, as wide as the bubble, which grows for them; not part of the message for taps and its menu
+                Loader {
+                    id: botButtons
+                    readonly property real wanted: item ? item.wantedWidth : 0
+                    active: (root.buttons || []).length > 0 && !root.system
+                    visible: active
+                    Layout.alignment: root.outgoing ? Qt.AlignRight : Qt.AlignLeft
+                    Layout.topMargin: Kirigami.Units.smallSpacing
+                    Layout.preferredWidth: root.bare ? Math.min(root.maxBubbleWidth, Math.max(bubbleArea.width, wanted)) : bubbleArea.width
+                    sourceComponent: BotButtons {
+                        rows: root.buttons
+                        isBusy: (row, column) => root.busyButtons.includes(root.messageId + ":" + row + ":" + column)
+                        onPressed: (row, column, button) => {
+                            if (!root.stopsScrolling)
+                                root.buttonPressed(row, column, button);
+                        }
+                        onHeld: root.held()
                     }
                 }
             }

@@ -547,19 +547,19 @@ private Q_SLOTS:
         chat(Channel);
         showAd();
         click(item("adBody"));
-        QTRY_VERIFY(popup("adLinkDialog"));
+        QTRY_VERIFY(popup("linkQuestion"));
         QCOMPARE(core->all(u"ad_clicked"_s).size(), 1);
-        QTRY_VERIFY(item("adAddress"));
-        QCOMPARE(text("adAddress"), url);
-        QCOMPARE(item("adAddress")->property("textFormat").toInt(), int(Qt::PlainText));
+        QTRY_VERIFY(item("linkAddress"));
+        QCOMPARE(text("linkAddress"), url);
+        QCOMPARE(item("linkAddress")->property("textFormat").toInt(), int(Qt::PlainText));
         QTest::keyClick(window, Qt::Key_Escape);
-        QTRY_VERIFY(!popup("adLinkDialog"));
+        QTRY_VERIFY(!popup("linkQuestion"));
         rest();
         QVERIFY(m_opened.isEmpty());
 
         click(item("adButton"));
-        QTRY_VERIFY(popup("adLinkDialog"));
-        act(popup("adLinkDialog"), "customFooterActions", u"Open"_s);
+        QTRY_VERIFY(popup("linkQuestion"));
+        act(popup("linkQuestion"), "customFooterActions", u"Open"_s);
         QTRY_COMPARE(m_opened.size(), 1);
         QCOMPARE(m_opened.first(), QUrl(url));
         QVERIFY(core->all(u"link_resolve"_s).isEmpty());

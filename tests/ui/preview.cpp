@@ -291,7 +291,7 @@ int main(int argc, char **argv)
                 continue;
             QString arg = state.section(QLatin1Char(':'), 1);
             if (!arg.isEmpty() && name != QLatin1String("login") && name != QLatin1String("page") && name != QLatin1String("privacy")
-                && name != QLatin1String("notice") && name != QLatin1String("stickerset")
+                && name != QLatin1String("notice") && name != QLatin1String("say") && name != QLatin1String("botbutton") && name != QLatin1String("stickerset")
                 && name != QLatin1String("newchat") && name != QLatin1String("listsearch"))
                 arg = threadByTitle(arg);
             if (name == QLatin1String("sessionended")) {
@@ -350,6 +350,7 @@ int main(int argc, char **argv)
             if (!outDir.isEmpty()) {
                 QString file = state;
                 file.replace(QLatin1Char(':'), QLatin1Char('-'));
+                file.replace(QLatin1Char('/'), QLatin1Char('_'));
                 file = QStringLiteral("%1/%2%3-%4%5.png").arg(outDir, prefix, file, size, dark ? QStringLiteral("-dark") : QString());
                 window->grabWindow().save(file);
                 qInfo("%s", qPrintable(file));
