@@ -3,6 +3,7 @@
 
 #include <QObject>
 
+class PushStatus;
 class Settings;
 
 // Settings object for the settings page (Teleling.settings): property names and types the UI binds to, mapped onto the
@@ -14,6 +15,8 @@ class UiSettings : public QObject
     Q_PROPERTY(QString syncMode READ syncMode WRITE setSyncMode NOTIFY changed)
     Q_PROPERTY(int wakeupInterval READ wakeupInterval WRITE setWakeupInterval NOTIFY changed)
     Q_PROPERTY(bool runInBackground READ runInBackground WRITE setRunInBackground NOTIFY changed)
+    // Push messages: setting and state (PushStatus)
+    Q_PROPERTY(QObject *push READ push CONSTANT)
     // Contacts
     Q_PROPERTY(bool addressBookEnabled READ addressBookEnabled WRITE setAddressBookEnabled NOTIFY changed)
     Q_PROPERTY(bool addressBookAvailable READ addressBookAvailable CONSTANT)
@@ -32,7 +35,8 @@ class UiSettings : public QObject
     Q_PROPERTY(QString logFile READ logFile CONSTANT)
 
 public:
-    explicit UiSettings(Settings *settings, QObject *parent = nullptr);
+    // Neither settings nor push is owned; without push there is one that is always off.
+    explicit UiSettings(Settings *settings, QObject *parent = nullptr, PushStatus *push = nullptr);
 
     QString syncMode() const;
     void setSyncMode(const QString &mode);
@@ -40,6 +44,7 @@ public:
     void setWakeupInterval(int minutes);
     bool runInBackground() const;
     void setRunInBackground(bool enabled);
+    QObject *push() const;
     bool addressBookEnabled() const;
     void setAddressBookEnabled(bool enabled);
     bool addressBookAvailable() const;
@@ -71,4 +76,5 @@ Q_SIGNALS:
 
 private:
     Settings *m_settings;
+    PushStatus *m_push;
 };

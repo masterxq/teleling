@@ -7,6 +7,12 @@ if(DBUS_RUN_SESSION AND GDBUS)
              COMMAND /bin/sh ${CMAKE_CURRENT_SOURCE_DIR}/dbus_activation.sh $<TARGET_FILE:teleling>
                      ${CMAKE_CURRENT_BINARY_DIR}/dbus-activation)
     set_tests_properties(app-dbus-activation PROPERTIES TIMEOUT 120)
+    if(TARGET KUnifiedPush)
+        add_test(NAME app-push-activation
+                 COMMAND /bin/sh ${CMAKE_CURRENT_SOURCE_DIR}/push_activation.sh $<TARGET_FILE:teleling>
+                         ${CMAKE_CURRENT_BINARY_DIR}/push-activation)
+        set_tests_properties(app-push-activation PROPERTIES TIMEOUT 60)
+    endif()
 endif()
 
 # The program itself uses the real camera, microphone and position, its demo mode never; tests/isolate.cpp is not in it.
@@ -55,4 +61,16 @@ if(DBUS_RUN_SESSION)
     configure_file(${PROJECT_SOURCE_DIR}/data/teleling.notifyrc ${_xdg}/data/knotifications6/teleling.notifyrc COPYONLY)
     set_tests_properties(app-services PROPERTIES TIMEOUT 60 ENVIRONMENT
         "TELELING_PRIVATE_BUS=1;DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent;QT_QPA_PLATFORM=offscreen;QT_LOGGING_RULES=teleling.*.debug=false;XDG_CONFIG_HOME=${_xdg}/config;XDG_DATA_HOME=${_xdg}/home;XDG_CACHE_HOME=${_xdg}/cache;XDG_DATA_DIRS=${_xdg}/data:/usr/local/share:/usr/share")
+
+    # Push messages on a bus with a push service of the test.
+    if(TARGET KUnifiedPush)
+        add_executable(test_push test_push.cpp)
+        target_include_directories(test_push PRIVATE ${PROJECT_SOURCE_DIR}/src/app)
+        target_link_libraries(test_push PRIVATE teleling_app teleling_test_corebackend Qt6::Test Qt6::DBus KF6::ConfigCore)
+        add_test(NAME app-push COMMAND ${TELELING_ON_TEST_BUS} $<TARGET_FILE:test_push>)
+        set(_xdg_push ${CMAKE_CURRENT_BINARY_DIR}/xdg-push)
+        file(MAKE_DIRECTORY ${_xdg_push})
+        set_tests_properties(app-push PROPERTIES TIMEOUT 120 ENVIRONMENT
+            "QT_LOGGING_RULES=teleling.*.info=false;XDG_CONFIG_HOME=${_xdg_push};XDG_DATA_HOME=${_xdg_push};XDG_CACHE_HOME=${_xdg_push}")
+    endif()
 endif()

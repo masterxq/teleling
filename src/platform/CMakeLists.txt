@@ -10,6 +10,7 @@ add_library(teleling_platform STATIC
     Notifier.cpp Notifier.h
     PhoneNumbers.cpp PhoneNumbers.h
     PowerState.cpp PowerState.h
+    PushReceiver.cpp PushReceiver.h
     Settings.cpp Settings.h
     SleepMonitor.cpp SleepMonitor.h
     TrayIndicator.cpp TrayIndicator.h
@@ -36,6 +37,12 @@ if(TARGET KF6::People)
     target_compile_definitions(teleling_platform PRIVATE TELELING_HAVE_KPEOPLE=1)
 else()
     target_compile_definitions(teleling_platform PRIVATE TELELING_HAVE_KPEOPLE=0)
+endif()
+if(TARGET KUnifiedPush)
+    target_link_libraries(teleling_platform PRIVATE KUnifiedPush)
+    target_compile_definitions(teleling_platform PRIVATE TELELING_HAVE_KUNIFIEDPUSH=1)
+else()
+    target_compile_definitions(teleling_platform PRIVATE TELELING_HAVE_KUNIFIEDPUSH=0)
 endif()
 if(TUXLING)
     target_sources(teleling_platform PRIVATE LullRuns.cpp LullRuns.h)

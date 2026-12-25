@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "Application.h"
 #include "CoreBoot.h"
+#include "PushStatus.h"
 #include "Services.h"
 #include "UiSettings.h"
 #include "bridge/RustCore.h"
@@ -184,8 +185,12 @@ int main(int argc, char *argv[])
     };
     app = new Application(ui, &qapp);
     auto *services = new Services(core, app, settings, &qapp);
+    if (!demo) {
+        // Now, before the event loop: the push that started the program is about to be handed over.
+        services->push()->enable();
+    }
     TelelingApi *api = TelelingModels::initialize(core, services->contacts());
-    api->setSettings(new UiSettings(settings, &qapp));
+    api->setSettings(new UiSettings(settings, &qapp, services->push()));
     // UI state of the QML pages (Settings in Main.qml); fixed, as the default file would follow the application name.
     api->setUiSettingsLocation(QUrl::fromLocalFile(
         demo ? demo->filePath(u"ui.conf"_s)

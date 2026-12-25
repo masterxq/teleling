@@ -276,6 +276,11 @@ private Q_SLOTS:
             Settings s(KSharedConfig::openConfig(path, KConfig::SimpleConfig));
             QCOMPARE(s.syncMode(), Sync::Mode::Persistent);
             QCOMPARE(s.wakeInterval(), 15);
+#ifdef TUXLING
+            QCOMPARE(s.pushMode(), Settings::PushMode::Auto);
+#else
+            QCOMPARE(s.pushMode(), Settings::PushMode::Connection);
+#endif
             QVERIFY(s.nightStretch());
             QCOMPARE(s.nightStartHour(), 23);
             QCOMPARE(s.nightEndHour(), 7);
@@ -301,6 +306,7 @@ private Q_SLOTS:
             QCOMPARE(s.wakeInterval(), 30);
             s.setWakeInterval(0);
             QCOMPARE(s.wakeInterval(), 0);
+            s.setPushMode(Settings::PushMode::Push);
             s.setNotificationPreview(Settings::Preview::Full);
             s.setInlineReply(true);
             s.setAddressBookEnabled(true);
@@ -313,6 +319,7 @@ private Q_SLOTS:
         Settings s(KSharedConfig::openConfig(path, KConfig::SimpleConfig));
         QCOMPARE(s.syncMode(), Sync::Mode::Sparse);
         QCOMPARE(s.wakeInterval(), 0);
+        QCOMPARE(s.pushMode(), Settings::PushMode::Push);
         QCOMPARE(s.notificationPreview(), Settings::Preview::Full);
         QVERIFY(s.inlineReply());
         QCOMPARE(s.autoDownloadMaxBytes(), 0);

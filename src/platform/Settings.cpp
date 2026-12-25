@@ -32,6 +32,25 @@ QString modeName(Sync::Mode mode)
     return mode == Sync::Mode::Sparse ? u"sparse"_s : u"persistent"_s;
 }
 
+#ifdef TUXLING
+constexpr auto DefaultPushMode = "auto"_L1;
+#else
+constexpr auto DefaultPushMode = "connection"_L1;
+#endif
+
+QString pushModeName(Settings::PushMode mode)
+{
+    switch (mode) {
+    case Settings::PushMode::Auto:
+        return u"auto"_s;
+    case Settings::PushMode::Push:
+        return u"push"_s;
+    case Settings::PushMode::Connection:
+        break;
+    }
+    return u"connection"_s;
+}
+
 QString previewName(Settings::Preview p)
 {
     switch (p) {
@@ -126,6 +145,20 @@ void Settings::setWakeInterval(int minutes)
 QList<int> Settings::wakeIntervalChoices()
 {
     return {0, 5, 15, 30, 60};
+}
+
+Settings::PushMode Settings::pushMode() const
+{
+    const QString name = read(GroupSync, "Push", QString(DefaultPushMode));
+    return name == "auto"_L1 ? PushMode::Auto : name == "push"_L1 ? PushMode::Push : PushMode::Connection;
+}
+
+void Settings::setPushMode(PushMode mode)
+{
+    if (mode != pushMode()) {
+        write(GroupSync, "Push", pushModeName(mode));
+        Q_EMIT pushModeChanged();
+    }
 }
 
 bool Settings::nightStretch() const

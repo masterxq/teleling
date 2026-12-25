@@ -12,6 +12,9 @@ class CoreBackend;
 class NetworkMonitor;
 class Notifier;
 class PowerState;
+class PushReceiver;
+class PushStatus;
+class PushWatch;
 class Settings;
 class TelelingApi;
 class SleepMonitor;
@@ -32,6 +35,7 @@ public:
     Notifier *notifier() const { return m_notifier; }
     AddressBook *addressBook() const { return m_addressBook; }
     ContactDirectory *contacts() const { return m_contacts; }
+    PushStatus *push() const { return m_push; }
 
     // Connects the QML API: active chat and window state, sync status, fetch requests, replies from notifications.
     void attachApi(TelelingApi *api);
@@ -62,6 +66,9 @@ private:
     ClockJumpDetector *m_jump;
     PowerState *m_power;
     SyncScheduler *m_scheduler;
+    PushReceiver *m_pushReceiver;
+    PushWatch *m_pushWatch;
+    PushStatus *m_push;
     AddressBook *m_addressBook;
     ContactDirectory *m_contacts;
     Notifier *m_notifier;

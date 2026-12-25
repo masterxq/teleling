@@ -106,6 +106,10 @@ void emitLine(QtMsgType type, const QString &category, const QString &message)
 
 void handler(QtMsgType type, const QMessageLogContext &context, const QString &message)
 {
+    // KUnifiedPush writes the endpoint and the token of the registration into its debug output, both secrets.
+    if ((type == QtDebugMsg || type == QtInfoMsg) && qstrncmp(context.category, "org.kde.kunifiedpush", 20) == 0) {
+        return;
+    }
     emitLine(type, QString::fromLatin1(context.category ? context.category : "default"), message);
     if (type == QtFatalMsg) {
         std::abort();

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "UiSettings.h"
 
+#include "PushStatus.h"
 #include "log/Log.h"
 #include "platform/AddressBook.h"
 #include "platform/Settings.h"
@@ -9,9 +10,10 @@
 
 using namespace Qt::StringLiterals;
 
-UiSettings::UiSettings(Settings *settings, QObject *parent)
+UiSettings::UiSettings(Settings *settings, QObject *parent, PushStatus *push)
     : QObject(parent)
     , m_settings(settings)
+    , m_push(push ? push : new PushStatus(settings, this))
 {
     for (auto signal : {&Settings::syncModeChanged, &Settings::wakeIntervalChanged, &Settings::runInBackgroundChanged,
                         &Settings::addressBookEnabledChanged, &Settings::notificationPreviewChanged,
@@ -54,6 +56,11 @@ bool UiSettings::runInBackground() const
 void UiSettings::setRunInBackground(bool enabled)
 {
     m_settings->setRunInBackground(enabled);
+}
+
+QObject *UiSettings::push() const
+{
+    return m_push;
 }
 
 bool UiSettings::addressBookEnabled() const

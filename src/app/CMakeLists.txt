@@ -3,6 +3,7 @@ find_package(Qt6 REQUIRED COMPONENTS Widgets)
 
 add_library(teleling_app STATIC
     Application.cpp Application.h
+    PushStatus.cpp PushStatus.h
     Services.cpp Services.h
     UiSettings.cpp UiSettings.h
     CoreBoot.cpp CoreBoot.h

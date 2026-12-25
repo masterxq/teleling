@@ -35,6 +35,9 @@ find_package(KF6 6.10 REQUIRED COMPONENTS Kirigami Notifications StatusNotifierI
 # Phone book access (optional, read only).
 find_package(KF6 6.10 COMPONENTS People)
 set_package_properties(KF6People PROPERTIES TYPE RECOMMENDED PURPOSE "Names and photos from the phone book")
+# Push messages (optional).
+find_package(KUnifiedPush 25.12)
+set_package_properties(KUnifiedPush PROPERTIES TYPE RECOMMENDED PURPOSE "Wakes a sleeping phone for new messages")
 find_package(KF6KirigamiAddons 1.4 REQUIRED)
 if(COMMAND qt_policy)
     # Extra qmldir files for QML subdirectories (components/, pages/).

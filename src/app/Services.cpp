@@ -2,6 +2,7 @@
 #include "Services.h"
 
 #include "Application.h"
+#include "PushStatus.h"
 #include "bridge/CoreBackend.h"
 #include "log/Log.h"
 #include "log/LogCategories.h"
@@ -12,6 +13,7 @@
 #include "platform/NetworkMonitor.h"
 #include "platform/Notifier.h"
 #include "platform/PowerState.h"
+#include "platform/PushReceiver.h"
 #include "platform/Settings.h"
 #ifdef TUXLING
 #include "platform/LullRuns.h"
@@ -19,6 +21,7 @@
 #include "platform/SleepMonitor.h"
 #include "platform/TrayIndicator.h"
 #include "platform/WakeupScheduler.h"
+#include "sync/PushWatch.h"
 #include "sync/SyncScheduler.h"
 
 #include <KLocalizedString>
@@ -54,6 +57,9 @@ Services::Services(CoreBackend *core, Application *app, Settings *settings, QObj
     , m_jump(new ClockJumpDetector(nullptr, this))
     , m_power(new PowerState(this))
     , m_scheduler(new SyncScheduler(core, m_sleep, m_wakeup, nullptr, Backoff(), this))
+    , m_pushReceiver(new PushReceiver(this))
+    , m_pushWatch(new PushWatch(nullptr, this))
+    , m_push(new PushStatus(core, settings, m_pushReceiver, m_pushWatch, m_scheduler, this))
     , m_addressBook(new AddressBook(this))
     , m_contacts(new ContactDirectory(core, m_addressBook, this))
     , m_notifier(new Notifier(core, this))
@@ -70,6 +76,10 @@ Services::Services(CoreBackend *core, Application *app, Settings *settings, QObj
     connect(m_network, &NetworkMonitor::meteredChanged, this, [this] { sendDeviceState(); });
     connect(m_network, &NetworkMonitor::networkChanged, m_scheduler, &SyncScheduler::setNetwork);
     connect(m_network, &NetworkMonitor::changed, m_scheduler, &SyncScheduler::networkChanged);
+    // First: whether pushes still carry decides what the scheduler does for the sleep.
+    connect(m_sleep, &SleepMonitor::aboutToSleep, m_pushWatch, &PushWatch::refresh);
+    connect(m_sleep, &SleepMonitor::resumed, m_pushWatch, &PushWatch::refresh);
+    connect(m_scheduler, &SyncScheduler::stateChanged, m_pushWatch, &PushWatch::refresh);
     connect(m_sleep, &SleepMonitor::aboutToSleep, m_scheduler, &SyncScheduler::prepareForSleep);
     connect(m_sleep, &SleepMonitor::resumed, m_scheduler, &SyncScheduler::resumed);
     connect(m_sleep, &SleepMonitor::resumed, m_jump, &ClockJumpDetector::rebase);
@@ -170,7 +180,9 @@ void Services::start()
     m_scheduler->setNetwork(m_network->network());
     m_scheduler->setPower(m_power->level());
     const QJsonObject account = m_core->query({{u"q"_s, u"account"_s}}).toObject();
-    m_scheduler->setAccountReady(account.value(u"state").toString() == u"registered");
+    const QString state = account.value(u"state").toString();
+    m_scheduler->setAccountReady(state == u"registered");
+    m_push->setAccountState(state);
     applySettings();
     sendDeviceState(true);
     m_scheduler->start();

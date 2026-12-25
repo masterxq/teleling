@@ -23,6 +23,14 @@ public:
     };
     Q_ENUM(Preview)
 
+    // How messages arrive while the system sleeps.
+    enum class PushMode {
+        Auto, // by push if the system has a push service, else as Connection
+        Push, // the same, chosen by the user
+        Connection, // over a connection of our own and scheduled fetches
+    };
+    Q_ENUM(PushMode)
+
     static constexpr int DefaultWakeInterval = 15;
 
     // config defaults to KSharedConfig::openConfig("telelingrc").
@@ -36,6 +44,10 @@ public:
     int wakeInterval() const;
     void setWakeInterval(int minutes);
     static QList<int> wakeIntervalChoices();
+
+    // Default Auto on the tuxling system, else Connection.
+    PushMode pushMode() const;
+    void setPushMode(PushMode mode);
 
     bool nightStretch() const;
     void setNightStretch(bool enabled);
@@ -95,6 +107,7 @@ public:
 Q_SIGNALS:
     void syncModeChanged();
     void wakeIntervalChanged();
+    void pushModeChanged();
     void nightStretchChanged();
     void nightHoursChanged();
     void lowBatteryStretchChanged();
