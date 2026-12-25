@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 
 use crate::core::{Core, Hook};
 use crate::json::{flag, int, kind, list, now_ms, text};
-use crate::{account, ads, connection, history, send, session, stickers, translate};
+use crate::{account, ads, bots, connection, history, send, session, stickers, translate};
 
 const FOREVER: i64 = i32::MAX as i64;
 /// Members loaded by one `group_load`.
@@ -61,6 +61,10 @@ pub async fn dispatch(core: &Rc<Core>, name: &str, cmd: &Value) -> Result<Value>
         _ if ads::COMMANDS.contains(&name) => {
             core.require_registered()?;
             ads::dispatch(core, name, cmd).await
+        }
+        _ if bots::COMMANDS.contains(&name) => {
+            core.require_registered()?;
+            bots::dispatch(core, name, cmd).await
         }
         _ if stickers::COMMANDS.contains(&name) => {
             core.require_registered()?;
@@ -474,6 +478,16 @@ async fn link_resolve(core: &Rc<Core>, url: &str) -> Result<Value> {
         "internalLinkTypePublicChat" => {
             let name = text(&link["chat_username"]);
             Ok(thread(&core.request(json!({"@type": "searchPublicChat", "username": name})).await?, 0))
+        }
+        "internalLinkTypeBotStart" => {
+            let name = text(&link["bot_username"]);
+            let chat = core.request(json!({"@type": "searchPublicChat", "username": name})).await?;
+            let mut found = thread(&chat, 0);
+            let mirror = core.mirror();
+            if mirror.chat(int(&chat["id"])).is_some_and(|c| mirror.chat_kind(c) == "bot") {
+                found["start"] = json!(text(&link["start_parameter"]));
+            }
+            Ok(found)
         }
         "internalLinkTypeMessage" => {
             let info = core.request(json!({"@type": "getMessageLinkInfo", "url": text(&link["url"])})).await?;

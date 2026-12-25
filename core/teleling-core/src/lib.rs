@@ -8,6 +8,7 @@
 
 mod account;
 mod ads;
+mod bots;
 mod commands;
 mod connection;
 mod core;

@@ -145,6 +145,7 @@ pub fn recorded_session() -> Recorded {
     super::account::own_account(&mut rig);
     super::sending::everything(&mut rig);
     super::ads::everything(&mut rig);
+    super::bots::everything(&mut rig);
     for name in ["a.png", "b.png", "c.gif", "d.mp4", "e.mp3", "f.txt", "g.ogg"] {
         let path = rig.dir.path().join("outbox").join(name);
         if name.ends_with("png") { image::RgbImage::new(20, 20).save(&path).unwrap() } else { std::fs::write(&path, "x").unwrap() }

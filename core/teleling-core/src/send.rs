@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 use crate::core::{Core, Hook};
 use crate::json::{flag, int, kind, list, now_ms, text};
 use crate::mirror::{Effect, POLL_EXPLANATION, POLL_OPTION, POLL_QUESTION, SCHEDULE_DAYS};
-use crate::preview;
+use crate::{bots, preview};
 use crate::text::to_td;
 use crate::translate::SENDABLE;
 
@@ -278,11 +278,26 @@ pub async fn send(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
     let chat = int(&cmd["thread"]);
     let options = options(core, chat, cmd)?;
     let albums = contents(core, cmd).await?;
+    let reply_to = int(&cmd["reply_to"]);
+    let sent = send_albums(core, chat, albums, reply_to, &options).await?;
+    if options["scheduling_state"].is_null() {
+        bots::sent(core, chat, reply_to, cmd["location"].is_object()).await;
+    }
+    Ok(json!({"ids": sent}))
+}
+
+/// Sends one message that does not come from a command `send`, in turn with those that do.
+pub async fn send_one(core: &Rc<Core>, chat: i64, content: Value, reply_to: i64) -> Result<Vec<i64>> {
+    let _turn = core.send_turn.lock().await;
+    send_albums(core, chat, vec![vec![content]], reply_to, &json!({"@type": "messageSendOptions"})).await
+}
+
+/// The first one is the reply.
+async fn send_albums(core: &Rc<Core>, chat: i64, albums: Vec<Vec<Value>>, reply_to: i64, options: &Value) -> Result<Vec<i64>> {
     check(core, chat, &albums)?;
     let mut sent = Vec::new();
     for (i, mut album) in albums.into_iter().enumerate() {
         let mut request = json!({"chat_id": chat, "options": options});
-        let reply_to = int(&cmd["reply_to"]);
         if i == 0 && reply_to != 0 {
             request["reply_to"] = json!({"@type": "inputMessageReplyToMessage", "message_id": reply_to,
                 "checklist_task_id": 0, "poll_option_id": ""});
@@ -296,7 +311,7 @@ pub async fn send(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
         }
         sent.extend(ids(&core.request(request).await?));
     }
-    Ok(json!({"ids": sent}))
+    Ok(sent)
 }
 
 pub async fn scheduled_load(core: &Rc<Core>, chat: i64) -> Result<Value> {

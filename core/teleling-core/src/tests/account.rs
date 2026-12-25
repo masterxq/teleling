@@ -282,13 +282,17 @@ fn nothing_secret_in_log_and_errors() {
         json!({"cmd": "login_email_code", "code": code}),
         json!({"cmd": "phone_change", "phone": "+491520001"}),
         json!({"cmd": "phone_change_code", "code": code}),
+        json!({"cmd": "button_press", "thread": "1050", "id": 1 << 20, "row": 0, "column": 1}),
+        json!({"cmd": "button_press", "thread": "1050", "id": 1 << 20, "row": 1, "column": 1}),
         json!({"cmd": "account_delete", "password": old}),
     ] {
         run(&mut rig, cmd);
     }
+    // What buttons send ("alert", "silence" as TDLib writes them) and what the bot answers.
+    let of_bots = ["YWxlcnQ=", "c2lsZW5jZQ==", "You have three notes"];
     let lines = lines.lock().unwrap();
     assert!(lines.iter().any(|l| l.contains("cmd=password_set")), "the log was not captured");
-    for secret in SECRETS {
+    for secret in SECRETS.into_iter().chain(of_bots) {
         assert!(!errors.iter().any(|e| e.contains(secret)), "{secret} in an error");
         assert!(!lines.iter().any(|l| l.contains(secret)), "{secret} in the log");
     }
