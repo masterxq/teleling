@@ -17,6 +17,8 @@ use crate::{push, session, topics};
 /// How long an open connection may finish sending: when it is closed, and when it was opened to fetch only.
 const DISCONNECT_WAIT: Duration = Duration::from_millis(1800);
 const DRAIN_WAIT: Duration = Duration::from_secs(20);
+/// TDLib tells after 300 ms that it is getting what was missed; when it is faster, not at all.
+const UPDATING_SHOWN: Duration = Duration::from_millis(400);
 /// How long it stays open for the push registration.
 const PUSH_WAIT: Duration = Duration::from_secs(20);
 
@@ -39,6 +41,10 @@ pub struct Connection {
     network: RefCell<String>,
     /// Counts `connect` and `disconnect`; what belongs to an earlier one ends.
     generation: Cell<u64>,
+    /// Counts how often the connection was established; what belongs to an earlier time ends.
+    round: Cell<u64>,
+    /// Signalled when `caught_up`, `generation` or `round` changed.
+    moved: tokio::sync::Notify,
     /// `connect`, `disconnect` and the end of fetching take turns.
     turn: tokio::sync::Mutex<()>,
     fetched_people: Cell<bool>,
@@ -52,6 +58,8 @@ impl Default for Connection {
             reported: Cell::new("offline"),
             network: RefCell::new("other".into()),
             generation: Cell::new(0),
+            round: Cell::new(0),
+            moved: tokio::sync::Notify::new(),
             turn: tokio::sync::Mutex::new(()),
             fetched_people: Cell::new(false),
         }
@@ -66,6 +74,7 @@ impl Connection {
 
     fn next_generation(&self) {
         self.generation.set(self.generation.get() + 1);
+        self.moved.notify_waiters();
     }
 }
 
@@ -111,11 +120,13 @@ pub fn on_state(core: &Rc<Core>, state: &str) {
     let c = &core.connection;
     // A late "ready" of a connection that was closed meanwhile does not count.
     c.caught_up.set(state == "connectionStateReady" && c.mode.get() != Mode::Off);
+    c.moved.notify_waiters();
     if c.caught_up.get() {
         established(core);
     } else {
         // Closing it is reported by who closes it.
-        if c.mode.get() != Mode::Off && matches!(c.reported.get(), "online" | "draining") {
+        let fetching = c.mode.get() == Mode::Drain && state == "connectionStateUpdating";
+        if c.mode.get() != Mode::Off && !fetching && matches!(c.reported.get(), "online" | "draining") {
             report(core, "connecting");
         }
         core.set_caught_up(false);
@@ -134,14 +145,16 @@ fn established(core: &Rc<Core>) {
         return;
     }
     report(core, if drain { "draining" } else { "online" });
-    let (core, generation) = (core.clone(), c.generation.get());
+    c.round.set(c.round.get() + 1);
+    c.moved.notify_waiters();
+    let (core, generation, round) = (core.clone(), c.generation.get(), c.round.get());
     tokio::task::spawn_local(async move {
         let c = &core.connection;
+        let current = || c.generation.get() == generation && c.round.get() == round;
         if drain {
-            // What was missed may still arrive after TDLib calls itself ready.
-            let _ = ping(&core, Duration::from_secs(10)).await;
+            fetch_missed(&core, current).await;
         }
-        if c.generation.get() != generation || !c.caught_up.get() {
+        if !current() || !c.caught_up.get() {
             return;
         }
         core.set_caught_up(true);
@@ -165,6 +178,30 @@ fn established(core: &Rc<Core>) {
             fetch_people(&core).await;
         }
     });
+}
+
+/// Returns when everything that was missed has arrived, or when `current` ends.
+///
+/// TDLib asks for it by itself only when the server has forgotten the session. After a short time without a connection
+/// it has not, and TDLib calls itself ready while the server is still sending. So this asks in any case.
+async fn fetch_missed(core: &Core, current: impl Fn() -> bool) {
+    let c = &core.connection;
+    let shown = tokio::time::sleep(UPDATING_SHOWN);
+    // Answered at once; nothing is asked twice when TDLib is at it already.
+    let _ = core.request(json!({"@type": "testGetDifference"})).await;
+    shown.await;
+    loop {
+        let moved = c.moved.notified();
+        if !current() {
+            return;
+        }
+        if c.caught_up.get() {
+            break;
+        }
+        moved.await;
+    }
+    // Large groups and channels are asked for one by one after that; these answers come before this one.
+    let _ = ping(core, Duration::from_secs(10)).await;
 }
 
 /// Contacts and the own profile, once per run.

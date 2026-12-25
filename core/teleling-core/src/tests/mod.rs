@@ -420,7 +420,7 @@ fn connection_states() {
 #[test]
 fn connecting_while_draining_stays_online() {
     // At every moment of the draining, also while it closes.
-    for delay in (0..60).step_by(3) {
+    for delay in (0..60).step_by(6).chain((400..460).step_by(6)) {
         let mut rig = start("");
         rig.ok(json!({"cmd": "connect", "mode": "drain"}));
         std::thread::sleep(Duration::from_millis(delay));
@@ -443,7 +443,22 @@ fn draining_waits_for_messages() {
     rig.ok(json!({"cmd": "connect", "mode": "drain"}));
     rig.wait("offline", |e| e["state"] == "offline");
     assert_eq!(rig.message(MIA, old), Value::Null);
-    assert_eq!(rig.messages(MIA).last().unwrap()["status"], "sent");
+    assert!(matches!(text(&rig.messages(MIA).last().unwrap()["status"]), "sent" | "read"));
+}
+
+/// TDLib may call itself ready before it has what was missed.
+#[test]
+fn draining_fetches_what_was_missed() {
+    for time in [50, 700] {
+        let mut rig = start("");
+        rig.ok(json!({"cmd": "demo", "action": "incoming", "thread": MIA, "text": "late", "late_ms": time}));
+        rig.take();
+        rig.ok(json!({"cmd": "connect", "mode": "drain"}));
+        let events = rig.until("offline", |e| e["state"] == "offline");
+        assert_eq!(states(&events), ["connecting", "draining", "queue_empty", "offline"]);
+        let notified = events.iter().position(|e| e["ev"] == "notify" && e["body"] == "late").expect("a notification");
+        assert!(notified < events.iter().position(queue_empty).unwrap());
+    }
 }
 
 #[test]

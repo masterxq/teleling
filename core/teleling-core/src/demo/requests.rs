@@ -88,6 +88,10 @@ impl Server {
                 Ok(ok())
             }
             "testNetwork" => Ok(ok()),
+            "testGetDifference" => {
+                std::mem::take(&mut self.missed).into_iter().for_each(|job| job(self));
+                Ok(ok())
+            }
             "registerDevice" => self.register_device(&r["device_token"]),
             "close" => {
                 self.close(false);

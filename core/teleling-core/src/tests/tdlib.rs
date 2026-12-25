@@ -95,6 +95,50 @@ fn opening_closing_and_the_key() {
     assert_not_receiving();
 }
 
+/// The push registration is kept in an option of the core, in the encrypted database.
+#[test]
+fn options_of_the_core_outlast_the_instance() {
+    let _turn = TURN.lock().unwrap_or_else(|p| p.into_inner());
+    if !available() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let database = dir.path().join("tdlib");
+    let run = |requests: &[Value]| {
+        let (transport, mut incoming) = Offline.open().unwrap();
+        transport.send(&json!({"@type": "setTdlibParameters", "database_directory": database, "files_directory": dir.path(),
+            "database_encryption_key": "a2V5", "use_message_database": true, "api_id": 1, "api_hash": "none",
+            "system_language_code": "en", "device_model": "test", "application_version": "1"}));
+        let mut answers = Vec::new();
+        for r in requests {
+            let mut r = r.clone();
+            r["@extra"] = json!("ours");
+            transport.send(&r);
+            while let Some(v) = incoming.blocking_recv() {
+                if v["@extra"] == "ours" {
+                    answers.push(v);
+                    break;
+                }
+            }
+        }
+        transport.send(&json!({"@type": "close"}));
+        while incoming.blocking_recv().is_some() {}
+        answers
+    };
+    let value = json!({"@type": "optionValueString", "value": "https://hush.example.org"});
+    let get = json!({"@type": "getOption", "name": "x_push"});
+    assert_eq!(kind(&run(&[json!({"@type": "setOption", "name": "x_push", "value": value})])[0]), "ok");
+    let mut files = 0;
+    for file in std::fs::read_dir(&database).unwrap().filter_map(|f| std::fs::read(f.unwrap().path()).ok()) {
+        files += 1;
+        assert!(!file.windows(4).any(|w| w == b"hush"), "stored without encryption");
+    }
+    assert!(files > 0);
+    let empty = json!({"@type": "setOption", "name": "x_push", "value": {"@type": "optionValueEmpty"}});
+    let answers = run(&[get.clone(), empty, get]);
+    assert_eq!((text(&answers[0]["value"]), kind(&answers[2])), ("https://hush.example.org", "optionValueEmpty"));
+}
+
 /// Everything the core sends must at least be readable for TDLib.
 #[test]
 fn tdlib_understands_the_requests() {

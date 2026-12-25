@@ -189,6 +189,8 @@ struct Server {
     /// Of the last request to start a bot.
     start_parameter: String,
     closed: bool,
+    /// Happened while there was no connection, but the server only tells when asked for it.
+    missed: Vec<Job>,
     account: account::Account,
     push: push::Push,
 }
@@ -212,6 +214,7 @@ impl Server {
             simulated: 0,
             start_parameter: String::new(),
             closed: false,
+            missed: Vec::new(),
             push: push::Push::default(),
         }
     }
@@ -638,6 +641,21 @@ impl Server {
         });
         let r = r.clone();
         match action {
+            // For tests: with this time to get it.
+            "incoming" if r["late_ms"].is_u64() => {
+                let time = Duration::from_millis(int(&r["late_ms"]) as u64);
+                self.missed.push(Box::new(move |s| {
+                    s.after(time, move |s| {
+                        s.incoming(thread, sender, world::text_content(content));
+                        if s.link == Link::Updating {
+                            s.set_link(Link::Ready);
+                        }
+                    });
+                    if time > Duration::from_millis(300) {
+                        s.after(Duration::from_millis(300), |s| s.set_link(Link::Updating));
+                    }
+                }));
+            }
             "incoming" => self.happens(move |s| s.incoming(thread, sender, world::text_content(content))),
             "typing" => self.happens(move |s| s.show_action(thread, sender, flag(&r["started"]))),
             "read" => self.happens(move |s| s.others_read(thread)),
