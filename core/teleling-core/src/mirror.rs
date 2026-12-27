@@ -37,6 +37,8 @@ const FOREVER_SECONDS: i64 = 366 * 86400;
 pub enum Effect {
     /// An event for the application, complete.
     Emit(&'static str, Value),
+    /// The new login to be confirmed changed: event `session_unconfirmed`.
+    NewLogin(Value),
     /// Something of the chat list entry or of a topic changed.
     Thread(Thread),
     /// The chat left the chat lists, or a topic is gone.

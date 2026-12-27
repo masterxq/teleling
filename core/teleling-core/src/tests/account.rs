@@ -5,6 +5,31 @@ use super::*;
 
 const SECRETS: [&str; 6] = ["hushhush-old", "hushhush-new", "hushhush-code", "hushhush-link", "hushhush@example.org", "hushhush-hint"];
 
+/// New logins that signed out by themselves are not asked about any longer, one that is still there is.
+fn ended_new_logins(rig: &mut Rig) {
+    let count = |n: i64| move |e: &Value| e["ev"] == "session_unconfirmed" && e["count"] == n;
+    let occasions = [json!({"cmd": "sessions_load"}), json!({"cmd": "app_active", "active": true}), json!({"cmd": "connect"})];
+    for occasion in occasions {
+        rig.take();
+        for n in [1, 2] {
+            rig.ok(json!({"cmd": "demo", "action": "new_session"}));
+            rig.wait("new login", count(n));
+        }
+        rig.ok(json!({"cmd": "demo", "action": "new_sessions_gone"}));
+        rig.ok(json!({"cmd": "demo", "action": "new_session"}));
+        rig.wait("third login", count(3));
+        if occasion["cmd"] == "connect" {
+            rig.ok(json!({"cmd": "disconnect"}));
+        }
+        rig.ok(occasion);
+        let left = rig.wait("only the one that is there", count(1));
+        let all = rig.ok(json!({"cmd": "sessions_load"}));
+        assert!(list(&all["sessions"]).iter().any(|s| s["id"] == left["id"]));
+        rig.ok(json!({"cmd": "session_end", "id": left["id"]}));
+        rig.wait("none", count(0));
+    }
+}
+
 /// Every command of the own account except the end of it.
 pub fn own_account(rig: &mut Rig) {
     // Devices
@@ -33,6 +58,7 @@ pub fn own_account(rig: &mut Rig) {
     rig.ok(json!({"cmd": "session_confirm", "id": new["id"]}));
     let done = rig.wait("session_unconfirmed", |e| e["ev"] == "session_unconfirmed");
     assert_eq!((&done["id"], &done["count"]), (&json!(""), &json!(0)));
+    ended_new_logins(rig);
     rig.ok(json!({"cmd": "sessions_end_others"}));
     assert_eq!(sessions(rig).len(), 1);
     rig.ok(json!({"cmd": "sessions_ttl_set", "days": 90}));

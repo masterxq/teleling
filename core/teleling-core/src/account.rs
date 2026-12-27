@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use anyhow::{anyhow, bail, Result};
 use serde_json::{json, Value};
+use tracing::debug;
 
 use crate::commands::simple;
 use crate::core::{td_message, Core};
@@ -42,6 +43,9 @@ pub async fn dispatch(core: &Rc<Core>, name: &str, cmd: &Value) -> Result<Value>
     match name {
         "sessions_load" => {
             let answer = core.request(json!({"@type": "getActiveSessions"})).await?;
+            if !holds(&answer, &core.new_login.borrow()) {
+                spawn_check_new_login(core);
+            }
             let mut sessions: Vec<Value> = list(&answer["sessions"]).iter().map(session_json).collect();
             sessions.sort_by_key(|s| (!flag(&s["current"]), -int(&s["active_ts"])));
             Ok(json!({"sessions": sessions, "ttl_days": int(&answer["inactive_session_ttl_days"])}))
@@ -200,6 +204,46 @@ fn session_json(s: &Value) -> Value {
         "ip": text(&s["ip_address"]), "location": text(&s["location"])})
 }
 
+/// Whether the session is in the answer to `getActiveSessions`.
+fn holds(answer: &Value, id: &str) -> bool {
+    list(&answer["sessions"]).iter().any(|s| int(&s["id"]).to_string() == id)
+}
+
+/// Tells the application about the new login to be confirmed; without `id` there is none.
+pub fn show_new_login(core: &Core, login: Value) {
+    *core.new_login.borrow_mut() = text(&login["id"]).to_owned();
+    core.emit("session_unconfirmed", login);
+}
+
+/// TDLib keeps asking about a new login that has signed out by itself, or was signed out on another device.
+pub fn spawn_check_new_login(core: &Rc<Core>) {
+    if core.new_login.borrow().is_empty() {
+        return;
+    }
+    let core = core.clone();
+    tokio::task::spawn_local(async move {
+        if let Err(e) = check_new_login(&core).await {
+            debug!("new login not checked: {e}");
+        }
+    });
+}
+
+async fn check_new_login(core: &Core) -> Result<()> {
+    loop {
+        // The list is asked for after the login was known: one that is missing there has ended.
+        let id = core.new_login.borrow().clone();
+        if id.is_empty() || holds(&core.request(json!({"@type": "getActiveSessions"})).await?, &id) {
+            return Ok(());
+        }
+        // TDLib forgets it before it asks the server, which may not know it any more.
+        let _ = core.request(json!({"@type": "terminateSession", "session_id": id})).await;
+        // The next one may have ended as well.
+        if *core.new_login.borrow() == id {
+            return Ok(());
+        }
+    }
+}
+
 /// `updateUnconfirmedSession`: somebody signed in, or that was dealt with.
 pub fn unconfirmed(u: &Value) -> Vec<Effect> {
     let s = &u["session"];
@@ -212,8 +256,8 @@ pub fn unconfirmed(u: &Value) -> Vec<Effect> {
     };
     let count = if id.is_empty() { 0 } else { int(&u["unconfirmed_session_count"]).max(1) };
     vec![
-        Effect::Emit("session_unconfirmed", json!({"id": id, "device": text(&s["device_model"]),
-            "location": text(&s["location"]), "ts": ms(&s["date"]), "count": count})),
+        Effect::NewLogin(json!({"id": id, "device": text(&s["device_model"]), "location": text(&s["location"]),
+            "ts": ms(&s["date"]), "count": count})),
         Effect::Emit("sessions_changed", json!({})),
     ]
 }

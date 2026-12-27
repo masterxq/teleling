@@ -259,7 +259,7 @@ connection: `offline`.
 | `scheduled_changed` | `thread`: load the scheduled messages again |
 | `stickers_changed` | `list` `installed`/`recent`/`favorite`/`gifs` |
 | `file_ready` | `id`, `path`; empty = failed |
-| `session_unconfirmed` | `id`, `device`, `location`, `ts`, `count`: new login, "Was this you?", then `session_confirm` or `session_end`; `count:0` = settled |
+| `session_unconfirmed` | `id`, `device`, `location`, `ts`, `count`: new login, "Was this you?", then `session_confirm` or `session_end`; `count:0` = settled, also when that session has ended meanwhile (checked on `app_active`, `sessions_load` and when online) |
 | `sessions_changed` | load the list of devices again |
 | `terms` | `id`, `body`, `styles`, `min_age`: changed terms of service, then `terms_accept` |
 | `service_notice` | `body`, `styles`: notice from Telegram |
@@ -405,7 +405,7 @@ one, an unread mention, enough chats for `threads_load`.
 
 Account: the start option `password` (bool) sets the password `demo` with email. Codes are `12345` everywhere. Link for
 linking a device `tg://login?token=demo`, expired `tg://login?token=expired`. The username `taken` is taken, a new
-number ending in 8 is occupied. More `demo` actions: `new_session`, `terms`, `service_notice`.
+number ending in 8 is occupied. More `demo` actions: `new_session`, `new_sessions_gone` (they sign out by themselves), `terms`, `service_notice`.
 
 Collection: three sets (`webp`, `tgs`, `webm`), one of them only through `https://t.me/addstickers/tuxling_demo`, plus
 favorites, recently used ones and GIFs. Mia has a scheduled message, "Text only" is a group without media. `demo` action

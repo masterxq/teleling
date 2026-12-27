@@ -401,6 +401,8 @@ pub struct Core {
     contacts_due: Cell<bool>,
     /// Files of the collection of stickers and GIFs on their way.
     pub collecting: RefCell<HashSet<i64>>,
+    /// Session of the new login to be confirmed, empty without one.
+    pub new_login: RefCell<String>,
     pub ads: crate::ads::Ads,
     pub topics: topics::Topics,
     pub push: push::Push,
@@ -440,6 +442,7 @@ impl Core {
             flushing: Cell::new(false),
             contacts_due: Cell::new(false),
             collecting: RefCell::default(),
+            new_login: RefCell::default(),
             ads: crate::ads::Ads::default(),
             topics: topics::Topics::default(),
             push: push::Push::default(),
@@ -478,6 +481,7 @@ impl Core {
     fn carry_out(self: &Rc<Self>, effect: Effect) {
         match effect {
             Effect::Emit(ev, v) => self.emit(ev, v),
+            Effect::NewLogin(login) => crate::account::show_new_login(self, login),
             Effect::ThreadGone(id) => {
                 self.changed.borrow_mut().threads.remove(&id);
                 self.emit("thread_removed", json!({"thread": id.to_string()}));

@@ -150,6 +150,7 @@ fn established(core: &Rc<Core>) {
         return;
     }
     report(core, if drain { "draining" } else { "online" });
+    crate::account::spawn_check_new_login(core);
     c.round.set(c.round.get() + 1);
     c.moved.notify_waiters();
     let (core, generation, round) = (core.clone(), c.generation.get(), c.round.get());
@@ -324,6 +325,9 @@ pub async fn network(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
 
 pub async fn app_active(core: &Rc<Core>, cmd: &Value) -> Result<Value> {
     topics::set_active(core, flag(&cmd["active"]));
+    if flag(&cmd["active"]) {
+        crate::account::spawn_check_new_login(core);
+    }
     session::set_option(core, "online", flag(&cmd["active"])).await?;
     Ok(json!({}))
 }

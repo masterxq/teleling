@@ -25,6 +25,8 @@ const TAKEN: &str = "taken";
 
 pub struct Account {
     sessions: Vec<Value>,
+    /// The ones TDLib asks about; like there, one stays when its session signs out by itself.
+    new_logins: Vec<Value>,
     session_ttl: i64,
     password: String,
     hint: String,
@@ -80,6 +82,7 @@ impl Account {
                 session(1, "Teleling", "Linux", "This device", "Linux", 0),
                 session(3, "Other client", "Android", "Old phone", "Android", 1_200_000),
             ],
+            new_logins: Vec::new(),
             session_ttl: 180,
             password: set(PASSWORD),
             hint: set("Name of this mode"),
@@ -115,8 +118,9 @@ impl Account {
         }
     }
 
-    fn unconfirmed(&self) -> usize {
-        self.sessions.iter().filter(|s| flag(&s["is_unconfirmed"])).count()
+    /// TDLib forgets it before it asks the server.
+    fn forget_new_login(&mut self, id: i64) {
+        self.new_logins.retain(|s| int(&s["id"]) != id);
     }
 }
 
@@ -132,19 +136,23 @@ impl Server {
             "terminateSession" => {
                 let before = a.sessions.len();
                 a.sessions.retain(|s| int(&s["id"]) != id || flag(&s["is_current"]));
-                if a.sessions.len() == before {
+                a.forget_new_login(id);
+                let ended = a.sessions.len() < before;
+                self.show_unconfirmed();
+                if !ended {
                     return fail(400, "HASH_INVALID");
                 }
-                self.show_unconfirmed();
             }
             "terminateAllOtherSessions" => {
                 a.sessions.retain(|s| flag(&s["is_current"]));
+                a.new_logins.clear();
                 self.show_unconfirmed();
             }
             "confirmSession" => {
                 for s in a.sessions.iter_mut().filter(|s| int(&s["id"]) == id) {
                     s["is_unconfirmed"] = json!(false);
                 }
+                a.forget_new_login(id);
                 self.show_unconfirmed();
             }
             "setInactiveSessionTtl" => a.session_ttl = int(&r["inactive_session_ttl_days"]),
@@ -324,9 +332,9 @@ impl Server {
     }
 
     fn show_unconfirmed(&self) {
-        let count = self.account.unconfirmed();
+        let count = self.account.new_logins.len();
         let mut update = json!({"@type": "updateUnconfirmedSession", "unconfirmed_session_count": count});
-        if let Some(s) = self.account.sessions.iter().find(|s| flag(&s["is_unconfirmed"])) {
+        if let Some(s) = self.account.new_logins.first() {
             update["session"] = json!({"@type": "unconfirmedSession", "date": s["log_in_date"], "location": s["location"],
                 "type": {"@type": "sessionTypeDevice", "session_id": s["id"]}, "device_model": s["device_model"]});
         }
@@ -335,12 +343,20 @@ impl Server {
 
     /// Demo action `new_session`.
     pub fn new_session(&mut self) {
-        let id = 10 + self.account.sessions.len() as i64;
+        // Never one that was there before.
+        let known = self.account.sessions.iter().chain(&self.account.new_logins);
+        let id = 1 + known.map(|s| int(&s["id"])).fold(10, i64::max);
         let mut new = session(id, "Unknown client", "Windows", "Strange device", "Windows", 0);
         new["is_unconfirmed"] = json!(true);
         new["log_in_date"] = json!(now());
+        self.account.new_logins.push(new.clone());
         self.account.sessions.push(new);
         self.show_unconfirmed();
+    }
+
+    /// Demo action `new_sessions_gone`: they sign out by themselves, which nobody is told.
+    pub fn new_sessions_gone(&mut self) {
+        self.account.sessions.retain(|s| !flag(&s["is_unconfirmed"]));
     }
 
     /// Demo action `terms`.

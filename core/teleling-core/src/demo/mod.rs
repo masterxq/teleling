@@ -612,6 +612,7 @@ impl Server {
             "push" => self.push.next(text(&r["error"])),
             "session_ended" => self.happens(Self::log_out),
             "new_session" => self.happens(Self::new_session),
+            "new_sessions_gone" => self.new_sessions_gone(),
             "terms" => self.happens(|s| s.new_terms()),
             "service_notice" => {
                 self.happens(move |s| s.service_notice(if message.is_empty() { "Notice from Telegram" } else { &message }));
