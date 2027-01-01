@@ -1,20 +1,25 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The Debian package for arm64, built and tested by debian/build.sh on every
 # push to main, for version tags and on request (Actions, "Run workflow"),
-# against Debian testing, Mobian and the APT registry tuxling. The package is
-# only left as an artifact of the run, it is not published anywhere. A version
-# tag also builds the package for any Debian system (TUXLING=OFF).
+# against Debian testing, Mobian and the APT registry tuxling. A push that only
+# changes the documentation builds nothing. A build of main is published to that
+# registry (codeberg.org/tuxling, suite testing) by the reusable workflow of
+# masterxq/pocket-debs, which also removes the previous version there; other
+# builds only leave the artifact. A version tag also builds the package for any
+# Debian system (TUXLING=OFF).
 #
-# Secrets: TELELING_API_ID and TELELING_API_HASH, Teleling's credentials for
-# the Telegram API, built into the program. They never reach a pull request:
-# there is no such trigger. debian/build.sh fails when a value shows up in the
-# build log.
+# Secrets: CODEBERG_TOKEN for the registry, and TELELING_API_ID and
+# TELELING_API_HASH, Teleling's credentials for the Telegram API, built into the
+# program. They never reach a pull request: there is no such trigger.
+# debian/build.sh fails when a value of the credentials shows up in the build
+# log.
 name: deb
 
 on:
   push:
     branches: [main]
     tags: ['v*']
+    paths-ignore: ['README.md', 'docs/**']
   workflow_dispatch:
 
 permissions:
@@ -74,3 +79,12 @@ jobs:
           name: ${{ matrix.tuxling == 'OFF' && 'generic-' || '' }}teleling_${{ steps.build.outputs.version }}_arm64
           path: ${{ runner.temp }}/deb/
           if-no-files-found: error
+
+  registry:
+    needs: deb
+    if: ${{ github.ref == 'refs/heads/main' }}
+    uses: masterxq/pocket-debs/.github/workflows/registry.yml@main
+    with:
+      artefakte: 'teleling_*'
+    secrets:
+      CODEBERG_TOKEN: ${{ secrets.CODEBERG_TOKEN }}
