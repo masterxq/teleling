@@ -4,6 +4,8 @@
 #include "CoreBoot.h"
 #include "bridge/RustCore.h"
 
+#include <QDBusConnection>
+#include <QDBusMessage>
 #include <QDir>
 #include <QFile>
 #include <QJsonObject>
@@ -213,6 +215,46 @@ private Q_SLOTS:
         QTRY_COMPARE(started.count(), 1);
         QCOMPARE(core.keys, QStringList{ValidKey});
         QCOMPARE(boot.state(), CoreBoot::State::Running);
+    }
+
+    // Started before the first unlock the wallet is closed; the unlock tries again, whatever the screen does before.
+    void unlockRetriesTheKey()
+    {
+        QDBusConnection bus = QDBusConnection::sessionBus();
+        if (!bus.isConnected())
+            QSKIP("no session bus");
+        const auto screenLocked = [&bus](bool locked) {
+            auto msg = QDBusMessage::createSignal(u"/ScreenSaver"_s, u"org.freedesktop.ScreenSaver"_s, u"ActiveChanged"_s);
+            msg << locked;
+            QVERIFY(bus.send(msg));
+        };
+        QTemporaryDir tmp;
+        const QString dir = tmp.filePath(u"teleling"_s);
+        QDir().mkpath(dir);
+        writeFile(dir + u"/database.key"_s, QByteArray());
+        FakeCore core;
+        CoreBoot boot(dir, true, core.hooks());
+        Failures key(&boot, CoreBoot::State::KeyFailed);
+        QSignalSpy started(&boot, &CoreBoot::coreStarted);
+        boot.start();
+        QTRY_COMPARE(key.count(), 1);
+
+        // Still no key: it may be there at the next unlock.
+        screenLocked(false);
+        QTRY_COMPARE(key.count(), 2);
+
+        writeFile(dir + u"/database.key"_s, ValidKey.toLatin1());
+        screenLocked(true);
+        QTest::qWait(200);
+        QCOMPARE(boot.state(), CoreBoot::State::KeyFailed);
+        screenLocked(false);
+        QTRY_COMPARE(started.count(), 1);
+        QCOMPARE(boot.state(), CoreBoot::State::Running);
+
+        // Nothing starts a second time.
+        screenLocked(false);
+        QTest::qWait(200);
+        QCOMPARE(core.keys, QStringList{ValidKey});
     }
 
     // The core does not open the databases with the key: database error, retrying the key does nothing.

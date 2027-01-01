@@ -4,6 +4,7 @@
 #include "bridge/DatabaseKey.h"
 
 #include <KLocalizedString>
+#include <QDBusConnection>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -24,6 +25,8 @@ CoreBoot::CoreBoot(const QString &dataDir, bool useSecretService, Core core, QOb
     , m_useSecretService(useSecretService)
     , m_core(std::move(core))
 {
+    // Any path: desktops disagree about it.
+    QDBusConnection::sessionBus().connect({}, {}, u"org.freedesktop.ScreenSaver"_s, u"ActiveChanged"_s, this, SLOT(onScreenLocked(bool)));
 }
 
 CoreBoot::~CoreBoot() = default;
@@ -61,6 +64,13 @@ void CoreBoot::retry()
     }
     qCInfo(lcBoot) << "starting again";
     loadKey();
+}
+
+void CoreBoot::onScreenLocked(bool locked)
+{
+    if (!locked && m_state == State::KeyFailed) {
+        retry();
+    }
 }
 
 QString CoreBoot::error() const

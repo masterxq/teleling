@@ -42,6 +42,8 @@ public:
     // First start. Ends with coreStarted() or failed(); each attempt ends with attemptFinished().
     void start();
     // Reads the key and starts again after KeyFailed or StartFailed. No-op in any other state.
+    // After KeyFailed this also happens by itself each time the screen is unlocked: that opens the wallet on many
+    // systems, for the first time after the phone was switched on.
     void retry();
     // Starts over after databaseFailed(): stops the core, moves the data directory aside (never deletes it, the
     // name is "<dataDir>.backup-<time>[-n]") and starts with an empty one. When the core does not stop or the
@@ -64,6 +66,9 @@ Q_SIGNALS:
     // An attempt (start, retry, reset) begins / is over, with whatever result.
     void attemptStarted();
     void attemptFinished();
+
+private Q_SLOTS:
+    void onScreenLocked(bool locked);
 
 private:
     void loadKey();
