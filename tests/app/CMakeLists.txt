@@ -36,8 +36,9 @@ set_tests_properties(app-application PROPERTIES
 add_executable(test_coreboot test_coreboot.cpp)
 target_include_directories(test_coreboot PRIVATE ${PROJECT_SOURCE_DIR}/src/app)
 target_link_libraries(test_coreboot PRIVATE teleling_app Qt6::Test)
-add_test(NAME app-coreboot COMMAND test_coreboot)
-set_tests_properties(app-coreboot PROPERTIES ENVIRONMENT "QT_LOGGING_RULES=teleling.*.debug=false" TIMEOUT 60)
+add_test(NAME app-coreboot COMMAND ${TELELING_ON_TEST_BUS} $<TARGET_FILE:test_coreboot>)
+set_tests_properties(app-coreboot PROPERTIES
+    ENVIRONMENT "TELELING_PRIVATE_BUS=1;QT_LOGGING_RULES=teleling.*.debug=false" TIMEOUT 60)
 
 # Command tracking of CoreBackend (results, time limits, stop).
 add_executable(test_corebackend test_corebackend.cpp)

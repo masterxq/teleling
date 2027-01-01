@@ -221,8 +221,7 @@ private Q_SLOTS:
     void unlockRetriesTheKey()
     {
         QDBusConnection bus = QDBusConnection::sessionBus();
-        if (!bus.isConnected())
-            QSKIP("no session bus");
+        QVERIFY(bus.isConnected());
         const auto screenLocked = [&bus](bool locked) {
             auto msg = QDBusMessage::createSignal(u"/ScreenSaver"_s, u"org.freedesktop.ScreenSaver"_s, u"ActiveChanged"_s);
             msg << locked;
