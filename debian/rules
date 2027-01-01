@@ -53,10 +53,10 @@ override_dh_auto_configure:
 		-DBUILD_TESTING=$(TESTING) \
 		-DTUXLING=$(TUXLING)
 
-# One after another: the tests of the interface measure times and drive windows. Not through dh_auto_test, which sets
-# the locale C.UTF-8: in that one gettext translates nothing.
+# Side by side: they mostly wait, and each has its own bus and offscreen windows. What measures times is marked
+# RUN_SERIAL. Not through dh_auto_test, which sets the locale C.UTF-8: in that one gettext translates nothing.
 override_dh_auto_test:
-	cd obj-$(DEB_HOST_GNU_TYPE) && LC_ALL=en_US.UTF-8 ctest --output-on-failure
+	cd obj-$(DEB_HOST_GNU_TYPE) && LC_ALL=en_US.UTF-8 ctest --output-on-failure -j$(or $(JOBS),1)
 
 execute_after_dh_auto_install:
 	sh debian/vendor-licenses vendor > debian/vendor-licenses.txt

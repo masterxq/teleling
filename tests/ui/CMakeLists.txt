@@ -129,11 +129,23 @@ set_tests_properties(ui-isolation PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscr
 add_executable(tst_camera tst_camera.cpp)
 target_link_libraries(tst_camera PRIVATE teleling_models Qt6::Multimedia Qt6::Test Qt6::DBus)
 add_test(NAME ui-camera COMMAND ${TELELING_ON_TEST_BUS} $<TARGET_FILE:tst_camera>)
-set_tests_properties(ui-camera PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
+# Alone: it measures how long the event loop stands still.
+set_tests_properties(ui-camera PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120 RUN_SERIAL TRUE)
 
 # The onboarding pages (welcome, login) without an account.
 add_test(NAME ui-smoke-onboarding COMMAND ${TELELING_ON_TEST_BUS} $<TARGET_FILE:teleling-ui-preview> --check --unregistered)
 set_tests_properties(ui-smoke-onboarding PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_MOBILE=1" TIMEOUT 600)
+
+# The preview keeps its configuration in the temporary folder: one for each of its tests, they run side by side.
+foreach(_t ui-smoke ui-smoke-onboarding)
+    file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/tmp/${_t})
+    set_property(TEST ${_t} APPEND PROPERTY ENVIRONMENT "TMPDIR=${CMAKE_CURRENT_BINARY_DIR}/tmp/${_t}")
+endforeach()
+
+# About the seconds each one takes: ctest -j starts the longest first, also in a new build folder.
+set_tests_properties(ui-touch ui-smoke PROPERTIES COST 150)
+set_tests_properties(ui-account ui-ads ui-bots PROPERTIES COST 75)
+set_tests_properties(ui-send ui-forum PROPERTIES COST 35)
 
 # Timings with a large phone book; run by hand.
 add_executable(bench_phonebook bench_phonebook.cpp)
